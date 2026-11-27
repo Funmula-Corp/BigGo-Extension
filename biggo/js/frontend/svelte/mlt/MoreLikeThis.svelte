@@ -77,9 +77,10 @@
     }
   }
 
-  function openPage(url) {
-    window.open(url)
-    ga("more_like_this", "open_url", url)
+  function openPage(item) {
+    window.open(item.url)
+    // 只記點了哪個店家，不送網址：導購網址裡有商品 id（比照 product_page 等事件不送商品 id 的做法）
+    ga("more_like_this", "open_url", item.nindex || "")
   }
 
   function nextPage() {

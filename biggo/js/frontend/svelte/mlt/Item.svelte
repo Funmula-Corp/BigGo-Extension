@@ -14,7 +14,7 @@
   })
 </script>
 
-<div class="item" onclick={() => onopen?.(item.url)}>
+<div class="item" onclick={() => onopen?.(item)}>
   <div class="pop">
     {#if isCheapest}
       <img src={cheapestImg} class="cheapest" alt="">
