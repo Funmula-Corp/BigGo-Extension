@@ -203,7 +203,8 @@ export function bindAccountLoginListener() {
   // 節流flag
   let loginFlag = false
   chrome.webNavigation.onCommitted.addListener(async (info) => {
-    console.log("[BigGo login] onCommitted fired:", info.url)
+    // 只印路徑，不印 query（登入回呼網址可能帶 token／code）
+    console.log("[BigGo login] onCommitted fired:", info.url.split(/[?#]/)[0])
     // 跳過iframe
     if(isNotMainFrame(info)) {
       console.log("[BigGo login] skip: not main frame")
@@ -226,7 +227,7 @@ export function bindAccountLoginListener() {
 
     await sleep(1000)
     const token = await Sync.syncAccountToken(true)
-    console.log("[BigGo login] syncAccountToken =>", token)
+    console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
     if(token && token !== "[]") {
       console.log("[BigGo login] token valid -> loginHandle() + send login_success")
       loginHandle()

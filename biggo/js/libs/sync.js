@@ -299,14 +299,14 @@ export async function syncAccountToken(force=false) {
   const isOverTime = Date.now() - +lastUpdate > CACHE_EXPIRE_TIME
   let token = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
 
-  console.log("[BigGo login] syncAccountToken force:", force, "isOverTime:", isOverTime, "cachedToken:", token)
+  console.log("[BigGo login] syncAccountToken force:", force, "isOverTime:", isOverTime, "hasCachedToken:", !!(token && token !== "[]"))
 
   if(!token || isOverTime || force) {
     const url = `https://${process.env.ACCOUNT_DOMAIN}/api/get_token.php`
     // get_token.php 回傳帶引號的字串（未登入時是 `""`）；去引號/空白正規化後儲存，
     // 空字串即代表未登入。這樣下方判斷與儲存值一致，不會被引號字元騙過。
     token = (await getText(url) + "").replaceAll(/\"/g, "").trim()
-    console.log("[BigGo login] get_token.php =>", JSON.stringify(token))
+    console.log("[BigGo login] get_token.php => hasToken:", !!(token && token !== "[]"))
     await storage.setObject({
       [STORAGE_KEY_ACCOUNT_TOKEN]: token,
       sync_token_update_at: Date.now()
