@@ -88,10 +88,30 @@ function createHoverBtn() {
   sl("white-space", "nowrap")
   btn.appendChild(label)
 
-  btn.addEventListener("click", () => {
-    if (!currentImg) return
-    send("pop", "upload_image", getSrcFromImg(currentImg))
+  // 上傳要抓圖再 POST，可能要幾秒。這段時間擋掉重複點擊（否則點幾次就開幾個分頁），
+  // 並把按鈕變淡讓使用者知道有在處理。
+  let uploading = false
+  btn.addEventListener("click", async () => {
+    if (!currentImg || uploading) return
+
+    uploading = true
+    s("opacity", "0.6")
+    s("cursor", "progress")
     ga("image_search", "page_click")
+
+    const reset = () => {
+      uploading = false
+      s("opacity", "1")
+      s("cursor", "pointer")
+    }
+    // 背景頁沒有回應時也要解鎖，不要讓按鈕永遠卡住
+    const timer = setTimeout(reset, 30000)
+    try {
+      await send("pop", "upload_image", getSrcFromImg(currentImg))
+    } finally {
+      clearTimeout(timer)
+      reset()
+    }
   })
 
   btn.addEventListener("mouseleave", (e) => {

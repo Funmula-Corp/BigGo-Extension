@@ -72,7 +72,15 @@ async function onImageSearch (info, tab, domain) {
   }
 
   const isHttpUrl = srcUrl.startsWith("http")
-  const file = isHttpUrl ? await getFileFromUrl(srcUrl) : base64ToFile(srcUrl)
+  let file
+  try {
+    file = isHttpUrl ? await getFileFromUrl(srcUrl) : base64ToFile(srcUrl)
+  } catch(e) {
+    // 圖片抓不到或 data URL 壞掉：安靜結束，不開分頁
+    console.error("image search: cannot read image", e)
+    return
+  }
+
   const imageId = await uploadImage(file)
 
   if(!imageId) {

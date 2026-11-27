@@ -216,32 +216,45 @@ receiver.pop = (() => {
     open_store_detail_popup({name, descHTML, image}) {
       util.sendMsgToCurrentPage("store_detail", {name, descHTML, image})
     },
+    /**
+     * 以圖搜尋：把圖片上傳後開搜尋結果頁。
+     * @param {string} src 圖片網址、data URL（data:image/...;base64,XXXX）或純 base64
+     * @returns {Promise<string>} 上傳成功回 key；任何失敗都回空字串，而且不開分頁
+     */
     async upload_image(src) {
-      if(!src) {
+      if(!src || typeof src !== "string") {
         return ""
       }
 
-      let blob
-      if(!src.startsWith("http")) {
-        const buffer = base64ToArrayBuffer(src)
-        if(!isImageSearchSupportFormat(buffer)) {
-          console.error("invalid image type")
+      let buffer
+      if(src.startsWith("http")) {
+        // 抓不到（網路錯誤、非 2xx）就直接結束，不要往下讀 undefined 的屬性
+        buffer = await fetch(src)
+          .then(res => res.ok ? res.arrayBuffer() : undefined)
+          .catch(() => undefined)
+        if(!buffer) {
+          console.error("image fetch failed")
           return ""
         }
-
-        blob = new Blob([buffer])
       } else {
-        blob = await fetch(src).then(res => res.blob()).catch(() => undefined)
-        if(!["image/png", "image/jpg", "image/jpeg", "image/webp", "text/html"].includes(blob.type)) {
-          console.error("invalid mimetype")
+        // data URL 要先去掉「data:image/png;base64,」這段前綴，atob 才吃得下
+        const base64 = src.startsWith("data:") ? src.slice(src.indexOf(",") + 1) : src
+        try {
+          buffer = base64ToArrayBuffer(base64)
+        } catch(e) {
+          console.error("invalid base64 image")
           return ""
         }
       }
 
-      if(!blob) {
-        console.error("empty blob")
+      // 兩種來源都看檔頭判斷是不是 PNG／JPEG／WebP，不信任 Content-Type：
+      // 有的圖床回的 Content-Type 不準，而錯誤頁（text/html）不該被當成圖片上傳
+      if(!isImageSearchSupportFormat(buffer)) {
+        console.error("invalid image type")
         return ""
       }
+
+      const blob = new Blob([buffer])
 
       if(blob.size > 20 * 1024 * 1024) {
         console.error("image too large")
@@ -257,9 +270,14 @@ receiver.pop = (() => {
         body: form,
       })
         .then(res => res.json())
-        .then(async res => {
-          const url = `https://biggo.com.tw/imgsearch/${res.key}`
-          chrome.tabs.create({ url })
+        .then(res => {
+          // 後端沒給 key 就不要開分頁（否則會開出 /imgsearch/undefined）
+          if(!res || !res.key) {
+            console.error("image upload returned no key")
+            return ""
+          }
+
+          chrome.tabs.create({ url: `https://biggo.com.tw/imgsearch/${res.key}` })
           return res.key
         })
         .catch(() => "")
