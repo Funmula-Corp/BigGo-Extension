@@ -6,7 +6,7 @@
   import { getFilePath } from "../../util"
   import useTranslate from "./useTranslate"
   import Item from "./Item.svelte"
-  import { itemKey, pickCheapestKey, promoteCheaperSame, isCheaperThanCurrent } from "./cheapest"
+  import { SHOW_SAME_BADGE, itemKey, pickCheapestKey, promoteCheaperSame, isCheaperThanCurrent } from "./cheapest"
   import { onMount } from "svelte"
 
   let { nindex, id } = $props()
@@ -31,8 +31,8 @@
 
   let group = $derived(chunk(mlt, pageItemCount))
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
-  // 哪一筆貼「最低價」：要跟目前商品比過才貼，規則見 ./cheapest.js
-  let cheapestKey = $derived(pickCheapestKey(mlt, current))
+  // 哪一筆貼「最低價」圖示。目前關閉（SHOW_SAME_BADGE，原因見 ./cheapest.js），所以永遠是 null
+  let cheapestKey = $derived(SHOW_SAME_BADGE ? pickCheapestKey(mlt, current) : null)
 
   let turnPageItem = $derived.by(() => {
     if (scrollDirection === "right") {
