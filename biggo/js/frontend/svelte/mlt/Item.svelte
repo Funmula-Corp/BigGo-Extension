@@ -2,7 +2,7 @@
   import useTranslate from "./useTranslate"
   import { onMount } from "svelte"
 
-  let { item, region, cheapestImg = "", isCheapest = false, onopen } = $props()
+  let { item, region, cheapestImg = "", isCheapest = false, isCheaper = false, cheaperText = "", onopen } = $props()
 
   const priceFormat = (price) => (new Intl.NumberFormat([region, "us"])).format(+price)
 
@@ -42,6 +42,10 @@
     <div class="price-wrap" style="margin-top: 5px; margin-bottom: 6px">
       <div class="currency">{item.symbol}</div>
       <div class="line-clamp-1">{priceFormat(item.price)}</div>
+      <!-- 比目前商品便宜（只比價格，不管是不是同款）。已經貼「最低價」圖示的那一筆不重複標 -->
+      {#if isCheaper && !isCheapest && cheaperText}
+        <span class="cheaper-tag">{cheaperText}</span>
+      {/if}
     </div>
 
     <div class="bottom">

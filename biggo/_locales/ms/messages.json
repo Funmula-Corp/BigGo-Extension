@@ -143,6 +143,10 @@
 			}
 		}
 	},
+	"mlt_cheaper": {
+		"message": "Lebih murah",
+		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
+	},
 	"x_items": {
 		"message": "$word$ barang",
 		"description": "",

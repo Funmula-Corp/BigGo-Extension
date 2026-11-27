@@ -6,7 +6,7 @@
   import { getFilePath } from "../../util"
   import useTranslate from "./useTranslate"
   import Item from "./Item.svelte"
-  import { itemKey, pickCheapestKey, promoteCheaperSame } from "./cheapest"
+  import { itemKey, pickCheapestKey, promoteCheaperSame, isCheaperThanCurrent } from "./cheapest"
   import { onMount } from "svelte"
 
   let { nindex, id } = $props()
@@ -209,7 +209,7 @@
         <div class="items" data-page={page} data-scrolling={scrolling ? 1 : 0} data-sd={scrollDirection} onmouseleave={safariLeaveHover}>
           {#if pageItem}
             {#each pageItem as item (item)}
-              <Item {item} {region} {cheapestImg} isCheapest={itemKey(item) === cheapestKey} onopen={openPage} />
+              <Item {item} {region} {cheapestImg} isCheapest={itemKey(item) === cheapestKey} isCheaper={isCheaperThanCurrent(item, current)} cheaperText={translate.text?.cheaper} onopen={openPage} />
             {/each}
           {/if}
           <div class="bloom">&nbsp;</div>

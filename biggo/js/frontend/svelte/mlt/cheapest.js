@@ -29,6 +29,20 @@ export function toPrice(value) {
 }
 
 /**
+ * 這一筆是不是比使用者正在看的商品便宜。只比價格，不管是不是同款：
+ * 不同款但更便宜的商品（例如別的品牌的衛生紙）一樣有參考價值。
+ * 拿不到目前商品的價格、或這一筆的價格轉不成數字時回 false。
+ *
+ * @param {{price: number|string}|null|undefined} item
+ * @param {{price: number|string}|null|undefined} current 目前商品（後端回傳的 current）
+ * @returns {boolean}
+ */
+export function isCheaperThanCurrent(item, current) {
+  const currentPrice = toPrice(current?.price)
+  return currentPrice > 0 && toPrice(item?.price) < currentPrice
+}
+
+/**
  * 把「同款而且比目前商品便宜」的項目提到最前面，其餘維持後端給的順序（價格由低到高）。
  *
  * 後端純粹照價格排，比較便宜的同款常被更便宜的福利品、舊款、小容量擠到後面幾頁

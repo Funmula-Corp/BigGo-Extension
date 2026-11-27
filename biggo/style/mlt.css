@@ -237,6 +237,19 @@
   font-size:12px;
 }
 
+/* 比目前商品便宜的小標籤：比「最低價」圖示低調，只陳述價格 */
+.price-wrap .cheaper-tag {
+  flex: none;
+  margin-left: 6px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #e6f6f5;
+  color: #00857f;
+  font-size: 11px;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
 .pop .product-title {
   color: #2b2c2c;
   font-size: 13px;
