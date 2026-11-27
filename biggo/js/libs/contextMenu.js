@@ -1,6 +1,6 @@
 import ga from "./ga"
 import * as Region from "@shared/region"
-import { i18n } from "../util.shared"
+import { i18n, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
 import { getConfig } from "@core/shared/config"
 
 const imageFilename = "image"
@@ -42,7 +42,7 @@ function uploadImage(file) {
   form.append("method", "upload_image")
   form.append("image", file)
 
-  return fetch("https://biggo.com.tw/api/imagesearch.php", { method: "POST", body: form })
+  return fetch(IMAGE_SEARCH_UPLOAD_URL, { method: "POST", body: form })
     .then(res => res.json())
     .then(res => res.key)
     .catch(console.error)

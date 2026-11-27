@@ -9,7 +9,7 @@ import * as User from "./libs/user"
 import { getCurrentTabId } from "@background/util"
 import ga from "./libs/ga"
 import * as storage from "@shared/storage"
-import { base64ToArrayBuffer, i18n, isImageSearchSupportFormat } from "./util.shared"
+import { base64ToArrayBuffer, i18n, isImageSearchSupportFormat, IMAGE_SEARCH_UPLOAD_URL } from "./util.shared"
 import { getUserProfile } from "@shared/user"
 import { isActivity } from "@shared/cashback"
 import { getId } from "@background/domain"
@@ -265,7 +265,7 @@ receiver.pop = (() => {
       form.append("method", "upload_image")
       form.append("image", blob, "image.jpg")
 
-      return fetch("https://biggo.com.tw/api/imagesearch.php", {
+      return fetch(IMAGE_SEARCH_UPLOAD_URL, {
         method: "POST",
         body: form,
       })

@@ -171,6 +171,13 @@ export function arrayBufferToBase64(arrayBuffer) {
   return btoa(binary)
 }
 
+/**
+ * 以圖搜尋的上傳端點。form-data：method=upload_image、image=檔案；回 {result, key, url}。
+ * 取代舊的 /api/imagesearch.php，請求與回應格式相同
+ * （2026-11-28 用同一張圖比對過，兩支回的 key 一樣）。以圖搜尋目前只有台灣站有，所以網域固定。
+ */
+export const IMAGE_SEARCH_UPLOAD_URL = "https://biggo.com.tw/api/v1/spa/app/imagesearch"
+
 export function base64ToArrayBuffer(base64) {
   const binaryString = atob(base64)
   const len = binaryString.length
