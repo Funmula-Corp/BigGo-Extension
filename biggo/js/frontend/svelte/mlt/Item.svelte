@@ -2,7 +2,7 @@
   import useTranslate from "./useTranslate"
   import { onMount } from "svelte"
 
-  let { item, index, region, page = 1, cheapestImg = "", onopen } = $props()
+  let { item, region, cheapestImg = "", isCheapest = false, onopen } = $props()
 
   const priceFormat = (price) => (new Intl.NumberFormat([region, "us"])).format(+price)
 
@@ -16,7 +16,7 @@
 
 <div class="item" onclick={() => onopen?.(item.url)}>
   <div class="pop">
-    {#if index === 0 && page === 1}
+    {#if isCheapest}
       <img src={cheapestImg} class="cheapest" alt="">
     {/if}
 

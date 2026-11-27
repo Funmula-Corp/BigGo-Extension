@@ -6,6 +6,7 @@
   import { getFilePath } from "../../util"
   import useTranslate from "./useTranslate"
   import Item from "./Item.svelte"
+  import { itemKey, pickCheapestKey } from "./cheapest"
   import { onMount } from "svelte"
 
   let { nindex, id } = $props()
@@ -13,6 +14,7 @@
   let region = $state("us")
   let isClose = $state(false)
   let mlt = $state([])
+  let current = $state(null)
   let page = $state(1)
   let pageItemCount = 5
   let lock = $state(false)
@@ -29,6 +31,8 @@
 
   let group = $derived(chunk(mlt, pageItemCount))
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
+  // 哪一筆貼「最低價」：要跟目前商品比過才貼，規則見 ./cheapest.js
+  let cheapestKey = $derived(pickCheapestKey(mlt, current))
 
   let turnPageItem = $derived.by(() => {
     if (scrollDirection === "right") {
@@ -66,7 +70,11 @@
 
   async function getData() {
     const data = await post("get_mlt", { nindex, id })
-    return data && data.found && data.more || []
+    return {
+      items: data && data.found && data.more || [],
+      // 目前商品（後端 opt=current 才有）；沒有類似商品時也可能有值
+      current: data && data.current || null,
+    }
   }
 
   function openPage(url) {
@@ -151,8 +159,9 @@
     formatter = new Intl.NumberFormat([nindexRegion, "us"])
     region = nindexRegion
 
-    const items = await getData()
-    items.forEach(item => mlt.push(item))
+    const data = await getData()
+    data.items.forEach(item => mlt.push(item))
+    current = data.current
 
     cheapestImg = await getCheapestImg()
 
@@ -198,8 +207,8 @@
         </div>
         <div class="items" data-page={page} data-scrolling={scrolling ? 1 : 0} data-sd={scrollDirection} onmouseleave={safariLeaveHover}>
           {#if pageItem}
-            {#each pageItem as item, index (item)}
-              <Item {item} {index} {region} {page} {cheapestImg} onopen={openPage} />
+            {#each pageItem as item (item)}
+              <Item {item} {region} {cheapestImg} isCheapest={itemKey(item) === cheapestKey} onopen={openPage} />
             {/each}
           {/if}
           <div class="bloom">&nbsp;</div>

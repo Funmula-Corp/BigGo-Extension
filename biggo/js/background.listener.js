@@ -306,7 +306,11 @@ receiver.api = (() => {
       return util.getJson(url)
     },
     get_mlt({nindex, id}) {
-      const url = `https://${process.env.API_DOMAIN}/api/mlt.php?online&i=${nindex}&id=${id}`
+      // opt 是後端的選擇性開關（不帶時回應維持舊格式，給還沒升級的外掛用）：
+      //   exclude_self 清單不含目前商品、dedupe 同店同標題只留一筆、
+      //   current 多回傳目前商品（算價差用）、match 每筆標示是否同款。
+      // 後端不認得的值會略過，所以先帶上還沒上線的 match，上線後不用再發版。
+      const url = `https://${process.env.API_DOMAIN}/api/mlt.php?online&i=${nindex}&id=${id}&opt=exclude_self,dedupe,current,match`
       return util.getJson(url)
     },
     async subscribe({nindex, id, type}) {
