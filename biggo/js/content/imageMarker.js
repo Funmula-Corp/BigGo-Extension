@@ -184,54 +184,120 @@ function showBtn(img) {
   positionBtn()
 }
 
+const CLIPPING_OVERFLOW = /hidden|clip|scroll|auto/
+
+/**
+ * 這個祖先是不是 absolute／fixed 後代的 containing block。
+ * 不是的話，它的 overflow 裁不到那個後代（例如 static 的 overflow:hidden 容器裁不到裡面的 absolute 元素）。
+ * absolute 看得到任何有定位的祖先；fixed 只認 transform、filter 這類屬性，一般的 position: relative 不算。
+ */
+function isContainingBlockFor(style, pos) {
+  if (pos === "absolute" && style.position !== "static") {
+    return true
+  }
+
+  return style.transform !== "none"
+    || style.filter !== "none"
+    || style.perspective !== "none"
+    || (!!style.backdropFilter && style.backdropFilter !== "none")
+    || /transform|filter|perspective/.test(style.willChange)
+    || /paint|layout|strict|content/.test(style.contain)
+    || (!!style.containerType && style.containerType !== "normal")
+}
+
 // 輪播（如 swiper）切換時，滑進來的 img rect 會超出 overflow:hidden 容器，
-// 直接用它定位會讓按鈕跑到容器外亂飄，所以裁切成實際可見範圍
+// 直接用它定位會讓按鈕跑到容器外亂飄，所以裁切成實際可見範圍。
+// 只拿「真的會裁到這張圖」的祖先來裁，否則原本正常的版面反而會壞（見各分支的註解）。
 function getVisibleRect(el) {
-  let rect = el.getBoundingClientRect()
-  // absolute/fixed 元素不會被 containing block 以外的祖先 overflow 裁切
+  let { top, left, right, bottom } = el.getBoundingClientRect()
   let pos = getComputedStyle(el).position
-  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+
+  for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
     const style = getComputedStyle(node)
-    const isContainingBlock = style.position !== "static" || style.transform !== "none" || style.filter !== "none"
-    if ((pos === "absolute" || pos === "fixed") && !isContainingBlock) {
+
+    // display: contents 不產生 box：不裁切，也當不了 containing block
+    if (style.display === "contents") {
       continue
     }
-    if (isContainingBlock) {
-      pos = style.position
-    }
-    if (!/(hidden|clip|scroll|auto)/.test(style.overflow + style.overflowX + style.overflowY)) {
+
+    if ((pos === "absolute" || pos === "fixed") && !isContainingBlockFor(style, pos)) {
       continue
     }
-    const clip = node.getBoundingClientRect()
-    const top = Math.max(rect.top, clip.top)
-    const left = Math.max(rect.left, clip.left)
-    const right = Math.min(rect.right, clip.right)
-    const bottom = Math.min(rect.bottom, clip.bottom)
+    // 從這裡往上，改看這個祖先自己是怎麼定位的
+    pos = style.position
+
+    // overflow 對行內元素不生效（computed style 仍會回報 hidden），
+    // 而且行內元素的 rect 只有一行字高，拿來裁會把圖片裁到只剩底部一條
+    if (style.display === "inline") {
+      continue
+    }
+
+    // 兩個方向分開看：overflow-x: clip 搭配 overflow-y: visible 只裁水平方向
+    const clipX = CLIPPING_OVERFLOW.test(style.overflowX)
+    const clipY = CLIPPING_OVERFLOW.test(style.overflowY)
+    if (!clipX && !clipY) {
+      continue
+    }
+
+    // 裁切邊界是 padding box：扣掉邊框，clientWidth/Height 本身不含捲軸。
+    // client* 是沒套 transform 的尺寸，乘上縮放比例才對得上 getBoundingClientRect。
+    const box = node.getBoundingClientRect()
+    const scaleX = node.offsetWidth ? box.width / node.offsetWidth : 1
+    const scaleY = node.offsetHeight ? box.height / node.offsetHeight : 1
+
+    if (clipX) {
+      const clipLeft = box.left + node.clientLeft * scaleX
+      left = Math.max(left, clipLeft)
+      right = Math.min(right, clipLeft + node.clientWidth * scaleX)
+    }
+    if (clipY) {
+      const clipTop = box.top + node.clientTop * scaleY
+      top = Math.max(top, clipTop)
+      bottom = Math.min(bottom, clipTop + node.clientHeight * scaleY)
+    }
+
     if (right <= left || bottom <= top) {
       return null
     }
-    rect = { top, left, right, bottom }
   }
-  return rect
+
+  return { top, left, right, bottom }
 }
 
+const BTN_MARGIN = 10
+
 function positionBtn() {
-  if (!hoverTarget) return
+  if (!hoverTarget || !hoverBtn) return
   const rect = getVisibleRect(hoverTarget)
   if (!rect) {
     hideBtn()
     return
   }
+
+  // 要先顯示才量得到按鈕的大小
   hoverBtn.style.setProperty("display", "flex", "important")
-  hoverBtn.style.setProperty("top", `${window.scrollY + rect.top + 10}px`, "important")
-  hoverBtn.style.setProperty("left", `${rect.right - hoverBtn.offsetWidth - 10 + window.scrollX}px`, "important")
+  const width = hoverBtn.offsetWidth
+  const height = hoverBtn.offsetHeight
+
+  // 看得到的部分連按鈕都放不下（輪播剛滑進來一小條）：不顯示，免得按鈕跑到圖片外面蓋住別的東西
+  if (rect.right - rect.left < width || rect.bottom - rect.top < height) {
+    hideBtn()
+    return
+  }
+
+  // 平常貼右上角留 10px；空間不夠留邊時，往可見範圍內靠
+  const left = Math.max(rect.left, rect.right - width - BTN_MARGIN)
+  const top = Math.min(rect.top + BTN_MARGIN, rect.bottom - height)
+
+  hoverBtn.style.setProperty("top", `${window.scrollY + top}px`, "important")
+  hoverBtn.style.setProperty("left", `${window.scrollX + left}px`, "important")
 }
 
 let scrollRaf = null
 
 // capture 模式下任何元素捲動都會觸發，getVisibleRect 又要逐層量測，用 rAF 節流
 function handleScroll() {
-  if (!hoverTarget || hoverBtn.style.getPropertyValue("display") === "none") return
+  if (!hoverTarget || !hoverBtn || hoverBtn.style.getPropertyValue("display") === "none") return
   if (scrollRaf) return
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = null
@@ -242,7 +308,7 @@ function handleScroll() {
 function hideBtn() {
   currentImg = null
   hoverTarget = null
-  hoverBtn.style.setProperty("display", "none", "important")
+  hoverBtn?.style.setProperty("display", "none", "important")
 }
 
 function handleMouseOver(e) {
@@ -316,6 +382,13 @@ export function remove() {
     observer.disconnect()
     observer = null
   }
+  // 排好但還沒執行的重新定位要取消，否則它會在按鈕移除後才跑（SPA 換頁時）
+  if (scrollRaf) {
+    cancelAnimationFrame(scrollRaf)
+    scrollRaf = null
+  }
+  currentImg = null
+  hoverTarget = null
   if (hoverBtn) {
     hoverBtn.remove()
     hoverBtn = null

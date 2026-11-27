@@ -37,8 +37,10 @@ if(manifestVersion == 2) {
 }
 
 for (const path of assetsPath) {
-  // -n 等同 --update=none，但 coreutils 9.3 以前也支援
-  execSync(`cp ${isProduction?"-f":"-n"} -R biggo/${path} dist/${path}`, {stdio: 'inherit'})
+  // 用 Node 內建的複製，不依賴 cp 的旗標：--update=none 要 coreutils 9.3 以上，-n 在新版會印棄用警告。
+  // 正式建置一律覆蓋；開發建置不覆蓋 dist 裡已經有的檔案（跟原本的 --update=none 一樣）。
+  // dist 裡已經有同名目錄時是合併進去，不會像 cp -R 那樣多出一層 dist/pages/pages。
+  fs.cpSync(`biggo/${path}`, `dist/${path}`, { recursive: true, force: isProduction })
 }
 
 execSync(`rm -rf ./dist/pages/popmenu/script`, {stdio: 'inherit'})
