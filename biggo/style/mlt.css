@@ -258,9 +258,26 @@
   white-space: nowrap;
 }
 
+.pop .title-row {
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+}
+
+/* 標題旁的小縮圖（未 hover 時）。36px 約等於兩行標題的高度 */
+.pop .thumb {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border-radius: 4px;
+  background-color: #fff;
+}
+
 .pop .product-title {
   color: #2b2c2c;
   font-size: 13px;
+  min-width: 0;
 }
 
 .pop .product-img {

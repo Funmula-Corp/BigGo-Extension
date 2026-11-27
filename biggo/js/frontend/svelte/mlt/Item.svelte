@@ -7,6 +7,7 @@
   const priceFormat = (price) => (new Intl.NumberFormat([region, "us"])).format(+price)
 
   let cbImg = $state("#")
+  let thumbFailed = $state(false)
 
   onMount(async () => {
     const { img } = await useTranslate()
@@ -35,8 +36,15 @@
       </div>
     {/if}
 
-    <div class="product-title line-clamp-2">
-      {item.title}
+    <div class="title-row">
+      <!-- 小縮圖：不用 hover 就看得到商品長什麼樣子。高度等於兩行標題，面板不會變高。
+           hover 時上面會出現大圖，這張就收起來（hover-hide）。圖片載不到就隱藏，不留破圖 -->
+      {#if item.image && !thumbFailed}
+        <img src={item.image} class="thumb hover-hide" alt="" onerror={() => thumbFailed = true}>
+      {/if}
+      <div class="product-title line-clamp-2">
+        {item.title}
+      </div>
     </div>
 
     <div class="price-wrap" style="margin-top: 5px; margin-bottom: 6px">
