@@ -149,6 +149,40 @@
 			}
 		}
 	},
+	"mlt_more_options": {
+		"message": "More options",
+		"description": "More Like This：「⋯」按鈕的說明"
+	},
+	"mlt_menu_collapse": {
+		"message": "Collapse to a button",
+		"description": "More Like This：選單，把面板收合"
+	},
+	"mlt_menu_hide_site": {
+		"message": "Don't show on this site",
+		"description": "More Like This：選單，只在目前的購物網站隱藏相似商品"
+	},
+	"mlt_menu_settings": {
+		"message": "All settings",
+		"description": "More Like This：選單，開啟設定頁"
+	},
+	"mlt_site_hidden": {
+		"message": "Similar products are now hidden on $site$",
+		"description": "More Like This：隱藏之後的提示，$site$ 是購物網站名稱",
+		"placeholders": {
+			"site": {
+				"content": "$1",
+				"example": "PChome 24h購物"
+			}
+		}
+	},
+	"mlt_undo": {
+		"message": "Undo",
+		"description": "More Like This：隱藏提示上的復原"
+	},
+	"mlt_manage": {
+		"message": "Manage",
+		"description": "More Like This：隱藏提示上通往設定頁的連結"
+	},
 	"x_items": {
 		"message": "$word$ items",
 		"description": "",

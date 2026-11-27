@@ -28,6 +28,12 @@
   let isShowReview = $state(false)
   let isSafariFlag = $state(false)
   let isSafariHover = $state(false)
+  // 「⋯」選單，以及選了「在這個網站不要顯示」之後那一行可以復原的提示
+  let menuOpen = $state(false)
+  let hiddenNotice = $state(false)
+  let siteName = $state("")
+  let hiddenTimer = null
+  const HIDDEN_NOTICE_MS = 8000
 
   let group = $derived(chunk(mlt, pageItemCount))
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
@@ -68,6 +74,54 @@
       isClose = false
       send("set_mlt_open")
     }
+  }
+
+  function closeMenu() {
+    menuOpen = false
+    document.removeEventListener("click", closeMenu)
+  }
+
+  function toggleMenu(e) {
+    // 不要讓這一下點擊冒到 document（會馬上把選單關掉），也不要觸發收合按鈕的展開
+    e.stopPropagation()
+    if (menuOpen) {
+      closeMenu()
+      return
+    }
+    menuOpen = true
+    document.addEventListener("click", closeMenu)
+  }
+
+  function menuCollapse(e) {
+    e.stopPropagation()
+    closeMenu()
+    close()
+  }
+
+  function openSettings(e) {
+    e.stopPropagation()
+    closeMenu()
+    send("to_setting_page", "feature-setting")
+  }
+
+  async function hideOnThisSite(e) {
+    e.stopPropagation()
+    closeMenu()
+    await post("hide_mlt_site", nindex)
+    const sites = await post("get_sites_list")
+    siteName = sites?.[nindex]?.item?.name || window.location.hostname
+    hiddenNotice = true
+    // 提示留幾秒讓人可以復原，之後整個元件收掉；下次進這個網站就不會再建立
+    hiddenTimer = setTimeout(() => {
+      hiddenNotice = false
+      show = false
+    }, HIDDEN_NOTICE_MS)
+  }
+
+  async function undoHide() {
+    clearTimeout(hiddenTimer)
+    await post("show_mlt_site", nindex)
+    hiddenNotice = false
   }
 
   async function getData() {
@@ -189,9 +243,27 @@
   })
 </script>
 
+{#snippet moreMenu(withCollapse)}
+  <div class="more-menu" role="menu">
+    {#if withCollapse}
+      <button type="button" role="menuitem" onclick={menuCollapse}>{translate.text?.menu_collapse}</button>
+    {/if}
+    <button type="button" role="menuitem" onclick={hideOnThisSite}>{translate.text?.menu_hide_site}</button>
+    <button type="button" role="menuitem" onclick={openSettings}>{translate.text?.menu_settings}</button>
+  </div>
+{/snippet}
+
 {#if show}
-  {#if isClose}
-      <div class="trigger">
+  {#if hiddenNotice}
+      <div class="hidden-notice" role="status">
+        <span>{translate.text?.site_hidden?.replace("%s", siteName)}</span>
+        <button type="button" class="undo" onclick={undoHide}>{translate.text?.undo}</button>
+        <button type="button" class="manage" onclick={openSettings}>{translate.text?.manage}</button>
+      </div>
+  {:else if isClose}
+      <div class="trigger" class:menu-open={menuOpen}>
+        <button type="button" class="more-btn" aria-label={translate.text?.more_options} title={translate.text?.more_options} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>⋯</button>
+        {#if menuOpen}{@render moreMenu(false)}{/if}
         <img onclick={open} src={translate.img?.trigger} height="42" alt="">
         {#if cheaperCount > 0 && translate.text?.x_cheaper}
           <!-- 有更便宜的才主動顯示（不用 hover），點它也能展開；沒有的時候維持原本 hover 才出現的總筆數 -->
@@ -245,6 +317,8 @@
         </div>
 
         <div class="close-btn" onclick={close}></div>
+        <button type="button" class="more-btn" aria-label={translate.text?.more_options} title={translate.text?.more_options} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>⋯</button>
+        {#if menuOpen}{@render moreMenu(true)}{/if}
         {#if page > 1}
           <div onclick={preventPage} class="nav" style="left: 63px"><div class="arrow arrow-left"></div></div>
         {/if}

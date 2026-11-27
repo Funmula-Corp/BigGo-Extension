@@ -359,3 +359,127 @@
 .review-btn-wrap {
   display: flex;
 }
+/* ---------- 「⋯」選單：收合成小按鈕／在這個網站不要顯示／所有設定 ---------- */
+.more-btn {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 30;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: bold;
+  line-height: 1;
+  color: #667680;
+  cursor: pointer;
+}
+
+.more-btn:hover, .more-btn[aria-expanded="true"] {
+  background-color: #e3e8ea;
+  color: #24343f;
+}
+
+.more-btn:focus-visible, .more-menu button:focus-visible, .hidden-notice button:focus-visible {
+  outline: 2px solid #00857f;
+  outline-offset: 1px;
+}
+
+/* 展開的面板：右下角。右上角是關閉鈕，中間是翻頁鈕，只有這裡不會擋到東西 */
+.mlt-wrap .more-btn {
+  right: 4px;
+  bottom: 4px;
+}
+
+.mlt-wrap .more-menu {
+  right: 4px;
+  bottom: 36px;
+}
+
+/* 收合的小按鈕：滑鼠移上去才出現，貼著圖示右下（重疊 2px，移過去時 hover 不會中斷） */
+.trigger .more-btn {
+  left: 40px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+  background-color: #ffffff;
+  border: solid 1px #e0ddda;
+  display: none;
+}
+
+.trigger:hover .more-btn, .trigger.menu-open .more-btn {
+  display: flex;
+}
+
+.trigger .more-menu {
+  left: 40px;
+  bottom: 24px;
+}
+
+.more-menu {
+  position: absolute;
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 10px;
+  background-color: #ffffff;
+  border: solid 1px #e0ddda;
+  box-shadow: 0 6px 20px 0 rgba(36, 52, 63, 0.2);
+  display: flex;
+  flex-direction: column;
+}
+
+.more-menu button {
+  all: unset;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #24343f;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.more-menu button:hover {
+  background-color: #e6f6f5;
+}
+
+/* ---------- 隱藏之後的提示：留幾秒，可以復原 ---------- */
+.hidden-notice {
+  position: absolute;
+  left: 10px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: #24343f;
+  color: #ffffff;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px 0 rgba(36, 52, 63, 0.3);
+}
+
+.hidden-notice button {
+  all: unset;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.hidden-notice .undo {
+  padding: 4px 12px;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #24343f;
+  font-weight: bold;
+}
+
+.hidden-notice .manage {
+  color: #cfe9e9;
+  text-decoration: underline;
+}
