@@ -2,7 +2,7 @@ import Receiver from "./prototype/Receiver/content"
 import { i18n, getSitesLang } from "./util.shared"
 import { send } from "./content/messenger"
 import ga from "@shared/ga"
-import { getMLTFold, closeMLTFold, openMLTFold, isReviewed, setReviewed } from "@shared/status"
+import { getMLTFold, closeMLTFold, openMLTFold, isReviewed, setReviewed, hideMLTSite, showMLTSite } from "@shared/status"
 import { getSiteList } from "@shared/sites"
 
 // TODO 之後有多種命名要改
@@ -50,6 +50,19 @@ import { getSiteList } from "@shared/sites"
   rev.onMessage("set_mlt_open", () => {
     openMLTFold()
     ga("more_like_this", "toggle", "open")
+  })
+
+  // 相似商品面板上的「在這個網站不要顯示」與它的復原
+  rev.onMessage("hide_mlt_site", async (nindex, reply) => {
+    await hideMLTSite(nindex)
+    ga("more_like_this", "hide_site", nindex)
+    reply(true)
+  })
+
+  rev.onMessage("show_mlt_site", async (nindex, reply) => {
+    await showMLTSite(nindex)
+    ga("more_like_this", "show_site", nindex)
+    reply(true)
   })
 
   rev.onMessage("ga", ({label, action, desc}) => {

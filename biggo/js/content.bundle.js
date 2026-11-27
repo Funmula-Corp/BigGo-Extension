@@ -13,7 +13,7 @@ import EventBus from "./content/EventBus"
 import { isSupportSearchRegion, isSupportImageSearch, getRegion } from "@shared/region"
 import { getConfig } from "@shared/config"
 import { getSiteList } from "@shared/sites"
-import { isPopped, setPopped } from "@shared/status"
+import { isPopped, setPopped, isMLTHiddenSite } from "@shared/status"
 import { isLogin } from "@shared/user"
 import { getQuery as getSearchEngineQuery } from "@shared/searchEngine"
 import { isCashbackNindex as _isCashbackNindex, isActivity as isCashbackActivity } from "@shared/cashback"
@@ -152,7 +152,8 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
         nindex = product.nindex || nindex
         util.ga("product_page", nindex, "")
 
-        if(featureConfig.moreLikeThis) {
+        // 總開關開著，而且使用者沒有選「在這個網站不要顯示」
+        if(featureConfig.moreLikeThis && !(await isMLTHiddenSite(nindex))) {
           mltIframe.build(nindex, productId)
           util.ga("more_like_this_query", nindex, "")
         }

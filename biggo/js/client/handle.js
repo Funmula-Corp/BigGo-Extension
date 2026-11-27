@@ -3,7 +3,7 @@ import msg from "../content/messenger"
 import { getSiteList } from "@shared/sites"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { isLogin, getUserProfile } from "@shared/user"
-import { isOverShowPopupDoc, increasePopupDocShow, isReviewed, setReviewed } from "@shared/status"
+import { isOverShowPopupDoc, increasePopupDocShow, isReviewed, setReviewed, getMLTHiddenSites, showMLTSite } from "@shared/status"
 import { isActivity } from "@shared/cashback"
 import { getConfig } from "@shared/config"
 import { arrayBufferToBase64, getNindexRegion } from "@/util.shared"
@@ -106,6 +106,28 @@ export default function(){
     async is_login(_, postMessage) {
       postMessage(await isLogin())
     },
+    // 設定頁用：列出使用者選了「不要顯示相似商品」的網站，最近隱藏的排前面
+    async get_mlt_hidden_sites(_, postMessage) {
+      const hidden = await getMLTHiddenSites()
+      const sites = await getSiteList()
+      postMessage(Object.keys(hidden)
+        .map(nindex => {
+          const site = sites?.[nindex] || {}
+          return {
+            nindex,
+            name: site.item?.name || nindex,
+            domain: site.item?.domain || Object.keys(site.domain || {})[0] || "",
+            time: +hidden[nindex] || 0,
+          }
+        })
+        .sort((a, b) => b.time - a.time))
+    },
+    async show_mlt_site({nindex} = {}, postMessage) {
+      if(nindex) {
+        await showMLTSite(nindex)
+      }
+      postMessage(true)
+    },
     async is_over_show_doc(_, postMessage) {
       postMessage(await isOverShowPopupDoc())
     },
@@ -149,6 +171,7 @@ export default function(){
         "image_search_context",
         "image_search_page",
         "image_search_popup_v2",
+        "mlt_hidden_sites",
       ].includes(f))
     },
     r_with_login(nindex) {
