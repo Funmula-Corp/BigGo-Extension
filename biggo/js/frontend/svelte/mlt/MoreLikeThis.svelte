@@ -6,7 +6,7 @@
   import { getFilePath } from "../../util"
   import useTranslate from "./useTranslate"
   import Item from "./Item.svelte"
-  import { itemKey, pickCheapestKey } from "./cheapest"
+  import { itemKey, pickCheapestKey, promoteCheaperSame } from "./cheapest"
   import { onMount } from "svelte"
 
   let { nindex, id } = $props()
@@ -160,7 +160,8 @@
     region = nindexRegion
 
     const data = await getData()
-    data.items.forEach(item => mlt.push(item))
+    // 便宜的同款提到最前面，其餘維持後端的價格順序（更便宜的非同款一樣有參考價值，不往後擠）
+    promoteCheaperSame(data.items, data.current).forEach(item => mlt.push(item))
     current = data.current
 
     cheapestImg = await getCheapestImg()

@@ -29,7 +29,42 @@ export function toPrice(value) {
 }
 
 /**
- * @param {Array<{nindex: string, id: string, price: number|string, match?: string}>} items 依價格由低到高
+ * 把「同款而且比目前商品便宜」的項目提到最前面，其餘維持後端給的順序（價格由低到高）。
+ *
+ * 後端純粹照價格排，比較便宜的同款常被更便宜的福利品、舊款、小容量擠到後面幾頁
+ * （實測 iPhone 17 Pro 的頁面，便宜的同款排在第 16 筆）。那一筆是使用者最該先看到的。
+ *
+ * 只提「同款而且更便宜」的，不把所有同款都往前排：不同款但更便宜的商品一樣有參考價值
+ * （例如別的品牌的衛生紙），不該被比較貴的同款擠到後面。
+ *
+ * 拿不到目前商品的價格、或沒有符合的項目時，順序不變。
+ *
+ * @template T
+ * @param {T[]} items 後端依價格由低到高
+ * @param {{price: number|string}|null|undefined} current 目前商品（後端回傳的 current）
+ * @returns {T[]} 新陣列，不改動傳入的陣列
+ */
+export function promoteCheaperSame(items, current) {
+  if(!Array.isArray(items)) {
+    return []
+  }
+
+  const currentPrice = toPrice(current?.price)
+  if(!(currentPrice > 0)) {
+    return [...items]
+  }
+
+  const isCheaperSame = item => item?.match === "same" && toPrice(item?.price) < currentPrice
+  const promoted = items.filter(isCheaperSame)
+  if(promoted.length === 0) {
+    return [...items]
+  }
+
+  return [...promoted, ...items.filter(item => !isCheaperSame(item))]
+}
+
+/**
+ * @param {Array<{nindex: string, id: string, price: number|string, match?: string}>} items 後端依價格由低到高；經過 promoteCheaperSame 後，便宜的同款在最前面
  * @param {{price: number|string}|null|undefined} current 目前商品（後端回傳的 current）
  * @returns {string|null} 要貼標籤那一筆的 itemKey；null 代表都不貼
  */
@@ -61,6 +96,6 @@ export function pickCheapestKey(items, current) {
     return best ? itemKey(best) : null
   }
 
-  // c. 還沒有同款判斷：第一筆（清單裡最便宜的）比目前便宜才貼
+  // c. 還沒有同款判斷（清單不會被 promoteCheaperSame 重排，第一筆就是最便宜的）：第一筆比目前便宜才貼
   return toPrice(items[0]?.price) < currentPrice ? itemKey(items[0]) : null
 }
