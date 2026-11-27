@@ -182,6 +182,9 @@ function showBtn(img) {
 
   hoverTarget = img
   positionBtn()
+  if (hoverTarget) {
+    startWatch()
+  }
 }
 
 const CLIPPING_OVERFLOW = /hidden|clip|scroll|auto/
@@ -295,6 +298,98 @@ function positionBtn() {
 
 let scrollRaf = null
 
+/* ---------- 按鈕顯示期間盯著圖片的位置 ----------
+ * 輪播用 transform 動畫換張時不會有 scroll 事件，滑鼠沒動也不會有 mouseover／mouseout，
+ * 按鈕就會停在原地、對應到已經滑走的那張圖。所以按鈕顯示期間每個 frame 看一次圖片的位置：
+ * 沒變就什麼都不做（只花一次 getBoundingClientRect）；變了才重新定位，並確認滑鼠底下還是不是這張圖。
+ */
+let watchRaf = null
+let lastRectKey = ""
+let pointer = null
+// 圖片滑走、按鈕收起來之後，再多看一小段時間：下一張圖滑到滑鼠底下時要把按鈕接回去
+let seekUntil = 0
+const SEEK_MS = 1500
+
+function markedImageAt(point) {
+  const el = point ? document.elementFromPoint(point.x, point.y) : null
+  return el && el.tagName === "IMG" && el.hasAttribute(MARKER_ATTR) ? el : null
+}
+
+function trackPointer(e) {
+  pointer = { x: e.clientX, y: e.clientY }
+}
+
+function rectKey(el) {
+  const r = el.getBoundingClientRect()
+  return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`
+}
+
+// 收起按鈕，但接下來一小段時間繼續看滑鼠底下：輪播把圖滑走時，瀏覽器會送 mouseout，
+// 下一張圖滑到（沒在動的）滑鼠底下時卻不會送 mouseover，要自己接回去
+function hideAndSeek() {
+  hideBtn()
+  seekUntil = performance.now() + SEEK_MS
+  watchRaf = requestAnimationFrame(watchTarget)
+}
+
+function startWatch() {
+  lastRectKey = hoverTarget ? rectKey(hoverTarget) : ""
+  if (!watchRaf) {
+    watchRaf = requestAnimationFrame(watchTarget)
+  }
+}
+
+function stopWatch() {
+  if (watchRaf) {
+    cancelAnimationFrame(watchRaf)
+    watchRaf = null
+  }
+}
+
+function watchTarget() {
+  watchRaf = null
+  if (!hoverBtn) return
+
+  if (!hoverTarget) {
+    if (performance.now() > seekUntil) return
+    const next = markedImageAt(pointer)
+    if (next) {
+      showBtn(next)
+    } else {
+      watchRaf = requestAnimationFrame(watchTarget)
+    }
+    return
+  }
+
+  if (!hoverTarget.isConnected) {
+    hideBtn()
+    return
+  }
+
+  const key = rectKey(hoverTarget)
+  if (key !== lastRectKey) {
+    lastRectKey = key
+
+    // 圖片動了。滑鼠底下如果已經換成別的東西，按鈕不能再指著原本那張
+    const under = pointer ? document.elementFromPoint(pointer.x, pointer.y) : hoverTarget
+    const onButton = under === hoverBtn || hoverBtn.contains(under)
+    if (under && under !== hoverTarget && !onButton) {
+      if (under.tagName === "IMG" && under.hasAttribute(MARKER_ATTR)) {
+        showBtn(under)
+      } else {
+        hideAndSeek()
+        return
+      }
+    } else {
+      positionBtn()
+    }
+  }
+
+  if (hoverTarget) {
+    watchRaf = requestAnimationFrame(watchTarget)
+  }
+}
+
 // capture 模式下任何元素捲動都會觸發，getVisibleRect 又要逐層量測，用 rAF 節流
 function handleScroll() {
   if (!hoverTarget || !hoverBtn || hoverBtn.style.getPropertyValue("display") === "none") return
@@ -306,6 +401,8 @@ function handleScroll() {
 }
 
 function hideBtn() {
+  stopWatch()
+  seekUntil = 0
   currentImg = null
   hoverTarget = null
   hoverBtn?.style.setProperty("display", "none", "important")
@@ -314,6 +411,7 @@ function hideBtn() {
 function handleMouseOver(e) {
   const img = e.target
   if (img.tagName === "IMG" && img.hasAttribute(MARKER_ATTR)) {
+    trackPointer(e)
     showBtn(img)
   }
 }
@@ -326,7 +424,7 @@ function handleMouseOut(e) {
 
   const img = e.target
   if (img.tagName === "IMG" && img.hasAttribute(MARKER_ATTR)) {
-    hideBtn()
+    hideAndSeek()
   }
 }
 
@@ -366,6 +464,8 @@ export function init(nindex) {
       document.body.addEventListener("mouseover", handleMouseOver)
       document.body.addEventListener("mouseout", handleMouseOut)
       window.addEventListener("scroll", handleScroll, true)
+      // 只記座標，給 watchTarget 判斷滑鼠底下是哪個元素
+      document.addEventListener("mousemove", trackPointer, { passive: true, capture: true })
       startObserver()
     }, 1000)
   }
@@ -387,6 +487,8 @@ export function remove() {
     cancelAnimationFrame(scrollRaf)
     scrollRaf = null
   }
+  stopWatch()
+  pointer = null
   currentImg = null
   hoverTarget = null
   if (hoverBtn) {
@@ -396,6 +498,7 @@ export function remove() {
   document.body.removeEventListener("mouseover", handleMouseOver)
   document.body.removeEventListener("mouseout", handleMouseOut)
   window.removeEventListener("scroll", handleScroll, true)
+  document.removeEventListener("mousemove", trackPointer, { capture: true })
 
   document.querySelectorAll(`[${MARKER_ATTR}]`).forEach(el => {
     el.removeAttribute(MARKER_ATTR)
