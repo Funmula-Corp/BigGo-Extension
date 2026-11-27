@@ -1,7 +1,6 @@
 <script>
   import { getNindexRegion, chunk, isSafari as checkIsSafari } from "@/util.shared"
   import { send, post } from "@/prototype/Sender/content"
-  import { getDiffImgWithFrontend } from "@/content/priceHistoryModule"
   import { ga } from "../../util"
   import { MLT_FOLD_CLOSE } from "@shared/status"
   import { getFilePath } from "../../util"
@@ -154,10 +153,6 @@
 
     const items = await getData()
     items.forEach(item => mlt.push(item))
-
-    for (const index in mlt) {
-      mlt[index].diffImg = await getDiffImgWithFrontend(nindexRegion, mlt[index].price_diff_real)
-    }
 
     cheapestImg = await getCheapestImg()
 
