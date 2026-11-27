@@ -2,8 +2,9 @@ import Receiver from "./prototype/Receiver/content"
 import { i18n, getSitesLang } from "./util.shared"
 import { send } from "./content/messenger"
 import ga from "@shared/ga"
-import { getMLTFold, closeMLTFold, openMLTFold, isReviewed, setReviewed, hideMLTSite, showMLTSite } from "@shared/status"
+import { getMLTFold, closeMLTFold, openMLTFold, hideMLTSite, showMLTSite } from "@shared/status"
 import { getSiteList } from "@shared/sites"
+import { shouldShow as shouldShowReview, record as recordReview, markMoment as markReviewMoment } from "@shared/reviewPrompt"
 
 // TODO 之後有多種命名要改
 ;(() => {
@@ -73,12 +74,18 @@ import { getSiteList } from "@shared/sites"
     document.querySelector("biggo-mlt").style.display = ""
   })
 
-  rev.onMessage("hide_review", () => {
-    setReviewed()
+  // 評價邀請：要不要顯示、使用者做了什麼、BigGo 剛幫上忙的時刻（規則見 core/shared/reviewPrompt.js）
+  rev.onMessage("review_should_show", async (_, reply) => {
+    reply(await shouldShowReview())
   })
 
-  rev.onMessage("has_reviewed", async (_, reply) => {
-    reply(await isReviewed())
+  rev.onMessage("review_action", async (action) => {
+    const moment = await recordReview(action)
+    ga("review_prompt", action, moment)
+  })
+
+  rev.onMessage("review_moment", (type) => {
+    markReviewMoment(type)
   })
 
   rev.onMessage("to_setting_page", (anchor="") => {

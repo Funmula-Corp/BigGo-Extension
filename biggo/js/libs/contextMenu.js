@@ -1,6 +1,7 @@
 import ga from "./ga"
 import * as Region from "@shared/region"
 import { i18n, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
+import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { getConfig } from "@core/shared/config"
 
 const imageFilename = "image"
@@ -89,6 +90,7 @@ async function onImageSearch (info, tab, domain) {
 
   const url = `https://${domain}/imgsearch/${imageId}`
   chrome.tabs.create({ url, active: true })
+  markReviewMoment("image_search")
 
   ga("image_search", "context_menu", isHttpUrl ? "url" : "base64")
 }

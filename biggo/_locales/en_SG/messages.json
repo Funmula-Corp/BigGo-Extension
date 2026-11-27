@@ -314,7 +314,7 @@
 		"description": ""
 	},
 	"review_do_you_like": {
-		"message": "Do you like BigGo's service?",
+		"message": "Your rating helps others find BigGo",
 		"description": ""
 	},
 	"review_feedback": {
@@ -322,7 +322,7 @@
 		"description": ""
 	},
 	"review_skip": {
-		"message": "Skip",
+		"message": "Not now",
 		"description": ""
 	},
 	"review_rate": {

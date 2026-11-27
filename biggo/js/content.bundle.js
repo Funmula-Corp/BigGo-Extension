@@ -15,6 +15,7 @@ import { getConfig } from "@shared/config"
 import { getSiteList } from "@shared/sites"
 import { isPopped, setPopped, isMLTHiddenSite } from "@shared/status"
 import { isLogin } from "@shared/user"
+import { markActive as markReviewActive } from "@shared/reviewPrompt"
 import { getQuery as getSearchEngineQuery } from "@shared/searchEngine"
 import { isCashbackNindex as _isCashbackNindex, isActivity as isCashbackActivity } from "@shared/cashback"
 
@@ -151,6 +152,8 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
       if(isRealProduct) {
         nindex = product.nindex || nindex
         util.ga("product_page", nindex, "")
+        // 評價邀請的門檻之一：有幾天實際看過商品頁
+        markReviewActive()
 
         // 總開關開著，而且使用者沒有選「在這個網站不要顯示」
         if(featureConfig.moreLikeThis && !(await isMLTHiddenSite(nindex))) {

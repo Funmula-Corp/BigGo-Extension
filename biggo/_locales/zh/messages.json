@@ -314,7 +314,7 @@
 		"description": ""
 	},
 	"review_do_you_like": {
-		"message": "喜歡這個服務嗎？",
+		"message": "你的評分能幫更多人找到 BigGo",
 		"description": ""
 	},
 	"review_feedback": {
@@ -322,7 +322,7 @@
 		"description": ""
 	},
 	"review_skip": {
-		"message": "略過",
+		"message": "之後再說",
 		"description": ""
 	},
 	"review_rate": {

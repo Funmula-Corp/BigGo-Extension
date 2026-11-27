@@ -3,10 +3,11 @@ import msg from "../content/messenger"
 import { getSiteList } from "@shared/sites"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { isLogin, getUserProfile } from "@shared/user"
-import { isOverShowPopupDoc, increasePopupDocShow, isReviewed, setReviewed, getMLTHiddenSites, showMLTSite } from "@shared/status"
+import { isOverShowPopupDoc, increasePopupDocShow, getMLTHiddenSites, showMLTSite } from "@shared/status"
 import { isActivity } from "@shared/cashback"
 import { getConfig } from "@shared/config"
 import { arrayBufferToBase64, getNindexRegion } from "@/util.shared"
+import { shouldShow as shouldShowReview, record as recordReview } from "@shared/reviewPrompt"
 
 async function getHistoryClick() {
   return msg.post("pop", "get_history_click")
@@ -172,19 +173,41 @@ export default function(){
         "image_search_page",
         "image_search_popup_v2",
         "mlt_hidden_sites",
+        "review_prompt_v2",
       ].includes(f))
     },
     r_with_login(nindex) {
       msg.send("util", "update_nindex_url_with_login_and_tab", nindex)
     },
-    hide_review() {
-      setReviewed()
+    // 價格歷史面板（遠端網頁）裡的評價提示用這兩支。名稱不變，改成照 reviewPrompt.js 的規則：
+    // has_reviewed 回 false 的時候網頁就會把提示顯示出來，所以回 false 等於一次曝光。
+    async hide_review() {
+      // 關閉和「去評分」都會先送這支；去評分的話，緊接著的 ga 事件會再把狀態改成不再問
+      await recordReview("snooze")
     },
     async has_reviewed(_, postMessage) {
-      postMessage(await isReviewed())
+      const show = await shouldShowReview()
+      if(show) {
+        const moment = await recordReview("impression")
+        util.ga("review_prompt", "impression", moment)
+      }
+      postMessage(!show)
     },
-    ga(obj=[]) {
+    async ga(obj=[]) {
+      // 網頁沒有另外告訴外掛使用者按的是哪一個，只能從它送的 GA 事件分辨
+      if(obj[0] === "rateus_popup" && obj[1] === "click") {
+        await recordReview("rate")
+      }
       util.ga(...obj)
+    },
+    // 之後 popup 要顯示邀請時用
+    async review_should_show(_, postMessage) {
+      postMessage(await shouldShowReview())
+    },
+    async review_action(action, postMessage) {
+      const moment = await recordReview(action)
+      util.ga("review_prompt", action, moment)
+      postMessage(true)
     },
     async upload_image(buffer, postMessage) {
       postMessage(await msg.post("pop", "upload_image", typeof buffer != "string" ? arrayBufferToBase64(buffer) : buffer))

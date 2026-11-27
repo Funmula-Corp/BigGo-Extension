@@ -181,6 +181,10 @@
 
   function openPage(item) {
     window.open(item.url)
+    // 點了比目前便宜的：BigGo 剛幫上忙，之後可以邀請評分（規則在 core/shared/reviewPrompt.js）
+    if (isCheaperThanCurrent(item, current)) {
+      send("review_moment", "mlt_cheaper_click")
+    }
     // 只記點了哪個店家，不送網址：導購網址裡有商品 id（比照 product_page 等事件不送商品 id 的做法）
     ga("more_like_this", "open_url", item.nindex || "")
   }
@@ -231,19 +235,29 @@
     return (await post("get_mlt_fold")) === MLT_FOLD_CLOSE
   }
 
-  function skipReview(sendGA = true) {
+  // 「之後再說」：安靜一陣子，不是永遠不問
+  function skipReview() {
     isShowReview = false
-    send("hide_review")
-    if (sendGA) {
-      ga("rateus_buttom", "skip")
-    }
+    send("review_action", "snooze")
+    ga("rateus_buttom", "skip")
   }
 
+  // 「去評分」：外掛無法知道有沒有真的留下評價，按了就當作評過，不再問
   function goReview() {
-    skipReview(false)
+    isShowReview = false
+    send("review_action", "rate")
     window.open("https://extension.biggo.com/r/review.php")
     ga("rateus_buttom", "click")
   }
+
+  // 邀請真的出現在畫面上（面板展開著）才算問過一次
+  let reviewImpressionSent = false
+  $effect(() => {
+    if (show && isShowReview && !isClose && !hiddenNotice && !reviewImpressionSent) {
+      reviewImpressionSent = true
+      send("review_action", "impression")
+    }
+  })
 
   function safariLeaveHover() {
     if (!isSafariFlag) return
@@ -287,7 +301,7 @@
 
     isSafariFlag = checkIsSafari()
     // Safari 的擴充功能跟著 App 上架，App Store 審查準則 5.6.1 不允許自訂的評價提示，所以 Safari 不顯示
-    isShowReview = !isSafariFlag && !(await post("has_reviewed"))
+    isShowReview = !isSafariFlag && !!(await post("review_should_show"))
   })
 </script>
 

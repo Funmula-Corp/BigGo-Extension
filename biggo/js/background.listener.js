@@ -2,6 +2,7 @@ import * as Sync from "./libs/sync"
 import * as util from "./libs/util"
 import * as Cashback from "./libs/cashback"
 import * as Sites from "@shared/sites"
+import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
 import * as BigGo from "./libs/biggo"
@@ -278,6 +279,7 @@ receiver.pop = (() => {
           }
 
           chrome.tabs.create({ url: `https://biggo.com.tw/imgsearch/${res.key}` })
+          markReviewMoment("image_search")
           return res.key
         })
         .catch(() => "")
@@ -296,6 +298,7 @@ receiver.cashback = (() => {
       return Cashback.cancelCashback(nindex, await getCurrentTabId(sender.tab && sender.tab.id || 0))
     },
     enable({nindex}) {
+      markReviewMoment("cashback_enable")
       BigGo.redirectActiveTab(nindex)
     }
   }
