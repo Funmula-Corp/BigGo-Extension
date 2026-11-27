@@ -183,8 +183,9 @@
     show = true
     send("mlt_ready")
 
-    isShowReview = !(await post("has_reviewed"))
     isSafariFlag = checkIsSafari()
+    // Safari 的擴充功能跟著 App 上架，App Store 審查準則 5.6.1 不允許自訂的評價提示，所以 Safari 不顯示
+    isShowReview = !isSafariFlag && !(await post("has_reviewed"))
   })
 </script>
 
@@ -233,10 +234,8 @@
           {#if isShowReview}
             <div class="review">
               <div>{translate.text?.review_do_you_like}</div>
-              <div style="display: flex; flex-wrap: wrap">
-                <div>{translate.text?.review_feedback}</div>
-                <div>&nbsp;★★★★★</div>
-              </div>
+              <!-- 不預先畫五顆星、不要求好評：各商店的政策不允許引導評分，文案只邀請評分或意見 -->
+              <div>{translate.text?.review_feedback}</div>
               <div class="review-btn-wrap">
                 <div class="review-btn" style="margin-right: 8px" onclick={() => skipReview()}>{translate.text?.review_skip}</div>
                 <div class="review-btn" onclick={goReview}>{translate.text?.review_rate}</div>
