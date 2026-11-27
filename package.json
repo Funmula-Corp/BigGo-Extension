@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "cross-env NODE_ENV=production MANIFEST_VERSION=3 node util/build.js",
-    "build:v2": "cross-env NODE_ENV=production MANIFEST_VERSION=2 node util/build.js",
+    "build:v2": "cross-env NODE_ENV=production MANIFEST_VERSION=2 BROWSER=firefox node util/build.js",
     "build:safari": "cross-env NODE_ENV=production MANIFEST_VERSION=2 BROWSER=safari node util/build.js",
     "build:dev": "cross-env NODE_ENV=development node util/build.js",
     "watch": "cross-env NODE_ENV=development MANIFEST_VERSION=3 node util/vite-build.js --watch",
