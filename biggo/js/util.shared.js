@@ -62,6 +62,8 @@ export function getScriptDom(path) {
   const src = chrome.runtime.getURL(path)
   const dom = document.createElement("script")
 
+  // 照頁面的編碼讀會讓非 UTF-8 頁面上的非 ASCII 字元變亂碼，固定用 UTF-8
+  dom.charset = "utf-8"
   dom.src = src
   dom.async = false
 

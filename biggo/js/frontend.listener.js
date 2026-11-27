@@ -20,6 +20,9 @@ rev.onMessage("open_mlt", async ({nindex, id}) => {
 
   if(!document.querySelector(`script[src="${src}"]`)) {
     const script = document.createElement("script")
+    // 沒指定的話瀏覽器會照「頁面」的編碼讀這支程式；頁面不是 UTF-8（Big5、沒宣告編碼）時，
+    // 程式裡寫死的非 ASCII 字元（例如評價卡的 ★）會變成亂碼
+    script.charset = "utf-8"
     script.src = src
     document.body.appendChild(script)
   }else{
@@ -33,6 +36,9 @@ rev.onMessage("open_idle_cb", async ({nindex}) => {
 
   if(!document.querySelector(`script[src="${src}"]`)) {
     const script = document.createElement("script")
+    // 沒指定的話瀏覽器會照「頁面」的編碼讀這支程式；頁面不是 UTF-8（Big5、沒宣告編碼）時，
+    // 程式裡寫死的非 ASCII 字元（例如評價卡的 ★）會變成亂碼
+    script.charset = "utf-8"
     script.src = src
     document.body.appendChild(script)
   }
