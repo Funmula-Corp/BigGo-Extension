@@ -9,6 +9,7 @@ export default async function() {
       close: await useI18n("close"),
       no_mlt_result: await useI18n("no_mlt_result"),
       cheaper: await useI18n("mlt_cheaper"),
+      x_cheaper: await useI18n("mlt_x_cheaper", ["%s"]),
       review_do_you_like: await useI18n("review_do_you_like"),
       review_feedback: await useI18n("review_feedback"),
       review_skip: await useI18n("review_skip"),

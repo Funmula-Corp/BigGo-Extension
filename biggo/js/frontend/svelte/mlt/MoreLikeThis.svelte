@@ -33,6 +33,8 @@
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
   // 哪一筆貼「最低價」圖示。目前關閉（SHOW_SAME_BADGE，原因見 ./cheapest.js），所以永遠是 null
   let cheapestKey = $derived(SHOW_SAME_BADGE ? pickCheapestKey(mlt, current) : null)
+  // 有幾筆比目前商品便宜（只比價格）。收合時用它決定要不要主動顯示提示
+  let cheaperCount = $derived(mlt.filter(item => isCheaperThanCurrent(item, current)).length)
 
   let turnPageItem = $derived.by(() => {
     if (scrollDirection === "right") {
@@ -190,9 +192,16 @@
   {#if isClose}
       <div class="trigger">
         <img onclick={open} src={translate.img?.trigger} height="42" alt="">
-        <div class="tip">
-          {mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result}
-        </div>
+        {#if cheaperCount > 0 && translate.text?.x_cheaper}
+          <!-- 有更便宜的才主動顯示（不用 hover），點它也能展開；沒有的時候維持原本 hover 才出現的總筆數 -->
+          <div class="tip show cheaper" onclick={open}>
+            {translate.text.x_cheaper.replace("%s", cheaperCount)}
+          </div>
+        {:else}
+          <div class="tip">
+            {mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result}
+          </div>
+        {/if}
       </div>
     {:else}
       <div class="mlt-wrap" style={isSafariHover ? "display: inline-flex" : ""}>

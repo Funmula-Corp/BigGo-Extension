@@ -139,6 +139,16 @@
 		"message": "より安い",
 		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
 	},
+	"mlt_x_cheaper": {
+		"message": "より安い商品 $word$件",
+		"description": "More Like This：收合時顯示有幾筆比目前商品便宜",
+		"placeholders": {
+			"word": {
+				"content": "$1",
+				"example": "3"
+			}
+		}
+	},
 	"x_items": {
 		"message": "$word$件",
 		"description": "",

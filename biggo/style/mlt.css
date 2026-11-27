@@ -60,6 +60,14 @@
   display: flex;
 }
 
+/* 收合時「N 個更便宜」的提示：一直顯示，用品牌色讓它跟一般的筆數提示有區別 */
+.trigger .tip.cheaper {
+  border-color: #9fd9d6;
+  color: #00857f;
+  font-weight: bold;
+  cursor: pointer;
+}
+
 .menu {
   background-color: #00b5b7;
   color: #fff;
