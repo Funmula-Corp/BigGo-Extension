@@ -148,8 +148,9 @@
   overflow: hidden;
 }
 
+/* 翻頁滑動的時間。要跟 MoreLikeThis.svelte 的 scrollAnimationTime 一起改（那邊多留 30ms 等動畫跑完） */
 .items:not([data-sd="none"]) .item {
-  transition: 0.5s;
+  transition: 0.3s;
 }
 
 .items[data-scrolling="0"][data-sd="left"] .item {
@@ -482,4 +483,20 @@
 .hidden-notice .manage {
   color: #cfe9e9;
   text-decoration: underline;
+}
+
+/* ---------- 鍵盤焦點 ---------- */
+[role="button"]:focus-visible, [role="link"]:focus-visible {
+  outline: 2px solid #00857f;
+  outline-offset: 1px;
+}
+
+/* 青色底上用白色框才看得到 */
+.menu [role="button"]:focus-visible {
+  outline-color: #ffffff;
+}
+
+/* 卡片之間沒有間距，框畫在裡面才不會被隔壁蓋住 */
+.items .item:focus-visible {
+  outline-offset: -2px;
 }

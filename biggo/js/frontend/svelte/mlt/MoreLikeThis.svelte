@@ -7,7 +7,7 @@
   import useTranslate from "./useTranslate"
   import Item from "./Item.svelte"
   import { SHOW_SAME_BADGE, itemKey, pickCheapestKey, promoteCheaperSame, isCheaperThanCurrent } from "./cheapest"
-  import { onMount } from "svelte"
+  import { onMount, tick } from "svelte"
 
   let { nindex, id } = $props()
 
@@ -22,7 +22,8 @@
   let cheapestImg = $state("https://extension.biggo.com/images/extension/ic_cheapest_en@2x.png")
   let scrolling = $state(false)
   let scrollDirection = $state("none")
-  let scrollAnimationTime = 550
+  // 翻頁動畫期間不接受下一次翻頁。原本 0.5 秒，連翻幾頁會覺得卡；跟 mlt.css 的 transition 一起改
+  let scrollAnimationTime = 330
   let formatter = $state(null)
   let translate = $state({ text: {}, img: [] })
   let isShowReview = $state(false)
@@ -41,6 +42,12 @@
   let cheapestKey = $derived(SHOW_SAME_BADGE ? pickCheapestKey(mlt, current) : null)
   // 有幾筆比目前商品便宜（只比價格）。收合時用它決定要不要主動顯示提示
   let cheaperCount = $derived(mlt.filter(item => isCheaperThanCurrent(item, current)).length)
+  // 收合按鈕給螢幕閱讀器念的說明：跟畫面上的提示同一句
+  let triggerLabel = $derived(
+    cheaperCount > 0 && translate.text?.x_cheaper
+      ? `BigGo ${translate.text.x_cheaper.replace("%s", cheaperCount)}`
+      : `BigGo ${(mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result) || ""}`
+  )
 
   let turnPageItem = $derived.by(() => {
     if (scrollDirection === "right") {
@@ -64,15 +71,37 @@
     return formatter && formatter.format(+num) || 0
   }
 
-  function close() {
-    isClose = true
-    send("set_mlt_close")
+  /* ---------- 鍵盤操作 ----------
+   * 這些可點的東西原本都是 <div onclick>，Tab 到不了、螢幕閱讀器也不知道是按鈕。
+   * 版面是照 div 寫的，所以不換標籤，改成補 role／tabindex，並讓 Enter 和空白鍵等同點擊。
+   */
+  function keyClick(e) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault()
+      e.currentTarget.click()
+    }
   }
 
-  function open() {
+  // 只有鍵盤操作才搬焦點（鍵盤觸發的 click，detail 是 0）；滑鼠點的不要多出一個焦點框
+  async function focusAfter(e, selector) {
+    if (!e || e.detail !== 0) return
+    const root = e.currentTarget?.getRootNode?.()
+    await tick()
+    root?.querySelector(selector)?.focus()
+  }
+
+  function close(e) {
+    isClose = true
+    send("set_mlt_close")
+    // 面板收掉了，焦點放回收合按鈕，不然鍵盤使用者會掉回頁面開頭
+    focusAfter(e, ".trigger [role=button]")
+  }
+
+  function open(e) {
     if (!lock) {
       isClose = false
       send("set_mlt_open")
+      focusAfter(e, ".items [role=link]")
     }
   }
 
@@ -90,6 +119,23 @@
     }
     menuOpen = true
     document.addEventListener("click", closeMenu)
+    focusAfter(e, ".more-menu button")
+  }
+
+  // 選單裡：Esc 關閉並回到「⋯」，上下鍵在項目間移動
+  function menuKeydown(e) {
+    const items = [...e.currentTarget.querySelectorAll("button")]
+    const index = items.indexOf(e.target.getRootNode().activeElement)
+    if (e.key === "Escape") {
+      e.preventDefault()
+      const btn = e.currentTarget.parentNode.querySelector(".more-btn")
+      closeMenu()
+      btn?.focus()
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      const next = (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length
+      items[next]?.focus()
+    }
   }
 
   function menuCollapse(e) {
@@ -140,7 +186,9 @@
   }
 
   function nextPage() {
-    if (scrolling || page >= totalPage) return
+    // scrollDirection 也要看：scrolling 要等 100ms 後才變 true，這段空檔內的第二下點擊會讓頁碼多加一次，
+    // 翻到不存在的頁（卡片全部消失）
+    if (scrolling || scrollDirection !== "none" || page >= totalPage) return
     scrollDirection = "right"
     setTimeout(() => {
       scrolling = true
@@ -153,7 +201,7 @@
   }
 
   function preventPage() {
-    if (scrolling || page === 1) return
+    if (scrolling || scrollDirection !== "none" || page <= 1) return
     scrollDirection = "left"
     setTimeout(() => {
       scrolling = true
@@ -244,7 +292,7 @@
 </script>
 
 {#snippet moreMenu(withCollapse)}
-  <div class="more-menu" role="menu">
+  <div class="more-menu" role="menu" tabindex="-1" onkeydown={menuKeydown}>
     {#if withCollapse}
       <button type="button" role="menuitem" onclick={menuCollapse}>{translate.text?.menu_collapse}</button>
     {/if}
@@ -264,7 +312,7 @@
       <div class="trigger" class:menu-open={menuOpen}>
         <button type="button" class="more-btn" aria-label={translate.text?.more_options} title={translate.text?.more_options} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>⋯</button>
         {#if menuOpen}{@render moreMenu(false)}{/if}
-        <img onclick={open} src={translate.img?.trigger} height="42" alt="">
+        <img onclick={open} onkeydown={keyClick} role="button" tabindex="0" aria-label={triggerLabel} src={translate.img?.trigger} height="42" alt="">
         {#if cheaperCount > 0 && translate.text?.x_cheaper}
           <!-- 有更便宜的才主動顯示（不用 hover），點它也能展開；沒有的時候維持原本 hover 才出現的總筆數 -->
           <div class="tip show cheaper" onclick={open}>
@@ -284,7 +332,7 @@
             <div>{translate.text?.x_items?.replace("%s", mlt.length)}</div>
             <div>{page}/{totalPage}</div>
           </div>
-          <div class="close-hint" onclick={close}>
+          <div class="close-hint" role="button" tabindex="0" onclick={close} onkeydown={keyClick}>
             <div class="arrow arrow-left"></div>
             <span style="margin-left:6px" class="close-hint">{translate.text?.close}</span>
           </div>
@@ -300,7 +348,7 @@
 
         <div class="last-block" style="position: relative;">
           {#if page < totalPage && isShowReview}
-            <div onclick={nextPage} class="nav" style="left: -10px"><div class="arrow arrow-right"></div></div>
+            <div onclick={nextPage} onkeydown={keyClick} role="button" tabindex="0" aria-label={translate.text?.next_page} class="nav" style="left: -10px"><div class="arrow arrow-right"></div></div>
           {/if}
 
           {#if isShowReview}
@@ -309,21 +357,21 @@
               <!-- 不預先畫五顆星、不要求好評：各商店的政策不允許引導評分，文案只邀請評分或意見 -->
               <div>{translate.text?.review_feedback}</div>
               <div class="review-btn-wrap">
-                <div class="review-btn" style="margin-right: 8px" onclick={() => skipReview()}>{translate.text?.review_skip}</div>
-                <div class="review-btn" onclick={goReview}>{translate.text?.review_rate}</div>
+                <div class="review-btn" role="button" tabindex="0" style="margin-right: 8px" onclick={() => skipReview()} onkeydown={keyClick}>{translate.text?.review_skip}</div>
+                <div class="review-btn" role="button" tabindex="0" onclick={goReview} onkeydown={keyClick}>{translate.text?.review_rate}</div>
               </div>
             </div>
           {/if}
         </div>
 
-        <div class="close-btn" onclick={close}></div>
+        <div class="close-btn" role="button" tabindex="0" aria-label={translate.text?.close} onclick={close} onkeydown={keyClick}></div>
         <button type="button" class="more-btn" aria-label={translate.text?.more_options} title={translate.text?.more_options} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>⋯</button>
         {#if menuOpen}{@render moreMenu(true)}{/if}
         {#if page > 1}
-          <div onclick={preventPage} class="nav" style="left: 63px"><div class="arrow arrow-left"></div></div>
+          <div onclick={preventPage} onkeydown={keyClick} role="button" tabindex="0" aria-label={translate.text?.prev_page} class="nav" style="left: 63px"><div class="arrow arrow-left"></div></div>
         {/if}
         {#if page < totalPage && !isShowReview}
-          <div onclick={nextPage} class="nav" style="right: 22px"><div class="arrow arrow-right"></div></div>
+          <div onclick={nextPage} onkeydown={keyClick} role="button" tabindex="0" aria-label={translate.text?.next_page} class="nav" style="right: 22px"><div class="arrow arrow-right"></div></div>
         {/if}
       </div>
   {/if}

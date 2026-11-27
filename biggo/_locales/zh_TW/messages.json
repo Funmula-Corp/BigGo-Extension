@@ -183,6 +183,14 @@
 		"message": "管理",
 		"description": "More Like This：隱藏提示上通往設定頁的連結"
 	},
+	"mlt_prev_page": {
+		"message": "上一頁",
+		"description": "More Like This：上一頁按鈕的說明（給螢幕閱讀器）"
+	},
+	"mlt_next_page": {
+		"message": "下一頁",
+		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
+	},
 	"x_items": {
 		"message": "$word$筆",
 		"description": "",

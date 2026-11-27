@@ -9,13 +9,21 @@
   let cbImg = $state("#")
   let thumbFailed = $state(false)
 
+  // 鍵盤操作：卡片本身是連結，Enter 開啟
+  function onkeydown(e) {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      onopen?.(item)
+    }
+  }
+
   onMount(async () => {
     const { img } = await useTranslate()
     cbImg = img.bigicon
   })
 </script>
 
-<div class="item" onclick={() => onopen?.(item)}>
+<div class="item" role="link" tabindex="0" onclick={() => onopen?.(item)} {onkeydown}>
   <div class="pop">
     {#if isCheapest}
       <img src={cheapestImg} class="cheapest" alt="">

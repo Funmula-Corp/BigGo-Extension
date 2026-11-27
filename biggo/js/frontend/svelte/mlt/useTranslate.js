@@ -17,6 +17,8 @@ export default async function() {
       site_hidden: await useI18n("mlt_site_hidden", ["%s"]),
       undo: await useI18n("mlt_undo"),
       manage: await useI18n("mlt_manage"),
+      prev_page: await useI18n("mlt_prev_page"),
+      next_page: await useI18n("mlt_next_page"),
       review_do_you_like: await useI18n("review_do_you_like"),
       review_feedback: await useI18n("review_feedback"),
       review_skip: await useI18n("review_skip"),

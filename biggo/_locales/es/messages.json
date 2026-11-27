@@ -183,6 +183,14 @@
 		"message": "Administrar",
 		"description": "More Like This：隱藏提示上通往設定頁的連結"
 	},
+	"mlt_prev_page": {
+		"message": "Página anterior",
+		"description": "More Like This：上一頁按鈕的說明（給螢幕閱讀器）"
+	},
+	"mlt_next_page": {
+		"message": "Página siguiente",
+		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
+	},
 	"x_items": {
 		"message": "$word$ Resultados",
 		"description": "",
