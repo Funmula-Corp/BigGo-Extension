@@ -191,6 +191,100 @@
 		"message": "下一頁",
 		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
 	},
+	"imgs_title": {
+		"message": "以圖搜尋",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_open_on_biggo": {
+		"message": "在 BigGo 開啟",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_which": {
+		"message": "要找圖裡的哪一個？",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_drag_hint": {
+		"message": "拖曳框的四個角調整範圍，或直接選：",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_whole": {
+		"message": "整張圖",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_object": {
+		"message": "物件 $n$",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "2"
+			}
+		}
+	},
+	"imgs_current": {
+		"message": "你正在看的這一件",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_searching": {
+		"message": "正在找相似的商品…",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_found": {
+		"message": "找到 $n$ 筆相似的商品",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
+	"imgs_sort_similar": {
+		"message": "最相似",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_sort_price": {
+		"message": "價格低到高",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_title": {
+		"message": "沒有找到相似的商品",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_desc": {
+		"message": "這張圖裡的東西，目前的賣場可能沒有在賣。",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_try_whole": {
+		"message": "改找整張圖",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_title": {
+		"message": "這張圖沒辦法搜尋",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_desc": {
+		"message": "圖片讀不到，或格式不支援（支援 JPG、PNG、WebP）。",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_fail_title": {
+		"message": "搜尋沒有成功，請再試一次",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_retry": {
+		"message": "再試一次",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_see_all": {
+		"message": "在 BigGo 看全部 $n$ 筆",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
 	"x_items": {
 		"message": "$word$筆",
 		"description": "",

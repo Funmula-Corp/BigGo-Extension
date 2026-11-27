@@ -1,3 +1,4 @@
+import * as FrontendSender from "../prototype/Sender/frontend"
 import { send } from "./messenger"
 import { ga } from "./util"
 
@@ -88,29 +89,15 @@ function createHoverBtn() {
   sl("white-space", "nowrap")
   btn.appendChild(label)
 
-  // 上傳要抓圖再 POST，可能要幾秒。這段時間擋掉重複點擊（否則點幾次就開幾個分頁），
-  // 並把按鈕變淡讓使用者知道有在處理。
-  let uploading = false
+  // 結果直接在這一頁的面板裡顯示（frontend/svelte/imageSearch），不再跳新分頁。
+  // 面板自己會顯示「搜尋中」，同一張圖重複點也只會搜尋一次。
   btn.addEventListener("click", async () => {
-    if (!currentImg || uploading) return
-
-    uploading = true
-    s("opacity", "0.6")
-    s("cursor", "progress")
+    if (!currentImg) return
+    const src = getSrcFromImg(currentImg)
     ga("image_search", "page_click")
-
-    const reset = () => {
-      uploading = false
-      s("opacity", "1")
-      s("cursor", "pointer")
-    }
-    // 背景頁沒有回應時也要解鎖，不要讓按鈕永遠卡住
-    const timer = setTimeout(reset, 30000)
-    try {
-      await send("pop", "upload_image", getSrcFromImg(currentImg))
-    } finally {
-      clearTimeout(timer)
-      reset()
+    if (!(await openPanel(src))) {
+      // 這個網站開不了面板：照舊上傳後開新分頁
+      send("pop", "upload_image", src)
     }
   })
 
@@ -124,6 +111,31 @@ function createHoverBtn() {
 
   document.body.appendChild(btn)
   return btn
+}
+
+let product = null
+
+/** 目前這一頁的商品（不是商品頁就沒有） */
+export function setProduct(nindex, id) {
+  product = nindex && id ? { nindex, id } : null
+}
+
+/**
+ * 在頁面內開以圖搜尋面板。
+ * 面板由注入頁面的前端程式負責；有些網站的 CSP 會擋掉那支程式，這時回 false，呼叫端改用開新分頁的舊路。
+ * @returns {Promise<boolean>} 面板有沒有接手
+ */
+export async function openPanel(src) {
+  if (!src) return false
+
+  const ready = await Promise.race([
+    FrontendSender.post("is_ready").then(Boolean).catch(() => false),
+    new Promise(resolve => setTimeout(() => resolve(false), 500)),
+  ])
+  if (!ready) return false
+
+  FrontendSender.send("open_image_search", { src, product })
+  return true
 }
 
 function getSrcFromImg(img) {
@@ -478,6 +490,7 @@ export function init(nindex) {
 }
 
 export function remove() {
+  product = null
   if (observer) {
     observer.disconnect()
     observer = null
@@ -505,4 +518,4 @@ export function remove() {
   })
 }
 
-export default { init, remove }
+export default { init, remove, setProduct, openPanel }

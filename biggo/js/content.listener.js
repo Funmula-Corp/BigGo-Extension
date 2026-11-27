@@ -35,6 +35,19 @@ import { shouldShow as shouldShowReview, record as recordReview, markMoment as m
     reply(await send("api", "get_mlt", {nindex, id}))
   })
 
+  // 頁面內的以圖搜尋面板：實際的上傳與查詢在背景頁（libs/imageSearch.js）
+  rev.onMessage("image_search_start", async (src, reply) => {
+    reply(await send("api", "image_search_start", src))
+  })
+
+  rev.onMessage("image_search_boxes", async (url, reply) => {
+    reply(await send("api", "image_search_boxes", url))
+  })
+
+  rev.onMessage("image_search_similar", async (param, reply) => {
+    reply(await send("api", "image_search_similar", param))
+  })
+
   rev.onMessage("get_mlt_fold", async (_, reply) => {
     reply(await getMLTFold())
   })

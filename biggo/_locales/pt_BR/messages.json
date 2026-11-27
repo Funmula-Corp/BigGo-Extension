@@ -191,6 +191,100 @@
 		"message": "Próxima página",
 		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
 	},
+	"imgs_title": {
+		"message": "Search by image",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_open_on_biggo": {
+		"message": "Open on BigGo",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_which": {
+		"message": "What are you looking for in this image?",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_drag_hint": {
+		"message": "Drag the corners to adjust, or pick:",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_whole": {
+		"message": "Whole image",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_object": {
+		"message": "Item $n$",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "2"
+			}
+		}
+	},
+	"imgs_current": {
+		"message": "The item you're viewing",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_searching": {
+		"message": "Finding similar products…",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_found": {
+		"message": "$n$ similar products found",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
+	"imgs_sort_similar": {
+		"message": "Most similar",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_sort_price": {
+		"message": "Price: low to high",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_title": {
+		"message": "No similar products found",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_desc": {
+		"message": "The stores we cover may not sell what's in this image.",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_try_whole": {
+		"message": "Search the whole image",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_title": {
+		"message": "This image can't be searched",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_desc": {
+		"message": "The image couldn't be read, or its format isn't supported (JPG, PNG, WebP).",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_fail_title": {
+		"message": "The search didn't go through. Please try again.",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_retry": {
+		"message": "Try again",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_see_all": {
+		"message": "See all $n$ on BigGo",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
 	"x_items": {
 		"message": "$word$ Resultados",
 		"description": "",

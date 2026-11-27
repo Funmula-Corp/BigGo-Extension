@@ -2,6 +2,7 @@ import * as Sync from "./libs/sync"
 import * as util from "./libs/util"
 import * as Cashback from "./libs/cashback"
 import * as Sites from "@shared/sites"
+import ImageSearch from "./libs/imageSearch"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
@@ -10,7 +11,7 @@ import * as User from "./libs/user"
 import { getCurrentTabId } from "@background/util"
 import ga from "./libs/ga"
 import * as storage from "@shared/storage"
-import { base64ToArrayBuffer, i18n, isImageSearchSupportFormat, IMAGE_SEARCH_UPLOAD_URL } from "./util.shared"
+import { i18n } from "./util.shared"
 import { getUserProfile } from "@shared/user"
 import { isActivity } from "@shared/cashback"
 import { getId } from "@background/domain"
@@ -223,66 +224,14 @@ receiver.pop = (() => {
      * @returns {Promise<string>} 上傳成功回 key；任何失敗都回空字串，而且不開分頁
      */
     async upload_image(src) {
-      if(!src || typeof src !== "string") {
+      const uploaded = await ImageSearch.upload(src)
+      if(!uploaded) {
         return ""
       }
 
-      let buffer
-      if(src.startsWith("http")) {
-        // 抓不到（網路錯誤、非 2xx）就直接結束，不要往下讀 undefined 的屬性
-        buffer = await fetch(src)
-          .then(res => res.ok ? res.arrayBuffer() : undefined)
-          .catch(() => undefined)
-        if(!buffer) {
-          console.error("image fetch failed")
-          return ""
-        }
-      } else {
-        // data URL 要先去掉「data:image/png;base64,」這段前綴，atob 才吃得下
-        const base64 = src.startsWith("data:") ? src.slice(src.indexOf(",") + 1) : src
-        try {
-          buffer = base64ToArrayBuffer(base64)
-        } catch(e) {
-          console.error("invalid base64 image")
-          return ""
-        }
-      }
-
-      // 兩種來源都看檔頭判斷是不是 PNG／JPEG／WebP，不信任 Content-Type：
-      // 有的圖床回的 Content-Type 不準，而錯誤頁（text/html）不該被當成圖片上傳
-      if(!isImageSearchSupportFormat(buffer)) {
-        console.error("invalid image type")
-        return ""
-      }
-
-      const blob = new Blob([buffer])
-
-      if(blob.size > 20 * 1024 * 1024) {
-        console.error("image too large")
-        return ""
-      }
-
-      const form = new FormData
-      form.append("method", "upload_image")
-      form.append("image", blob, "image.jpg")
-
-      return fetch(IMAGE_SEARCH_UPLOAD_URL, {
-        method: "POST",
-        body: form,
-      })
-        .then(res => res.json())
-        .then(res => {
-          // 後端沒給 key 就不要開分頁（否則會開出 /imgsearch/undefined）
-          if(!res || !res.key) {
-            console.error("image upload returned no key")
-            return ""
-          }
-
-          chrome.tabs.create({ url: `https://biggo.com.tw/imgsearch/${res.key}` })
-          markReviewMoment("image_search")
-          return res.key
-        })
-        .catch(() => "")
+      chrome.tabs.create({ url: uploaded.moreUrl })
+      markReviewMoment("image_search")
+      return uploaded.key
     }
   }
 })()
@@ -325,6 +274,16 @@ receiver.api = (() => {
     get_product_model_list({nindex, id}) {
       const url = `https://${process.env.API_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
       return util.getJson(url)
+    },
+    // 頁面內的以圖搜尋面板（frontend/svelte/imageSearch）用：上傳、偵測圖裡的物件、找相似商品
+    image_search_start(src) {
+      return ImageSearch.upload(src)
+    },
+    image_search_boxes(url) {
+      return ImageSearch.detect(url)
+    },
+    image_search_similar(param) {
+      return ImageSearch.similar(param)
     },
     get_mlt({nindex, id}) {
       // opt 是後端的選擇性開關（不帶時回應維持舊格式，給還沒升級的外掛用）：

@@ -191,6 +191,100 @@
 		"message": "หน้าถัดไป",
 		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
 	},
+	"imgs_title": {
+		"message": "ค้นหาด้วยรูปภาพ",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_open_on_biggo": {
+		"message": "เปิดใน BigGo",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_which": {
+		"message": "ต้องการหาอะไรในรูปนี้",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_drag_hint": {
+		"message": "ลากมุมกรอบเพื่อปรับ หรือเลือก:",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_whole": {
+		"message": "ทั้งรูป",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_object": {
+		"message": "วัตถุ $n$",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "2"
+			}
+		}
+	},
+	"imgs_current": {
+		"message": "สินค้าที่คุณกำลังดู",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_searching": {
+		"message": "กำลังค้นหาสินค้าที่คล้ายกัน…",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_found": {
+		"message": "พบสินค้าที่คล้ายกัน $n$ รายการ",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
+	"imgs_sort_similar": {
+		"message": "คล้ายที่สุด",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_sort_price": {
+		"message": "ราคาต่ำไปสูง",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_title": {
+		"message": "ไม่พบสินค้าที่คล้ายกัน",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_desc": {
+		"message": "ร้านค้าที่เรารองรับอาจไม่มีสินค้าในรูปนี้",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_try_whole": {
+		"message": "ค้นหาทั้งรูป",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_title": {
+		"message": "ไม่สามารถค้นหารูปนี้ได้",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_desc": {
+		"message": "อ่านรูปไม่ได้ หรือไม่รองรับรูปแบบนี้ (JPG, PNG, WebP)",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_fail_title": {
+		"message": "ค้นหาไม่สำเร็จ โปรดลองอีกครั้ง",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_retry": {
+		"message": "ลองอีกครั้ง",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_see_all": {
+		"message": "ดูทั้งหมด $n$ รายการใน BigGo",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
 	"x_items": {
 		"message": "$word$ รายการ",
 		"description": "",

@@ -151,6 +151,8 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
       // product page
       if(isRealProduct) {
         nindex = product.nindex || nindex
+        // 以圖搜尋面板用：結果裡不重複列出這一件，並拿它的價格標示「更便宜」
+        imageMarker.setProduct(nindex, productId)
         util.ga("product_page", nindex, "")
         // 評價邀請的門檻之一：有幾天實際看過商品頁
         markReviewActive()
@@ -216,6 +218,12 @@ async function bindRuntimeListener() {
     if(!request ||!request.type) {
       sendResponse(null)
       return false
+    }
+
+    // 右鍵選單「用 BigGo 以圖搜尋」：在這一頁開面板。回 ok 讓背景頁知道不用另開分頁
+    if(request.type === "open_image_search") {
+      imageMarker.openPanel(request.data && request.data.src).then(ok => sendResponse({ ok }))
+      return true
     }
 
     if(request.type === "store_detail") {

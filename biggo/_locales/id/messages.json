@@ -191,6 +191,100 @@
 		"message": "Halaman berikutnya",
 		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
 	},
+	"imgs_title": {
+		"message": "Cari dengan gambar",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_open_on_biggo": {
+		"message": "Buka di BigGo",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_which": {
+		"message": "Cari yang mana di gambar ini?",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_drag_hint": {
+		"message": "Seret sudut kotak untuk mengatur, atau pilih:",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_whole": {
+		"message": "Seluruh gambar",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_object": {
+		"message": "Objek $n$",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "2"
+			}
+		}
+	},
+	"imgs_current": {
+		"message": "Produk yang sedang Anda lihat",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_searching": {
+		"message": "Mencari produk serupa…",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_found": {
+		"message": "$n$ produk serupa ditemukan",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
+	"imgs_sort_similar": {
+		"message": "Paling mirip",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_sort_price": {
+		"message": "Harga terendah",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_title": {
+		"message": "Tidak ada produk serupa",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_desc": {
+		"message": "Toko yang kami cakup mungkin tidak menjual barang di gambar ini.",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_try_whole": {
+		"message": "Cari seluruh gambar",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_title": {
+		"message": "Gambar ini tidak dapat dicari",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_desc": {
+		"message": "Gambar tidak dapat dibaca atau formatnya tidak didukung (JPG, PNG, WebP).",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_fail_title": {
+		"message": "Pencarian gagal. Silakan coba lagi.",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_retry": {
+		"message": "Coba lagi",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_see_all": {
+		"message": "Lihat semua $n$ di BigGo",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
 	"x_items": {
 		"message": "$word$ barang",
 		"description": "",

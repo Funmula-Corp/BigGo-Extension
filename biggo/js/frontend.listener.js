@@ -30,6 +30,21 @@ rev.onMessage("open_mlt", async ({nindex, id}) => {
   }
 })
 
+// 以圖搜尋的結果面板。第一次才載入程式，之後換一張圖只送通知
+rev.onMessage("open_image_search", async ({src, product}) => {
+  window[FN_KEY.IMAGE_SEARCH_GLOBAL_VAR_NAME] = {src, product}
+  const scriptSrc = await getFilePath("js/frontend/loader/imageSearch.rollup.js")
+
+  if(!document.querySelector(`script[src="${scriptSrc}"]`)) {
+    const script = document.createElement("script")
+    script.charset = "utf-8"
+    script.src = scriptSrc
+    document.body.appendChild(script)
+  }else{
+    postMessage(FN_KEY.IMAGE_SEARCH_GLOBAL_VAR_NAME, "*")
+  }
+})
+
 rev.onMessage("open_idle_cb", async ({nindex}) => {
   window[FN_KEY.BIGGO_IDLECB_GLOBAL_VAR_NAME] = {nindex}
   const src = await getFilePath("js/frontend/loader/idleCashback.rollup.js")
