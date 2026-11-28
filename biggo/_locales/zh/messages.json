@@ -496,7 +496,7 @@
 		"description": "降價通知"
 	},
 	"price_watch_hint_diff": {
-		"message": "比現在便宜 $1（$2%）",
+		"message": "比現在便宜 $1（省 $2）",
 		"description": "降價通知"
 	},
 	"price_watch_hint_invalid": {

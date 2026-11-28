@@ -270,8 +270,10 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
         el("div", { class: "field" }, [el("span", {}, getData().symbol || ""), input]),
         el("button", { type: "button", class: "step", "aria-label": i18n("price_watch_plus", [String(step)]), onclick: () => setTarget(state.target + step) }, "+"),
       ]),
+      // Safari 的 i18n 代入很挑：$N 前面要是空白（或在開頭），兩個 $N 之間至少隔三個字，否則參數不會代入、甚至吃掉前一個字。
+      // 所以百分比符號跟著數字一起傳，訊息寫成「…$1（省 $2）」
       el("div", { class: valid ? "muted" : "warn" }, valid
-        ? i18n("price_watch_hint_diff", [money(diff), String(Math.max(1, Math.round(diff / price * 100)))])
+        ? i18n("price_watch_hint_diff", [money(diff), `${Math.max(1, Math.round(diff / price * 100))}%`])
         : i18n("price_watch_hint_invalid")),
       el("div", { class: "chips" }, [
         low > 0 && low < price && el("button", { type: "button", class: "chip", onclick: () => setTarget(low) }, i18n("price_watch_preset_low", [money(low)])),

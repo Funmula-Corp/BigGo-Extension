@@ -500,7 +500,7 @@
 		"description": "降價通知"
 	},
 	"price_watch_hint_diff": {
-		"message": "$1 less than now ($2%)",
+		"message": "$1 less than now, $2 off",
 		"description": "降價通知"
 	},
 	"price_watch_hint_invalid": {
