@@ -137,6 +137,9 @@
   padding: 1px 6px;
   border-radius: 10px;
   white-space: nowrap;
+  max-width: 124px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background-color: #eef1f1;
   color: #3c4a4d;
 }
