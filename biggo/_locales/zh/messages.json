@@ -527,6 +527,10 @@
 		"message": "瀏覽器通知沒有開啟，到價時會標示在這裡。",
 		"description": "降價通知"
 	},
+	"price_watch_no_notify_support": {
+		"message": "这个浏览器不会弹出通知，到价时会标示在这里。",
+		"description": "降價通知"
+	},
 	"price_watch_edit": {
 		"message": "修改價格",
 		"description": "降價通知"

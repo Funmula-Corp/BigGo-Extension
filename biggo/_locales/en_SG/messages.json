@@ -523,6 +523,10 @@
 		"message": "Browser notifications are off. We'll mark it here when the price is reached.",
 		"description": "降價通知"
 	},
+	"price_watch_no_notify_support": {
+		"message": "This browser can't show notifications. We'll mark it here when the price is reached.",
+		"description": "降價通知"
+	},
 	"price_watch_edit": {
 		"message": "Change price",
 		"description": "降價通知"

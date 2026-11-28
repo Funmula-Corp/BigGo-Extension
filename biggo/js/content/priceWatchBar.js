@@ -235,7 +235,7 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
               el("button", { type: "button", class: "link", onclick: turnNotifyOff }, i18n("price_watch_notify_off")),
             ])
           : el("div", { class: "notify" }, [
-              el("span", { class: "warn" }, i18n("price_watch_no_permission")),
+              el("span", { class: "warn" }, i18n(state.canNotify ? "price_watch_no_permission" : "price_watch_no_notify_support")),
               state.canNotify && el("button", { type: "button", class: "link", onclick: turnNotifyOn }, i18n("price_watch_notify_on")),
             ]),
         el("div", { class: "row" }, [
