@@ -8,6 +8,7 @@ import { isActivity } from "@shared/cashback"
 import { getConfig } from "@shared/config"
 import { arrayBufferToBase64, getNindexRegion } from "@/util.shared"
 import { shouldShow as shouldShowReview, record as recordReview } from "@shared/reviewPrompt"
+import { readContext as readReportContext } from "@shared/reportIssue"
 
 async function getHistoryClick() {
   return msg.post("pop", "get_history_click")
@@ -174,6 +175,7 @@ export default function(){
         "image_search_popup_v2",
         "mlt_hidden_sites",
         "review_prompt_v2",
+        "report_issue",
       ].includes(f))
     },
     r_with_login(nindex) {
@@ -208,6 +210,14 @@ export default function(){
       const moment = await recordReview(action)
       util.ga("review_prompt", action, moment)
       postMessage(true)
+    },
+    // 「回報問題」。遠端頁面（popup、價格歷史面板）用 open_report 開表單頁；
+    // 表單頁用 get_report_context 取回外掛記下的情境（見 core/shared/reportIssue.js）
+    open_report({feature, nindex, product_id} = {}) {
+      msg.send("util", "open_report", {feature, nindex, product_id})
+    },
+    async get_report_context({ctx} = {}, postMessage) {
+      postMessage(await readReportContext(ctx))
     },
     async upload_image(buffer, postMessage) {
       postMessage(await msg.post("pop", "upload_image", typeof buffer != "string" ? arrayBufferToBase64(buffer) : buffer))

@@ -4,6 +4,7 @@ import * as Cashback from "./libs/cashback"
 import * as Sites from "@shared/sites"
 import ImageSearch from "./libs/imageSearch"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
+import { createContext as createReportContext, reportUrl } from "@shared/reportIssue"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
 import * as BigGo from "./libs/biggo"
@@ -155,6 +156,19 @@ receiver.util = (() => {
         active: true,
         ...param
       })
+    },
+    // 「回報問題」：記下情境、開表單頁。頁面網址由這裡自己取，不採信呼叫端傳來的
+    async open_report({feature, nindex, product_id} = {}, sender) {
+      let pageUrl = sender?.tab?.url
+      if(!pageUrl) {
+        // popup 不是分頁：使用者要回報的是目前正在看的那一頁
+        const [tab] = await new Promise(resolve => chrome.tabs.query({active: true, lastFocusedWindow: true}, tabs => resolve(tabs || [])))
+        pageUrl = tab?.url
+      }
+
+      const ctx = await createReportContext({feature, nindex, product_id, page_url: pageUrl || ""})
+      ga("report_issue", "open", ctx.feature)
+      chrome.tabs.create({url: reportUrl(ctx.feature, ctx.id), active: true})
     },
     set_cookie({key, value, url}, sender) {
       url = url || sender.url || sender?.tab?.url

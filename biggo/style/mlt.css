@@ -360,6 +360,24 @@
 .review-btn-wrap {
   display: flex;
 }
+
+.review-report {
+  all: unset;
+  color: #667680;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.review-report:hover {
+  color: #24343f;
+}
+
+.review-report:focus-visible {
+  outline: 2px solid #00857f;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 /* ---------- 「⋯」選單：收合成小按鈕／在這個網站不要顯示／所有設定 ---------- */
 .more-btn {
   all: unset;

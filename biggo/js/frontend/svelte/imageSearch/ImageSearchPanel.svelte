@@ -4,7 +4,7 @@
    * 上傳、偵測物件、找相似商品都由背景頁做（libs/imageSearch.js），這裡只管畫面。
    */
   import { tick } from "svelte"
-  import { post } from "@/prototype/Sender/content"
+  import { post, send } from "@/prototype/Sender/content"
   import { ga } from "../../util"
   import useI18n from "../../hook/useI18n"
   import useImagePath from "../../hook/useImagePath"
@@ -53,6 +53,11 @@
     return Number.isFinite(n) ? numberFormat.format(n) : ""
   }
 
+  function reportIssue() {
+    ga("image_search", "report")
+    send("open_report", { feature: "image_search", nindex: product?.nindex, product_id: product?.id })
+  }
+
   function clamp(n, min, max) {
     return Math.min(Math.max(n, min), max)
   }
@@ -66,7 +71,7 @@
       sort_similar: ["imgs_sort_similar"], sort_price: ["imgs_sort_price"], cheaper: ["mlt_cheaper"],
       empty_title: ["imgs_empty_title"], empty_desc: ["imgs_empty_desc"], try_whole: ["imgs_try_whole"],
       error_title: ["imgs_error_title"], error_desc: ["imgs_error_desc"], fail_title: ["imgs_fail_title"],
-      retry: ["imgs_retry"], see_all: ["imgs_see_all", ["%s"]],
+      retry: ["imgs_retry"], see_all: ["imgs_see_all", ["%s"]], report: ["imgs_report"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -389,6 +394,7 @@
             {#if uploaded && total > items.length}
               <a class="see-all" href={uploaded.moreUrl} target="_blank" rel="noopener">{text.see_all?.replace("%s", total)}</a>
             {/if}
+            <button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>
           </div>
         {:else if phase === "empty"}
           <div class="state-message">
@@ -401,6 +407,7 @@
             {#if uploaded}
               <a class="secondary" href={uploaded.moreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
             {/if}
+            <button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>
           </div>
         {:else}
           <div class="state-message" role="alert">

@@ -150,6 +150,12 @@
     send("to_setting_page", "feature-setting")
   }
 
+  function reportIssue(e, feature) {
+    e.stopPropagation()
+    closeMenu()
+    send("open_report", { feature, nindex, product_id: id })
+  }
+
   async function hideOnThisSite(e) {
     e.stopPropagation()
     closeMenu()
@@ -312,6 +318,7 @@
     {/if}
     <button type="button" role="menuitem" onclick={hideOnThisSite}>{translate.text?.menu_hide_site}</button>
     <button type="button" role="menuitem" onclick={openSettings}>{translate.text?.menu_settings}</button>
+    <button type="button" role="menuitem" onclick={e => reportIssue(e, "mlt")}>{translate.text?.report_issue}</button>
   </div>
 {/snippet}
 
@@ -368,8 +375,9 @@
           {#if isShowReview}
             <div class="review">
               <div>{translate.text?.review_do_you_like}</div>
-              <!-- 不預先畫五顆星、不要求好評：各商店的政策不允許引導評分，文案只邀請評分或意見 -->
-              <div>{translate.text?.review_feedback}</div>
+              <!-- 不預先畫五顆星、不要求好評：各商店的政策不允許引導評分。
+                   評分和回報問題兩個入口一直並排，不先問「喜不喜歡」再決定給哪一個 -->
+              <div><button type="button" class="review-report" onclick={e => reportIssue(e, "review")}>{translate.text?.review_report}</button></div>
               <div class="review-btn-wrap">
                 <div class="review-btn" role="button" tabindex="0" style="margin-right: 8px" onclick={() => skipReview()} onkeydown={keyClick}>{translate.text?.review_skip}</div>
                 <div class="review-btn" role="button" tabindex="0" onclick={goReview} onkeydown={keyClick}>{translate.text?.review_rate}</div>

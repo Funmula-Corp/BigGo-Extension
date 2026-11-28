@@ -454,5 +454,17 @@
 	"image_search_btn_label": {
 		"message": "Similares",
 		"description": ""
+	},
+	"report_issue": {
+		"message": "Report a problem",
+		"description": "相似商品面板「⋯」選單"
+	},
+	"review_report": {
+		"message": "Something wrong? Tell us",
+		"description": "評價卡上的回報入口"
+	},
+	"imgs_report": {
+		"message": "Wrong results? Report a problem",
+		"description": "以圖搜尋的結果面板"
 	}
 }

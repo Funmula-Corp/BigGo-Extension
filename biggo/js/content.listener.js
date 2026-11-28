@@ -101,6 +101,11 @@ import { shouldShow as shouldShowReview, record as recordReview, markMoment as m
     markReviewMoment(type)
   })
 
+  // 面板上的「回報問題」：feature 是從哪個入口點的
+  rev.onMessage("open_report", ({feature, nindex, product_id} = {}) => {
+    send("util", "open_report", {feature, nindex, product_id})
+  })
+
   rev.onMessage("to_setting_page", (anchor="") => {
     send("util", "create_tab", `https://extension.biggo.com/member/account.php${anchor!=""?"#" + anchor:""}`)
   })
