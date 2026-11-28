@@ -470,5 +470,93 @@
 	"imgs_report": {
 		"message": "結果不對？回報問題",
 		"description": "以圖搜尋的結果面板"
+	},
+	"price_watch_cta": {
+		"message": "降價通知我",
+		"description": "降價通知"
+	},
+	"price_watch_login_title": {
+		"message": "登入後就能設定降價通知",
+		"description": "降價通知"
+	},
+	"price_watch_login_desc": {
+		"message": "追蹤的商品會加入你的 BigGo 收藏。",
+		"description": "降價通知"
+	},
+	"price_watch_login_btn": {
+		"message": "登入 BigGo",
+		"description": "降價通知"
+	},
+	"price_watch_cancel": {
+		"message": "取消",
+		"description": "降價通知"
+	},
+	"price_watch_ask": {
+		"message": "降到多少通知你？",
+		"description": "降價通知"
+	},
+	"price_watch_hint_diff": {
+		"message": "比現在便宜 $1（$2%）",
+		"description": "降價通知"
+	},
+	"price_watch_hint_invalid": {
+		"message": "要比現在的價格低才會通知",
+		"description": "降價通知"
+	},
+	"price_watch_preset_low": {
+		"message": "90 天最低 $1",
+		"description": "降價通知"
+	},
+	"price_watch_preset_5": {
+		"message": "再便宜 5% $1",
+		"description": "降價通知"
+	},
+	"price_watch_start": {
+		"message": "開始通知",
+		"description": "降價通知"
+	},
+	"price_watch_set": {
+		"message": "降到 $1 以下會通知你",
+		"description": "降價通知"
+	},
+	"price_watch_set_desc": {
+		"message": "已加入收藏。瀏覽器開著的時候，BigGo 每隔幾小時幫你看一次價格。",
+		"description": "降價通知"
+	},
+	"price_watch_no_permission": {
+		"message": "瀏覽器通知沒有開啟，到價時會標示在這裡。",
+		"description": "降價通知"
+	},
+	"price_watch_edit": {
+		"message": "修改價格",
+		"description": "降價通知"
+	},
+	"price_watch_remove": {
+		"message": "取消通知",
+		"description": "降價通知"
+	},
+	"price_watch_reached": {
+		"message": "已經降到 $1 了",
+		"description": "降價通知"
+	},
+	"price_watch_limit": {
+		"message": "最多追蹤 $1 件商品，請先取消幾件再新增。",
+		"description": "降價通知"
+	},
+	"price_watch_notify_title": {
+		"message": "降到你設定的價格了",
+		"description": "降價通知"
+	},
+	"price_watch_notify_body": {
+		"message": "$1 現在 $2，你設定的是 $3 以下",
+		"description": "降價通知"
+	},
+	"price_watch_minus": {
+		"message": "減少 $1",
+		"description": "降價通知"
+	},
+	"price_watch_plus": {
+		"message": "增加 $1",
+		"description": "降價通知"
 	}
 }

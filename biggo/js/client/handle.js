@@ -176,6 +176,7 @@ export default function(){
         "mlt_hidden_sites",
         "review_prompt_v2",
         "report_issue",
+        "price_watch",
       ].includes(f))
     },
     r_with_login(nindex) {
@@ -210,6 +211,22 @@ export default function(){
       const moment = await recordReview(action)
       util.ga("review_prompt", action, moment)
       postMessage(true)
+    },
+    // 降價通知：設定頁的「追蹤中的商品」清單用。清單存在這台瀏覽器（core/shared/priceWatch.js）
+    async get_price_watches(_, postMessage) {
+      postMessage(await msg.post("api", "price_watch_list"))
+    },
+    async remove_price_watch({key} = {}, postMessage) {
+      postMessage(await msg.post("api", "price_watch_remove", {key}))
+    },
+    // 只改門檻，不會跳出通知權限的詢問（那只在面板上按「開始通知」時才問）
+    async set_price_watch_target({key, target} = {}, postMessage) {
+      const list = await msg.post("api", "price_watch_list")
+      const watch = (list || []).find(w => w.key === key)
+      if(!watch) {
+        return postMessage({ok: false, reason: "invalid"})
+      }
+      postMessage(await msg.post("api", "price_watch_set", {...watch, target, ask: false}))
     },
     // 「回報問題」。遠端頁面（popup、價格歷史面板）用 open_report 開表單頁；
     // 表單頁用 get_report_context 取回外掛記下的情境（見 core/shared/reportIssue.js）

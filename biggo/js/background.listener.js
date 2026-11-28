@@ -5,6 +5,7 @@ import * as Sites from "@shared/sites"
 import ImageSearch from "./libs/imageSearch"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { createContext as createReportContext, reportUrl } from "@shared/reportIssue"
+import * as PriceWatch from "./libs/priceWatch"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
 import * as BigGo from "./libs/biggo"
@@ -288,6 +289,20 @@ receiver.api = (() => {
     get_product_model_list({nindex, id}) {
       const url = `https://${process.env.API_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
       return util.getJson(url)
+    },
+    // 降價通知（libs/priceWatch.js）。price_watch_set 會在這裡要求通知權限，
+    // 所以它必須由使用者的點擊直接觸發，而且處理函式裡不能先 await 別的東西
+    price_watch_status({key}) {
+      return PriceWatch.status(key)
+    },
+    price_watch_set(input) {
+      return PriceWatch.set(input, arg => receiver.api.subscribe(arg), input.ask !== false)
+    },
+    price_watch_remove({key}) {
+      return PriceWatch.remove(key)
+    },
+    price_watch_list() {
+      return PriceWatch.list()
     },
     // 頁面內的以圖搜尋面板（frontend/svelte/imageSearch）用：上傳、偵測圖裡的物件、找相似商品
     image_search_start(src) {

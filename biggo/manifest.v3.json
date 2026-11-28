@@ -24,6 +24,7 @@
     "script-src": "self",
     "object-src": "self"
   },
+  "optional_permissions": ["notifications"],
   "permissions": [
     "tabs",
     "cookies",

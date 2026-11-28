@@ -470,5 +470,93 @@
 	"imgs_report": {
 		"message": "Wrong results? Report a problem",
 		"description": "以圖搜尋的結果面板"
+	},
+	"price_watch_cta": {
+		"message": "Notify me when the price drops",
+		"description": "降價通知"
+	},
+	"price_watch_login_title": {
+		"message": "Sign in to set a price alert",
+		"description": "降價通知"
+	},
+	"price_watch_login_desc": {
+		"message": "Tracked products are added to your BigGo favorites.",
+		"description": "降價通知"
+	},
+	"price_watch_login_btn": {
+		"message": "Sign in to BigGo",
+		"description": "降價通知"
+	},
+	"price_watch_cancel": {
+		"message": "Cancel",
+		"description": "降價通知"
+	},
+	"price_watch_ask": {
+		"message": "Notify me when it drops to:",
+		"description": "降價通知"
+	},
+	"price_watch_hint_diff": {
+		"message": "$1 less than now ($2%)",
+		"description": "降價通知"
+	},
+	"price_watch_hint_invalid": {
+		"message": "It has to be lower than the current price",
+		"description": "降價通知"
+	},
+	"price_watch_preset_low": {
+		"message": "90-day low $1",
+		"description": "降價通知"
+	},
+	"price_watch_preset_5": {
+		"message": "5% less $1",
+		"description": "降價通知"
+	},
+	"price_watch_start": {
+		"message": "Start alert",
+		"description": "降價通知"
+	},
+	"price_watch_set": {
+		"message": "We'll notify you at $1 or less",
+		"description": "降價通知"
+	},
+	"price_watch_set_desc": {
+		"message": "Added to favorites. BigGo checks the price every few hours while your browser is open.",
+		"description": "降價通知"
+	},
+	"price_watch_no_permission": {
+		"message": "Browser notifications are off. We'll mark it here when the price is reached.",
+		"description": "降價通知"
+	},
+	"price_watch_edit": {
+		"message": "Change price",
+		"description": "降價通知"
+	},
+	"price_watch_remove": {
+		"message": "Stop alert",
+		"description": "降價通知"
+	},
+	"price_watch_reached": {
+		"message": "It has dropped to $1",
+		"description": "降價通知"
+	},
+	"price_watch_limit": {
+		"message": "You can track up to $1 products. Remove some before adding more.",
+		"description": "降價通知"
+	},
+	"price_watch_notify_title": {
+		"message": "It dropped to your price",
+		"description": "降價通知"
+	},
+	"price_watch_notify_body": {
+		"message": "$1 is now $2. Your alert was set at $3 or less.",
+		"description": "降價通知"
+	},
+	"price_watch_minus": {
+		"message": "Decrease by $1",
+		"description": "降價通知"
+	},
+	"price_watch_plus": {
+		"message": "Increase by $1",
+		"description": "降價通知"
 	}
 }

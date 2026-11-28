@@ -1,0 +1,277 @@
+/**
+ * 價格歷史面板底部的「降價通知我」。
+ * 取代原本的「加入收藏」列：設定通知的同時會把商品加入帳號的收藏。
+ *
+ * 這一列掛在商店的頁面裡（不是 iframe），所以用 shadow DOM 把樣式隔開，
+ * 免得被商店自己的 button、input 樣式影響。
+ * 清單與規則在 core/shared/priceWatch.js，查價與通知在背景頁 libs/priceWatch.js。
+ */
+import { i18n, getNindexISO } from "../util.shared"
+import msg from "./messenger"
+import { emailLogin, ga } from "./util"
+import { isLogin } from "@core/shared/user"
+import { watchKey } from "@shared/priceWatch"
+
+const CSS = `
+:host { display: block; position: relative; width: 100%; font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 14px; line-height: 1.5; color: #1c2526; text-align: left; }
+* { box-sizing: border-box; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid #00857f; outline-offset: 1px; }
+.bar { all: unset; box-sizing: border-box; width: 100%; min-height: 38px; padding: 6px 10px; display: flex; align-items: center; justify-content: center; gap: 6px; background: #fff; color: #00736e; font-weight: 500; cursor: pointer; border-top: 1px solid #edf0f4; border-radius: 0 0 10px 10px; }
+.bar:hover { background: #eaf6f5; }
+.bar.set { color: #44556c; font-weight: 400; }
+.bar.reached { color: #00736e; font-weight: 700; background: #e6f4f4; }
+.bar svg { flex: none; }
+.bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 100%; padding: 14px; background: #fff; border-top: 1px solid #dde3e3; box-shadow: 0 -8px 20px rgba(0, 41, 83, .16); display: flex; flex-direction: column; gap: 10px; }
+.title { font-weight: 700; }
+.muted { font-size: 12px; color: #55666a; }
+.warn { font-size: 12px; color: #8a3d0c; }
+.row { display: flex; gap: 8px; align-items: center; }
+.step { flex: none; width: 40px; height: 40px; border-radius: 8px; border: 1px solid #b9c5c6; background: #fff; color: #1c2526; font-size: 18px; line-height: 1; }
+.field { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; border-radius: 8px; border: 1px solid #b9c5c6; padding: 0 10px; gap: 4px; font-size: 17px; font-weight: 700; }
+.field input { all: unset; flex: 1; min-width: 0; font: inherit; text-align: right; -moz-appearance: textfield; }
+.field input::-webkit-outer-spin-button, .field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid #b9c5c6; background: #f8f9f9; color: #1c2526; font-size: 12px; }
+.chip:hover { background: #eef1f1; }
+.primary { flex: 1; min-height: 40px; border-radius: 8px; border: 0; background: #00857f; color: #fff; font-weight: 500; }
+.primary:hover { background: #00736e; }
+.primary:disabled { background: #9fb3b3; cursor: default; }
+.secondary { flex: 1; min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #b9c5c6; background: #fff; color: #1c2526; }
+.secondary.narrow { flex: none; }
+.secondary:hover { background: #f4f6f6; }
+`
+
+const BELL = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 13V8a4.5 4.5 0 0 1 9 0v5l1.5 1.5H3z"></path><path d="M7.5 16h3"></path></svg>`
+const CHECK = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5l3.5 3.5 7.5-8"></path></svg>`
+
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag)
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value
+    else if (key === "html") node.innerHTML = value   // 只用在上面兩個寫死的圖示
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value)
+    else if (value !== false && value != null) node.setAttribute(key, value)
+  }
+  for (const child of [].concat(children)) {
+    if (child != null && child !== false) {
+      node.append(child)
+    }
+  }
+  return node
+}
+
+/** 加減鈕一次動多少：跟價格的量級走 */
+function stepOf(price) {
+  if (price >= 20000) return 500
+  if (price >= 2000) return 100
+  if (price >= 200) return 10
+  return 1
+}
+
+/**
+ * @param {object} option
+ * @param {string} option.id 這一列的元素 id（沿用原本收藏列的 id）
+ * @param {string} option.nindex
+ * @param {string} option.pid 價格歷史用的商品編號（有規格時含規格）
+ * @param {string} option.oid 不含規格的商品編號（收藏用）
+ * @param {() => {price: number, symbol: string, low: number}} option.getData 現價、幣別符號、90 天最低價
+ * @param {(subscribed: boolean) => void} option.onSubscribed 設定成功、商品已加入收藏時
+ */
+export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onSubscribed = () => {} }) {
+  const key = watchKey(nindex, pid)
+  const host = el("div", { id })
+  const root = host.attachShadow({ mode: "open" })
+  root.append(el("style", {}, CSS))
+  const mount = el("div")
+  root.append(mount)
+
+  const state = { mode: "idle", watch: null, count: 0, max: 20, permission: false, target: 0, busy: false }
+  const money = value => `${getData().symbol || ""}${(+value).toLocaleString(getNindexISO(nindex))}`
+
+  function defaultTarget() {
+    const { price, low } = getData()
+    // 現在已經是最低價：預設再便宜 5%；否則預設 90 天最低價
+    return low > 0 && low < price ? low : Math.max(1, Math.floor(price * 0.95))
+  }
+
+  async function refresh() {
+    const status = await msg.post("api", "price_watch_status", { key }).catch(() => null)
+    if (status) {
+      state.watch = status.watch
+      state.count = status.count
+      state.max = status.max
+      state.permission = status.permission
+    }
+    render()
+  }
+
+  async function openSheet() {
+    if (!(await isLogin())) {
+      state.mode = "login"
+    } else if (state.watch) {
+      state.mode = "set"
+    } else if (state.count >= state.max) {
+      state.mode = "limit"
+    } else {
+      state.target = defaultTarget()
+      state.mode = "edit"
+      ga("price_watch", "open", nindex)
+    }
+    render()
+  }
+
+  function close() {
+    state.mode = "idle"
+    render()
+  }
+
+  // 這個函式由按鈕的 click 直接呼叫，而且第一件事就是送訊息給背景頁：
+  // 背景頁要靠這次點擊才能跳出「允許通知」的詢問
+  function save() {
+    const { price, symbol } = getData()
+    if (state.busy || !(state.target > 0) || state.target >= price) {
+      return
+    }
+    state.busy = true
+    const sending = msg.post("api", "price_watch_set", {
+      nindex, pid, oid, target: state.target, price, symbol,
+      title: document.title.trim(),
+      url: window.location.href.split("#")[0],
+    })
+    render()
+
+    sending.catch(() => null).then(result => {
+      state.busy = false
+      if (result && result.ok) {
+        state.watch = result.watch
+        state.permission = result.permission === "granted"
+        state.count += 1
+        state.mode = "set"
+        onSubscribed(true)
+      } else if (result && result.reason === "limit") {
+        state.mode = "limit"
+      }
+      render()
+    })
+  }
+
+  async function remove() {
+    await msg.post("api", "price_watch_remove", { key }).catch(() => null)
+    state.watch = null
+    state.count = Math.max(0, state.count - 1)
+    state.mode = "idle"
+    render()
+  }
+
+  function setTarget(value) {
+    const { price } = getData()
+    state.target = Math.max(1, Math.min(Math.floor(+value) || 0, Math.max(1, price - 1)))
+    render()
+  }
+
+  function sheet() {
+    const { price, low } = getData()
+
+    if (state.mode === "login") {
+      return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
+        el("div", { class: "title" }, i18n("price_watch_login_title")),
+        el("div", { class: "muted" }, i18n("price_watch_login_desc")),
+        el("div", { class: "row" }, [
+          el("button", { type: "button", class: "primary", onclick: () => { close(); emailLogin() } }, i18n("price_watch_login_btn")),
+          el("button", { type: "button", class: "secondary narrow", onclick: close }, i18n("price_watch_cancel")),
+        ]),
+      ])
+    }
+
+    if (state.mode === "limit") {
+      return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
+        el("div", { class: "title" }, i18n("price_watch_limit", [String(state.max)])),
+        el("div", { class: "row" }, [
+          el("button", { type: "button", class: "secondary", onclick: close }, i18n("price_watch_cancel")),
+        ]),
+      ])
+    }
+
+    if (state.mode === "set" && state.watch) {
+      const reached = !!state.watch.reachedAt
+      return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
+        el("div", { class: "title" }, reached
+          ? i18n("price_watch_reached", [money(state.watch.price)])
+          : i18n("price_watch_set", [money(state.watch.target)])),
+        el("div", { class: "muted" }, i18n("price_watch_set_desc")),
+        !state.permission && el("div", { class: "warn" }, i18n("price_watch_no_permission")),
+        el("div", { class: "row" }, [
+          el("button", { type: "button", class: "secondary", onclick: () => { state.target = state.watch.target; state.mode = "edit"; render() } }, i18n("price_watch_edit")),
+          el("button", { type: "button", class: "secondary", onclick: remove }, i18n("price_watch_remove")),
+        ]),
+        el("div", { class: "row" }, [
+          el("button", { type: "button", class: "secondary", onclick: close }, i18n("close")),
+        ]),
+      ])
+    }
+
+    // edit
+    const step = stepOf(price)
+    const diff = price - state.target
+    const valid = state.target > 0 && diff > 0
+    const five = Math.max(1, Math.floor(price * 0.95))
+    const input = el("input", {
+      type: "number", inputmode: "numeric", min: "1", max: String(Math.max(1, price - 1)), value: String(state.target),
+      "aria-label": i18n("price_watch_ask"),
+      // 打字途中不重畫（會把游標弄丟），離開欄位或按 Enter 才套用
+      onchange: e => setTarget(e.target.value),
+      onkeydown: e => { if (e.key === "Enter") { setTarget(e.target.value) } e.stopPropagation() },
+      onkeyup: e => e.stopPropagation(),
+      onkeypress: e => e.stopPropagation(),
+    })
+
+    return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
+      el("div", { class: "title" }, i18n("price_watch_ask")),
+      el("div", { class: "row" }, [
+        el("button", { type: "button", class: "step", "aria-label": i18n("price_watch_minus", [String(step)]), onclick: () => setTarget(state.target - step) }, "−"),
+        el("div", { class: "field" }, [el("span", {}, getData().symbol || ""), input]),
+        el("button", { type: "button", class: "step", "aria-label": i18n("price_watch_plus", [String(step)]), onclick: () => setTarget(state.target + step) }, "+"),
+      ]),
+      el("div", { class: valid ? "muted" : "warn" }, valid
+        ? i18n("price_watch_hint_diff", [money(diff), String(Math.max(1, Math.round(diff / price * 100)))])
+        : i18n("price_watch_hint_invalid")),
+      el("div", { class: "chips" }, [
+        low > 0 && low < price && el("button", { type: "button", class: "chip", onclick: () => setTarget(low) }, i18n("price_watch_preset_low", [money(low)])),
+        el("button", { type: "button", class: "chip", onclick: () => setTarget(five) }, i18n("price_watch_preset_5", [money(five)])),
+      ]),
+      el("div", { class: "row" }, [
+        el("button", { type: "button", class: "primary", disabled: !valid || state.busy ? "" : false, onclick: save }, i18n("price_watch_start")),
+        el("button", { type: "button", class: "secondary narrow", onclick: close }, i18n("price_watch_cancel")),
+      ]),
+    ])
+  }
+
+  function render() {
+    const watch = state.watch
+    const reached = !!(watch && watch.reachedAt)
+    const label = !watch
+      ? i18n("price_watch_cta")
+      : reached ? i18n("price_watch_reached", [money(watch.price)]) : i18n("price_watch_set", [money(watch.target)])
+
+    const bar = el("button", {
+      type: "button",
+      class: `bar${watch ? " set" : ""}${reached ? " reached" : ""}`,
+      "aria-expanded": state.mode === "idle" ? "false" : "true",
+      onclick: () => state.mode === "idle" ? openSheet() : close(),
+    }, [el("span", { html: watch ? CHECK : BELL, style: "display:flex" }), el("span", {}, label)])
+
+    mount.replaceChildren(...(state.mode === "idle" ? [bar] : [sheet(), bar]))
+    host.dataset.mode = state.mode
+    host.dataset.watch = watch ? (reached ? "reached" : "set") : "none"
+  }
+
+  // 面板裡的點擊、按鍵不要傳到商店的頁面（有些商店會攔全域的鍵盤快速鍵）
+  host.addEventListener("keydown", e => e.stopPropagation())
+
+  render()
+  refresh()
+  host.refresh = refresh
+  return host
+}

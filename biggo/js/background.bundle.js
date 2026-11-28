@@ -16,6 +16,7 @@ import * as storage from "@shared/storage"
 import { installContextMenu } from "./libs/contextMenu"
 import "./background.listener"
 import installationTracker from './libs/installationTracker'
+import * as PriceWatch from "./libs/priceWatch"
 
 function cacheCurrentVersion() {
   storage.setItem("version", chrome.runtime.getManifest().version)
@@ -165,8 +166,15 @@ chrome.alarms.onAlarm.addListener(alarm => {
     case "syncECThread":
       syncECThread()
       break
+    case PriceWatch.ALARM_NAME:
+      PriceWatch.check().catch(console.error)
+      break
   }
 })
+
+// 降價通知：點通知要回到商品頁（背景頁每次啟動都要重新掛），並確認定時查價的鬧鐘還在
+PriceWatch.bindNotificationClick()
+PriceWatch.ensureAlarm().catch(console.error)
 
 // main process IIFE
 // @async

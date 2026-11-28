@@ -6,6 +6,7 @@ import EventBus from "./EventBus"
 import { getConfig } from "@shared/config"
 import { isLogin } from "@core/shared/user"
 import { getDragPricehistoryDays, setDragPricehistoryDays } from "@shared/status"
+import createPriceWatchBar from "./priceWatchBar"
 
 // hover之後要跳出視窗的時間
 export const HOVER_TIME = 500
@@ -276,7 +277,12 @@ class Iframe {
     this.wrap = this.getIframeWrap()
     this.iframe = await this.getIframe(nindex, pid, defPrice, currency)
     this.wrap.append(this.iframe)
-    this.wrap.append(this.getSubscribeBar(nindex, oid))
+    // 底部原本是「加入收藏」，改成「降價通知我」（設定通知時會一併加入收藏）
+    this.wrap.append(createPriceWatchBar({
+      id: SUBSCRIBE_BAR_ID, nindex, pid, oid,
+      getData: () => watchData(defPrice, currency),
+      onSubscribed: () => setSubscribe(true),
+    }))
   }
 
   bindEvent() {
@@ -308,25 +314,6 @@ class Iframe {
     div.style.borderRadius = "10px"
     div.style.flexDirection = "column"
     div.id = this.iframeId + "-wrap"
-    return div
-  }
-
-  getSubscribeBar(nindex, pid) {
-    const div = document.createElement("div")
-    div.id = SUBSCRIBE_BAR_ID
-    div.dataset.sub = isSubscribe? 1 : 0
-    div.addEventListener("click", subscribe.bind(null, nindex, pid))
-
-    const svg = document.createElement("i")
-    svg.classList.add("__biggo_ph_subscribe_bar_svg")
-
-    const span = document.createElement("span")
-    span.id = "__biggo_ph_subscribe_bar_text"
-    span.innerText = isSubscribe ? i18n("price_history_favorited") : i18n("price_history_add_to_fav")
-    span.style.userSelect = "none"
-
-    div.append(svg)
-    div.append(span)
     return div
   }
 
@@ -386,6 +373,41 @@ class Iframe {
     this.wrap.style.display = "none"
     stillOpen = false
   }
+}
+
+/**
+ * 降價通知要用的數字：現價、幣別符號、90 天最低價。
+ * 面板一開始就抓了 90 天的價格歷史（cacheObj）；沒有歷史的商品只有頁面上的價格。
+ */
+function watchData(defPrice, currency) {
+  const data = cacheObj
+  if(!data || !(+data.current_price > 0)) {
+    return {price: +defPrice || 0, symbol: currency || "", low: 0}
+  }
+
+  const since = Date.now() - 90 * 86400000
+  const points = Array.isArray(data.price_history) ? data.price_history : []
+  // 每個點的價格維持到下一個點，所以 90 天以前的最後一點也算在這 90 天內
+  const inRange = points.filter((p, i) => +p.y > 0 && (p.x >= since || !points[i + 1] || points[i + 1].x > since)).map(p => +p.y)
+  return {
+    price: +data.current_price,
+    symbol: data.symbol || "",
+    low: Math.min(+data.current_price, ...inRange),
+  }
+}
+
+const VERDICT_TONES = ["good", "warn", "neutral"]
+/** 判讀卡（遠端頁面算的）把結論的短版送出來，顯示在收合的把手上 */
+function showVerdict(verdict) {
+  const dom = document.getElementById("_biggo_verdict_text")
+  if(!dom) {
+    return
+  }
+
+  const short = verdict && typeof verdict.short === "string" ? verdict.short.trim().slice(0, 12) : ""
+  dom.textContent = short
+  dom.dataset.tone = short && VERDICT_TONES.includes(verdict.tone) ? verdict.tone : ""
+  dom.style.display = short ? "" : "none"
 }
 
 let subTipInstance = null
@@ -565,6 +587,9 @@ function bindInternalEvent(iframeObj) {
   addInternalListener("set-def-days", days => {
     setDragPricehistoryDays(+days)
   })
+
+  // 價格判讀卡的結論（短版），顯示在收合的把手上
+  addInternalListener("price-verdict", showVerdict)
 }
 
 async function getModleList(nindex, id) {
