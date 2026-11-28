@@ -554,5 +554,17 @@
 	"price_watch_plus": {
 		"message": "Increase by $1",
 		"description": "降價通知"
+	},
+	"price_watch_notify_on": {
+		"message": "Turn on browser notifications",
+		"description": "降價通知"
+	},
+	"price_watch_notify_off": {
+		"message": "Turn off browser notifications",
+		"description": "降價通知"
+	},
+	"price_watch_notify_is_on": {
+		"message": "You'll get a browser notification when the price is reached.",
+		"description": "降價通知"
 	}
 }

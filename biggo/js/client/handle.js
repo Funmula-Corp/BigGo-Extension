@@ -219,6 +219,15 @@ export default function(){
     async remove_price_watch({key} = {}, postMessage) {
       postMessage(await msg.post("api", "price_watch_remove", {key}))
     },
+    // 設定頁的「到價時顯示瀏覽器通知」開關。回 {permission, canNotify, asked}；
+    // canNotify 是 false 的瀏覽器（目前是 Firefox、Safari）沒辦法開，開關不要顯示。
+    // 打開要由使用者的點擊直接觸發，瀏覽器會跳出詢問
+    async get_price_watch_notify(_, postMessage) {
+      postMessage(await msg.post("api", "price_watch_notify_status"))
+    },
+    async set_price_watch_notify(on, postMessage) {
+      postMessage(await msg.post("api", on ? "price_watch_notify_on" : "price_watch_notify_off"))
+    },
     // 只改門檻，不會跳出通知權限的詢問（那只在面板上按「開始通知」時才問）
     async set_price_watch_target({key, target} = {}, postMessage) {
       const list = await msg.post("api", "price_watch_list")

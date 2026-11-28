@@ -5,11 +5,19 @@
 import * as Sync from "./sync"
 import ga from "./ga"
 import { i18n, getNindexISO } from "../util.shared"
+import * as storage from "@shared/storage"
 import { listWatches, getWatch, saveWatch, removeWatch, recordPrices, markNotified, watchKey, MAX_WATCHES } from "@shared/priceWatch"
 
 export const ALARM_NAME = "priceWatchCheck"
 const CHECK_PERIOD_MINUTES = 180
 const NOTIFICATION_PREFIX = "price_watch:"
+// 自動詢問通知權限只做一次。使用者拒絕過之後，要自己按「開啟瀏覽器通知」才會再問
+const ASKED_KEY = "price_watch_asked"
+
+/** 這個版本的 manifest 有沒有宣告通知這個選用權限（目前只有 Chrome 版有） */
+function canNotify() {
+  return (chrome.runtime.getManifest().optional_permissions || []).includes("notifications")
+}
 
 /** 有在追蹤才留著鬧鐘，沒有就取消，免得背景頁每幾小時白白被叫醒 */
 export async function ensureAlarm() {
@@ -48,6 +56,7 @@ function requestNotifyPermission() {
         if (chrome.runtime.lastError) {
           return resolve("unavailable")
         }
+        storage.setItem(ASKED_KEY, true)
         if (ok) {
           bindNotificationClick()
         }
@@ -75,6 +84,7 @@ function notify(watch) {
 }
 
 let clickBound = false
+let lastClick = { id: "", time: 0 }
 /** 點通知回到商品頁。背景頁每次啟動都要重新掛；剛拿到權限時也要掛一次 */
 export function bindNotificationClick() {
   if (clickBound || !chrome.notifications) {
@@ -85,6 +95,11 @@ export function bindNotificationClick() {
     if (!id.startsWith(NOTIFICATION_PREFIX)) {
       return
     }
+    // 權限關掉再打開之後這裡可能被掛兩次，同一次點擊只處理一次
+    if (lastClick.id === id && Date.now() - lastClick.time < 2000) {
+      return
+    }
+    lastClick = { id, time: Date.now() }
     const watch = await getWatch(id.slice(NOTIFICATION_PREFIX.length))
     chrome.notifications.clear(id)
     if (watch && /^https?:\/\//.test(watch.url)) {
@@ -142,8 +157,48 @@ export async function status(key) {
     watch: watches.find(w => w.key === key) || null,
     count: watches.length,
     max: MAX_WATCHES,
-    permission: await hasNotifyPermission(),
+    ...(await notifyStatus()),
   }
+}
+
+/** 通知的開關狀態：permission 現在有沒有權限；canNotify 這個瀏覽器能不能開；asked 有沒有自動問過 */
+export async function notifyStatus() {
+  return {
+    permission: await hasNotifyPermission(),
+    canNotify: canNotify(),
+    asked: !!(await storage.getItem(ASKED_KEY, false)),
+  }
+}
+
+/**
+ * 使用者自己按「開啟瀏覽器通知」。跟 set 一樣，要由點擊直接觸發。
+ * 開啟之後馬上查一次價：已經到價、之前沒辦法通知的，現在補通知。
+ */
+export function notifyOn() {
+  const permission = requestNotifyPermission()
+  return (async () => {
+    const result = await permission
+    if (result === "granted") {
+      ga("price_watch", "notify_on")
+      await check()
+    }
+    return { ...(await notifyStatus()), result }
+  })()
+}
+
+/** 使用者自己按「關閉瀏覽器通知」：把權限還回去。追蹤清單不動，到價時改成只在面板上標示 */
+export async function notifyOff() {
+  await new Promise(resolve => {
+    try {
+      chrome.permissions.remove({ permissions: ["notifications"] }, () => resolve(chrome.runtime.lastError))
+    } catch (e) {
+      resolve()
+    }
+  })
+  // 關掉之後 chrome.notifications 會消失；之後重新開啟時要再掛一次點擊處理
+  clickBound = false
+  ga("price_watch", "notify_off")
+  return notifyStatus()
 }
 
 /**

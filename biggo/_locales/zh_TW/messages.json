@@ -558,5 +558,17 @@
 	"price_watch_plus": {
 		"message": "增加 $1",
 		"description": "降價通知"
+	},
+	"price_watch_notify_on": {
+		"message": "開啟瀏覽器通知",
+		"description": "降價通知"
+	},
+	"price_watch_notify_off": {
+		"message": "關閉瀏覽器通知",
+		"description": "降價通知"
+	},
+	"price_watch_notify_is_on": {
+		"message": "到價時會跳出瀏覽器通知。",
+		"description": "降價通知"
 	}
 }

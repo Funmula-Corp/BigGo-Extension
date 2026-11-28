@@ -41,6 +41,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00857f; outline-
 .secondary { flex: 1; min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #b9c5c6; background: #fff; color: #1c2526; }
 .secondary.narrow { flex: none; }
 .secondary:hover { background: #f4f6f6; }
+.notify { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.link { all: unset; min-height: 32px; display: flex; align-items: center; color: #00736e; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.link:hover { color: #005a5c; }
 `
 
 const BELL = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 13V8a4.5 4.5 0 0 1 9 0v5l1.5 1.5H3z"></path><path d="M7.5 16h3"></path></svg>`
@@ -87,7 +90,7 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
   const mount = el("div")
   root.append(mount)
 
-  const state = { mode: "idle", watch: null, count: 0, max: 20, permission: false, target: 0, busy: false }
+  const state = { mode: "idle", watch: null, count: 0, max: 20, permission: false, canNotify: false, asked: false, target: 0, busy: false }
   const money = value => `${getData().symbol || ""}${(+value).toLocaleString(getNindexISO(nindex))}`
 
   function defaultTarget() {
@@ -103,6 +106,8 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
       state.count = status.count
       state.max = status.max
       state.permission = status.permission
+      state.canNotify = status.canNotify
+      state.asked = status.asked
     }
     render()
   }
@@ -135,8 +140,10 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
       return
     }
     state.busy = true
+    // 通知權限只在第一次設定時自動問一次；拒絕過的人之後要自己按「開啟瀏覽器通知」
+    const ask = state.canNotify && !state.permission && !state.asked
     const sending = msg.post("api", "price_watch_set", {
-      nindex, pid, oid, target: state.target, price, symbol,
+      nindex, pid, oid, target: state.target, price, symbol, ask,
       title: document.title.trim(),
       url: window.location.href.split("#")[0],
     })
@@ -145,9 +152,11 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
     sending.catch(() => null).then(result => {
       state.busy = false
       if (result && result.ok) {
+        const isNew = !state.watch
         state.watch = result.watch
         state.permission = result.permission === "granted"
-        state.count += 1
+        state.asked = state.asked || ask
+        state.count += isNew ? 1 : 0
         state.mode = "set"
         onSubscribed(true)
       } else if (result && result.reason === "limit") {
@@ -163,6 +172,24 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
     state.count = Math.max(0, state.count - 1)
     state.mode = "idle"
     render()
+  }
+
+  // 由按鈕的 click 直接呼叫（理由同 save）
+  function turnNotifyOn() {
+    msg.post("api", "price_watch_notify_on").catch(() => null).then(applyNotify)
+  }
+
+  function turnNotifyOff() {
+    msg.post("api", "price_watch_notify_off").catch(() => null).then(applyNotify)
+  }
+
+  function applyNotify(status) {
+    if (status) {
+      state.permission = status.permission
+      state.canNotify = status.canNotify
+      state.asked = status.asked
+    }
+    refresh()
   }
 
   function setTarget(value) {
@@ -201,7 +228,16 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
           ? i18n("price_watch_reached", [money(state.watch.price)])
           : i18n("price_watch_set", [money(state.watch.target)])),
         el("div", { class: "muted" }, i18n("price_watch_set_desc")),
-        !state.permission && el("div", { class: "warn" }, i18n("price_watch_no_permission")),
+        // 通知的開關：開著可以關掉；關著（或當初拒絕了）可以再打開。不支援通知的瀏覽器只說明
+        state.permission
+          ? el("div", { class: "notify" }, [
+              el("span", { class: "muted" }, i18n("price_watch_notify_is_on")),
+              el("button", { type: "button", class: "link", onclick: turnNotifyOff }, i18n("price_watch_notify_off")),
+            ])
+          : el("div", { class: "notify" }, [
+              el("span", { class: "warn" }, i18n("price_watch_no_permission")),
+              state.canNotify && el("button", { type: "button", class: "link", onclick: turnNotifyOn }, i18n("price_watch_notify_on")),
+            ]),
         el("div", { class: "row" }, [
           el("button", { type: "button", class: "secondary", onclick: () => { state.target = state.watch.target; state.mode = "edit"; render() } }, i18n("price_watch_edit")),
           el("button", { type: "button", class: "secondary", onclick: remove }, i18n("price_watch_remove")),

@@ -304,6 +304,16 @@ receiver.api = (() => {
     price_watch_list() {
       return PriceWatch.list()
     },
+    price_watch_notify_status() {
+      return PriceWatch.notifyStatus()
+    },
+    // 跟 price_watch_set 一樣要由使用者的點擊直接觸發
+    price_watch_notify_on() {
+      return PriceWatch.notifyOn()
+    },
+    price_watch_notify_off() {
+      return PriceWatch.notifyOff()
+    },
     // 頁面內的以圖搜尋面板（frontend/svelte/imageSearch）用：上傳、偵測圖裡的物件、找相似商品
     image_search_start(src) {
       return ImageSearch.upload(src)
