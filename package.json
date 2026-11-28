@@ -1,6 +1,6 @@
 {
   "name": "biggo_extension",
-  "version": "3.2.11",
+  "version": "3.2.12",
   "description": "BigGo Extension",
   "type": "module",
   "scripts": {
