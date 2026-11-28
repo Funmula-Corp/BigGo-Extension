@@ -30,7 +30,7 @@
 		"description": ""
 	},
 	"@IMAGE_SEARCH_WITH_BIGGO": {
-		"message": "Use BigGo image search",
+		"message": "Search by image with BigGo",
 		"description": ""
 	},
 	"price_up": {
@@ -452,11 +452,11 @@
 		"description": ""
 	},
 	"image_search_btn_title": {
-		"message": "Search by image with BigGo",
+		"message": "Find similar products by image with BigGo",
 		"description": ""
 	},
 	"image_search_btn_label": {
-		"message": "Comp",
+		"message": "Find similar",
 		"description": ""
 	}
 }

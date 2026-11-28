@@ -30,7 +30,7 @@
 		"description": ""
 	},
 	"@IMAGE_SEARCH_WITH_BIGGO": {
-		"message": "用 BigGo 搜尋此圖片",
+		"message": "用 BigGo 以圖搜尋",
 		"description": ""
 	},
 	"price_up": {
@@ -452,11 +452,11 @@
 		"description": ""
 	},
 	"image_search_btn_title": {
-		"message": "使用 BigGo 以圖搜圖",
+		"message": "用 BigGo 以圖搜尋相似商品",
 		"description": ""
 	},
 	"image_search_btn_label": {
-		"message": "比價",
+		"message": "找相似",
 		"description": ""
 	}
 }

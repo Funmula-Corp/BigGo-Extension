@@ -9,6 +9,7 @@ const MIN_LAYOUT_SIZE = 260
 
 let hoverBtn = null
 let observer = null
+let inertObserver = null
 let currentImg = null
 let hoverTarget = null
 let _nindex = null
@@ -29,16 +30,9 @@ function markImage(img, nindex) {
       break
     case "tw_mall_shopeemall":
     case "tw_bid_shopee":
+      // 蝦皮的商品圖本身是 pointer-events: none，上面還疊著免運、優惠的標籤，滑鼠事件到不了圖片。
+      // 以前是直接改蝦皮元素的 pointer-events；現在不動網站的元素，改由 imageUnder() 從滑鼠位置找圖。
       mark = overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE)
-
-      // 搜尋結果item 沒有任何免運或者優惠的商品圖片
-      if (mark) {
-        const parentClass = img.parentElement?.classList
-        if (parentClass?.contains("relative") && parentClass?.contains("z-0") && parentClass?.contains("w-full")) {
-          img.parentElement.style.pointerEvents = "none"
-          img.style.pointerEvents = "auto"
-        }
-      }
       break
     default:
       mark = overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE)
@@ -102,12 +96,21 @@ function createHoverBtn() {
   })
 
   btn.addEventListener("mouseleave", (e) => {
-    const related = e.relatedTarget
-    if (related?.tagName === "IMG" && related.hasAttribute(MARKER_ATTR)) {
+    // 移回圖片（或蓋在圖片上的標籤）：交給 mouseover 處理
+    if (imageUnder(e.relatedTarget, { x: e.clientX, y: e.clientY })) {
       return
     }
     hideBtn()
   })
+
+  // 有些網站開燈箱時，會把 body 底下其他元素都設成 inert（例如 Apple 的商品圖庫），
+  // 我們的按鈕掛在 body 底下也會中，變成點不到。這裡只把自己按鈕上的 inert 拿掉，不動網站的元素。
+  inertObserver = new MutationObserver(() => {
+    if (btn.hasAttribute("inert")) {
+      btn.removeAttribute("inert")
+    }
+  })
+  inertObserver.observe(btn, { attributes: true, attributeFilter: ["inert"] })
 
   document.body.appendChild(btn)
   return btn
@@ -168,21 +171,14 @@ function showBtn(img) {
 
       def()
       break
-    case "tw_pec_apple":
-      setTimeout(() => {
-        if (hoverBtn.hasAttribute("inert")) {
-          hoverBtn.removeAttribute("inert")
-        }
-      }, 200)
-      def()
-      break
     case "tw_mall_shopeemall":
     case "tw_bid_shopee":
+      // 找不到就用滑鼠底下這一張，不要讓按鈕點了沒反應
       if (img.alt == "custom-overlay") {
-        currentImg = img.parentElement.parentElement.querySelector("img")
+        currentImg = img.parentElement?.parentElement?.querySelector("img") || img
         break
       } else if (!img.alt) {
-        currentImg = img.parentElement.parentElement.querySelector("picture img")
+        currentImg = img.parentElement?.parentElement?.querySelector("picture img") || img
         break
       }
 
@@ -279,6 +275,77 @@ function getVisibleRect(el) {
   return { top, left, right, bottom }
 }
 
+/* ---------- 滑鼠底下是哪一張圖 ----------
+ * 滑鼠事件的目標不一定是圖片本身：圖片可能被設成 pointer-events: none（蝦皮），
+ * 或上面疊著標籤、外框圖（免運、優惠）。這裡用位置來判斷，不去改網站元素的樣式。
+ */
+const OVERLAY_TOLERANCE = 2
+const MAX_CANDIDATES = 40
+
+function isMarked(el) {
+  return el?.tagName === "IMG" && el.hasAttribute(MARKER_ATTR)
+}
+
+function hasPoint(rect, point) {
+  return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
+}
+
+// opacity: 0 或 visibility: hidden 的圖（淡入淡出輪播沒輪到的那幾張）不算
+function isShown(img) {
+  return typeof img.checkVisibility !== "function" || img.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+}
+
+/**
+ * 滑鼠在 el 上、座標是 point 時，底下是哪一張標記過的圖；沒有就回 null。
+ *  1. el 就是標記過的圖
+ *  2. el 是圖片的祖先：瀏覽器把事件給了祖先，表示圖片自己不收滑鼠事件，而且沒有別的東西蓋在上面
+ *  3. el 蓋在圖片上：必須跟圖片在同一個小區塊裡（往上兩層內），而且範圍不超出圖片。
+ *     這兩個條件是為了排除蓋住整頁的東西（彈出視窗的背景、選單），它們底下的圖不該出現按鈕
+ */
+function imageUnder(el, point) {
+  if (!el || el.nodeType !== 1 || !point) return null
+  if (isMarked(el)) return el
+  if (el === hoverBtn || hoverBtn?.contains(el)) return null
+
+  const elRect = el.getBoundingClientRect()
+  const scopes = [el, el.parentElement, el.parentElement?.parentElement]
+  const seen = new Set()
+
+  for (let level = 0; level < scopes.length; level++) {
+    const scope = scopes[level]
+    if (!scope) break
+    // 往上找到 body 就等於整頁都算「同一個區塊」，不找
+    if (level > 0 && (scope === document.body || scope === document.documentElement)) break
+
+    const imgs = scope.querySelectorAll(`img[${MARKER_ATTR}]`)
+    if (imgs.length > MAX_CANDIDATES) break
+
+    for (const img of imgs) {
+      if (seen.has(img)) continue
+      seen.add(img)
+
+      const rect = img.getBoundingClientRect()
+      if (!hasPoint(rect, point)) continue
+
+      if (level > 0) {
+        const covers = elRect.left >= rect.left - OVERLAY_TOLERANCE && elRect.right <= rect.right + OVERLAY_TOLERANCE
+          && elRect.top >= rect.top - OVERLAY_TOLERANCE && elRect.bottom <= rect.bottom + OVERLAY_TOLERANCE
+        if (!covers) continue
+      }
+
+      if (!isShown(img)) continue
+
+      // 被輪播容器裁掉、實際看不到的部分不算
+      const visible = getVisibleRect(img)
+      if (visible && hasPoint(visible, point)) {
+        return img
+      }
+    }
+  }
+
+  return null
+}
+
 const BTN_MARGIN = 10
 
 function positionBtn() {
@@ -323,8 +390,7 @@ let seekUntil = 0
 const SEEK_MS = 1500
 
 function markedImageAt(point) {
-  const el = point ? document.elementFromPoint(point.x, point.y) : null
-  return el && el.tagName === "IMG" && el.hasAttribute(MARKER_ATTR) ? el : null
+  return point ? imageUnder(document.elementFromPoint(point.x, point.y), point) : null
 }
 
 function trackPointer(e) {
@@ -383,17 +449,16 @@ function watchTarget() {
     lastRectKey = key
 
     // 圖片動了。滑鼠底下如果已經換成別的東西，按鈕不能再指著原本那張
-    const under = pointer ? document.elementFromPoint(pointer.x, pointer.y) : hoverTarget
-    const onButton = under === hoverBtn || hoverBtn.contains(under)
-    if (under && under !== hoverTarget && !onButton) {
-      if (under.tagName === "IMG" && under.hasAttribute(MARKER_ATTR)) {
-        showBtn(under)
-      } else {
-        hideAndSeek()
-        return
-      }
-    } else {
+    const under = pointer ? document.elementFromPoint(pointer.x, pointer.y) : null
+    const onButton = !!under && (under === hoverBtn || hoverBtn.contains(under))
+    const img = !under || onButton ? hoverTarget : imageUnder(under, pointer)
+    if (img === hoverTarget) {
       positionBtn()
+    } else if (img) {
+      showBtn(img)
+    } else {
+      hideAndSeek()
+      return
     }
   }
 
@@ -421,23 +486,36 @@ function hideBtn() {
 }
 
 function handleMouseOver(e) {
-  const img = e.target
-  if (img.tagName === "IMG" && img.hasAttribute(MARKER_ATTR)) {
-    trackPointer(e)
+  const target = e.target
+  if (target === hoverBtn || hoverBtn?.contains(target)) {
+    return
+  }
+
+  const point = { x: e.clientX, y: e.clientY }
+  const img = imageUnder(target, point)
+  // 在同一張圖上移動（例如移到圖上的標籤）不用重來
+  if (img && img !== hoverTarget) {
+    pointer = point
     showBtn(img)
   }
 }
 
 function handleMouseOut(e) {
+  if (!hoverTarget) {
+    return
+  }
+
   const related = e.relatedTarget
   if (related === hoverBtn || hoverBtn?.contains(related)) {
     return
   }
 
-  const img = e.target
-  if (img.tagName === "IMG" && img.hasAttribute(MARKER_ATTR)) {
-    hideAndSeek()
+  // 還在同一張圖上，只是移到蓋在上面的標籤（或從標籤移回來）
+  if (related && imageUnder(related, { x: e.clientX, y: e.clientY }) === hoverTarget) {
+    return
   }
+
+  hideAndSeek()
 }
 
 function handleNewImg(img) {
@@ -499,6 +577,10 @@ export function remove() {
   if (scrollRaf) {
     cancelAnimationFrame(scrollRaf)
     scrollRaf = null
+  }
+  if (inertObserver) {
+    inertObserver.disconnect()
+    inertObserver = null
   }
   stopWatch()
   pointer = null
