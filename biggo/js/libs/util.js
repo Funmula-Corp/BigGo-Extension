@@ -6,7 +6,7 @@ export function request(url, method="GET", body="", param={}) {
   const HTTP_TIME_OUT = 1000 * 60 * 10
 
   return new Promise((resolve, reject) => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       reject("timeout")
     }, HTTP_TIME_OUT)
 
@@ -14,12 +14,13 @@ export function request(url, method="GET", body="", param={}) {
       param.body = body
     }
 
+    // 連線失敗要馬上往外丟：以前只接成功的情況，失敗時呼叫端會乾等到上面的 10 分鐘逾時
     fetch(url, {
       method,
       mode: "cors",
       credentials: 'include',
       ...param
-    }).then(resolve)
+    }).then(resolve, reject).finally(() => clearTimeout(timer))
   })
 }
 

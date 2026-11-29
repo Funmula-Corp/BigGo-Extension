@@ -10,6 +10,11 @@ import { arrayBufferToBase64, getNindexRegion } from "@/util.shared"
 import { shouldShow as shouldShowReview, record as recordReview } from "@shared/reviewPrompt"
 import { readContext as readReportContext } from "@shared/reportIssue"
 
+// 追蹤清單只存 nindex；賣場名稱要查賣場列表，查不到給空字串（頁面會自己退回顯示網域）
+function withStore(watch, sites) {
+  return {...watch, store: sites?.[watch.nindex]?.item?.name || ""}
+}
+
 async function getHistoryClick() {
   return msg.post("pop", "get_history_click")
 }
@@ -221,7 +226,7 @@ export default function(){
       }
 
       const sites = await getSiteList()
-      postMessage(list.map(watch => ({...watch, store: sites?.[watch.nindex]?.item?.name || ""})))
+      postMessage(list.map(watch => withStore(watch, sites)))
     },
     async remove_price_watch({key} = {}, postMessage) {
       postMessage(await msg.post("api", "price_watch_remove", {key}))
@@ -242,7 +247,12 @@ export default function(){
       if(!watch) {
         return postMessage({ok: false, reason: "invalid"})
       }
-      postMessage(await msg.post("api", "price_watch_set", {...watch, target, ask: false}))
+      // 頁面會拿回覆裡的 watch 直接換掉那一列，所以這裡也要帶賣場名稱，不然改完價賣場會變回網域
+      const result = await msg.post("api", "price_watch_set", {...watch, target, ask: false})
+      if(result && result.watch) {
+        result.watch = withStore(result.watch, await getSiteList())
+      }
+      postMessage(result)
     },
     // 「回報問題」。遠端頁面（popup、價格歷史面板）用 open_report 開表單頁；
     // 表單頁用 get_report_context 取回外掛記下的情境（見 core/shared/reportIssue.js）

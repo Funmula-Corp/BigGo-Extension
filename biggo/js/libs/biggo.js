@@ -225,25 +225,32 @@ export function bindAccountLoginListener() {
     }
     loginFlag = true
 
-    await sleep(1000)
-    const token = await Sync.syncAccountToken(true)
-    console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
-    if(token && token !== "[]") {
-      console.log("[BigGo login] token valid -> loginHandle() + send login_success")
-      loginHandle()
+    // 一定要用 finally 把旗標放掉：中間任何一個請求失敗而沒放掉的話，
+    // 之後每一次登入都會被當成「處理中」略過，背景頁不重啟就不會好（MV2 是常駐背景頁，等於要重開瀏覽器）
+    try {
+      await sleep(1000)
+      const token = await Sync.syncAccountToken(true)
+      console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
+      if(token && token !== "[]") {
+        console.log("[BigGo login] token valid -> loginHandle() + send login_success")
+        loginHandle()
 
-      // send to content
-      chrome.tabs.query({currentWindow: true, active: true}, tabs => {
-        if(tabs.length) {
-          setTimeout(() => {
-            chrome.tabs.sendMessage(tabs[0].id, {type: "login_success"})
-          }, 3000)
-        }
-      })
-    } else {
-      console.log("[BigGo login] token empty/invalid -> stay logged out")
+        // send to content
+        chrome.tabs.query({currentWindow: true, active: true}, tabs => {
+          if(tabs.length) {
+            setTimeout(() => {
+              chrome.tabs.sendMessage(tabs[0].id, {type: "login_success"})
+            }, 3000)
+          }
+        })
+      } else {
+        console.log("[BigGo login] token empty/invalid -> stay logged out")
+      }
+    } catch(e) {
+      console.error("[BigGo login] sync after login failed:", e)
+    } finally {
+      loginFlag = false
     }
-    loginFlag = false
   }, rule)
 }
 
