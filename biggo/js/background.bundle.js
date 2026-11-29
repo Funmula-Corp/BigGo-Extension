@@ -17,6 +17,7 @@ import { installContextMenu } from "./libs/contextMenu"
 import "./background.listener"
 import installationTracker from './libs/installationTracker'
 import * as PriceWatch from "./libs/priceWatch"
+import ga from "./libs/ga"
 
 function cacheCurrentVersion() {
   storage.setItem("version", chrome.runtime.getManifest().version)
@@ -148,11 +149,17 @@ function bindIconSwitch() {
 
 /** 安裝後事件 */
 chrome.runtime.onInstalled.addListener(reason => {
+  const version = chrome.runtime.getManifest().version
   switch(reason.reason) {
     case chrome.runtime.OnInstalledReason.INSTALL:
+      ga("extension", "install", version)
       firstStart()
       break
     case chrome.runtime.OnInstalledReason.UPDATE:
+      // 瀏覽器自己重新載入時也會觸發 UPDATE，版本沒變的不記
+      if(reason.previousVersion && reason.previousVersion !== version) {
+        ga("extension", "update", `${reason.previousVersion}>${version}`)
+      }
       cacheCurrentVersion()
       Sync.syncSites(true).catch(console.error)
       Sync.syncECList(true).catch(console.error)

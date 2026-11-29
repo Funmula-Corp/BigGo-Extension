@@ -76,7 +76,7 @@ async function handleNormalEC(nindex) {
   if(isCheckoutDonePage && isCashbackNindex) {
     await util.cancelCashback(nindex)
     util.updateIcon(nindex, "biggo")
-    util.ga("popup-checkoutpage", "popup", nindex)
+    util.ga("popup_checkoutpage", "popup", nindex)   // 名稱原本有「-」，GA4 一直把它丟掉
   }
 
   // 非商品頁 而且有返現要出電商資訊iframe
@@ -89,7 +89,7 @@ async function handleNormalEC(nindex) {
     // 叫出返現popup
     setPopped(nindex)
 
-    util.ga("popup-cashback-tip", "popup", nindex)
+    util.ga("popup_cashback_tip", "popup", nindex)   // 同上
 
     return FrontendSender.send("open_store_desc", {
       nindex, isCashbackActive, cashback, isCheckoutDonePage, site, isLogin: isUserLogin

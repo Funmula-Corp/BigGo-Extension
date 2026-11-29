@@ -267,6 +267,8 @@ export default function(){
       postMessage(await readReportContext(ctx))
     },
     async upload_image(buffer, postMessage) {
+      // popup 首頁的以圖搜尋（選檔或貼上）。結果頁由頁面自己開
+      util.ga("image_search", "popup_upload")
       postMessage(await msg.post("pop", "upload_image", typeof buffer != "string" ? arrayBufferToBase64(buffer) : buffer))
     }
   }

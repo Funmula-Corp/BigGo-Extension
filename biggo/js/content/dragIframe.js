@@ -1,4 +1,4 @@
-import { getTemplateDom, injectStyle, getPriceHistory, emailLogin } from "./util"
+import { getTemplateDom, injectStyle, getPriceHistory, emailLogin, ga } from "./util"
 import { getPageImage, i18n, getNindexISO, getSitesLang } from "../util.shared"
 import addInternalListener from "../iframe/biggo.internal.bundle"
 import msg from "./messenger"
@@ -33,6 +33,8 @@ let timeoutBlur = null
 let timeoutLoaded = null
 
 let cacheObj = null
+// 價格判讀上一次記到 GA 的結論，避免判讀卡重畫時重複記
+let lastVerdictTone = ""
 
 /** 監聽模組事件 */
 EventBus.listen("drag_ph_set_max_height", height => {
@@ -389,6 +391,10 @@ class Iframe {
    * @param {{top: number, height: number}} layout 見 layoutPanel
    */
   show({top, height}) {
+    // 每次滑到把手都會呼叫；從收起來變成打開才記一次
+    if(!this.isIframeExists() || this.wrap.style.display === "none") {
+      ga("price_history", "open", this.nindex || "")
+    }
     this.wrap.style.display = "flex"
     this.wrap.style.top = `${top}px`
     this.wrap.style.height = `${height + BAR_HEIGHT}px`
@@ -454,6 +460,7 @@ async function subscribe(nindex, id) {
   }
 
   msg.send("api", "subscribe", {nindex, id, type: !isSubscribe})
+  ga("price_history", isSubscribe ? "favorite_remove" : "favorite_add", nindex)
   setSubscribe(!isSubscribe)
 
   if(!isSubscribe) {
@@ -643,6 +650,7 @@ function onDrag(iframeObj, dragObj) {
 function bindInternalEvent(iframeObj) {
   // 監聽關閉事件
   addInternalListener("close", () => {
+    ga("price_history", "close", iframeObj.nindex || "")
     iframeObj.hide()
     anime.clear()
   })
@@ -654,11 +662,20 @@ function bindInternalEvent(iframeObj) {
 
   // 設定預設天數
   addInternalListener("set-def-days", days => {
+    ga("price_history", "days", `${+days}`)
     setDragPricehistoryDays(+days)
   })
 
   // 價格判讀卡的結論（短版），顯示在收合的把手上
-  addInternalListener("price-verdict", showVerdict)
+  addInternalListener("price-verdict", verdict => {
+    showVerdict(verdict)
+    // 判讀卡每次重畫都會送；同一個結論只記一次（label 是 good／warn／neutral，沒有結論的不記）
+    const tone = verdict && typeof verdict.short === "string" && verdict.short.trim() ? `${verdict.tone}` : ""
+    if(tone && tone !== lastVerdictTone) {
+      lastVerdictTone = tone
+      ga("price_history", "verdict", tone)
+    }
+  })
 
   // 面板裡的規格選單換了規格。只接受同一件商品底下的規格
   addInternalListener("price-model", model => {
@@ -667,6 +684,7 @@ function bindInternalEvent(iframeObj) {
       return
     }
 
+    ga("price_history", "model_switch", iframeObj.nindex || "")
     iframeObj.switchModel(id).catch(console.error)
   })
 }

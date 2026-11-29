@@ -23,6 +23,8 @@ import { shouldShow as shouldShowReview, record as recordReview, markMoment as m
   })
 
   rev.onMessage("biggo_r", ({nindex, login=false, lb}) => {
+    // 頁面上的「啟用回饋」按鈕（商店說明彈窗 extension_firstopen、閒置提醒等）。label 是從哪裡按的
+    ga("cashback", "enable", lb || "page")
     if(!login) {
       send("util", "update_same_nindex_url", {nindex, lb})
       return

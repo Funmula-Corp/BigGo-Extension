@@ -1,3 +1,4 @@
+import ga from "./ga"
 import * as Region from "@shared/region"
 import { getNindexFromURL } from "@shared/sites"
 import { getProductId } from "@shared/eclist"
@@ -138,6 +139,7 @@ export async function redirectActiveTab(nindex, lb="") {
 }
 
 export async function logoutHandle() {
+  ga("account", "logout")
   User.setLogin(false)
   Sync.clearAccountToken()
   Cashback.clear()
@@ -147,6 +149,7 @@ export async function logoutHandle() {
 }
 
 export async function loginHandle() {
+  ga("account", "login")
   User.setLogin(true)
   Sync.syncLogin(true)
   updateAllPopMenu()

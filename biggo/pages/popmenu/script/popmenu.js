@@ -133,6 +133,10 @@ class Tab {
   callback() {}
 }
 
+function ga(label, action, desc = "") {
+  msg.send("util", "ga", {label, action, desc})
+}
+
 class Navbar {
   constructor() {
     this.list = document.querySelectorAll("[data-nav]")
@@ -156,6 +160,7 @@ class Navbar {
       dom.addEventListener("click", e => {
         const name = dom.dataset.nav
         const callback = this.nav[name]
+        ga("popup", "tab", name)
 
         this.clear()
         this.active(dom)
@@ -246,6 +251,9 @@ window.addEventListener("load", async (e) => {
     // 隱藏X按鈕
     document.getElementById("close").style.display = "none"
   }
+
+  // 在支援的購物網站上開的（網址帶 nindex）還是其他網頁
+  ga("popup", "open", nindex && `${nindex}`.includes("_") ? "store_site" : "other")
 
   const lang = getSitesLang()
   const tab = new Tab(lang)

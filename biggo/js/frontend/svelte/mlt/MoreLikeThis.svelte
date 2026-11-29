@@ -118,6 +118,7 @@
       return
     }
     menuOpen = true
+    ga("more_like_this", "menu_open")
     document.addEventListener("click", closeMenu)
     focusAfter(e, ".more-menu button")
   }
@@ -199,6 +200,7 @@
     // scrollDirection 也要看：scrolling 要等 100ms 後才變 true，這段空檔內的第二下點擊會讓頁碼多加一次，
     // 翻到不存在的頁（卡片全部消失）
     if (scrolling || scrollDirection !== "none" || page >= totalPage) return
+    ga("more_like_this", "page", "next")
     scrollDirection = "right"
     setTimeout(() => {
       scrolling = true
@@ -212,6 +214,7 @@
 
   function preventPage() {
     if (scrolling || scrollDirection !== "none" || page <= 1) return
+    ga("more_like_this", "page", "prev")
     scrollDirection = "left"
     setTimeout(() => {
       scrolling = true
