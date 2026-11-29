@@ -274,15 +274,44 @@ class Iframe {
   }
 
   async init(nindex, pid, oid, defPrice, currency) {
+    this.nindex = nindex
+    this.oid = oid
+    this.pid = pid
     this.wrap = this.getIframeWrap()
-    this.iframe = await this.getIframe(nindex, pid, defPrice, currency)
+    this.iframe = await this.getIframe(nindex, pid, oid, defPrice, currency)
     this.wrap.append(this.iframe)
     // 底部原本是「加入收藏」，改成「降價通知我」（設定通知時會一併加入收藏）
-    this.wrap.append(createPriceWatchBar({
-      id: SUBSCRIBE_BAR_ID, nindex, pid, oid,
-      getData: () => watchData(defPrice, currency),
+    this.wrap.append(this.createWatchBar(pid, () => watchData(defPrice, currency)))
+  }
+
+  createWatchBar(pid, getData) {
+    return createPriceWatchBar({
+      id: SUBSCRIBE_BAR_ID, nindex: this.nindex, pid, oid: this.oid, getData,
       onSubscribed: () => setSubscribe(true),
-    }))
+    })
+  }
+
+  /**
+   * 面板裡換了規格：降價通知是以規格為單位，底部那一列要換成新規格的商品編號與現價。
+   * 價格自己重抓，不直接用面板送來的數字。
+   * @param {string} pid 新規格的商品編號（含規格）
+   */
+  async switchModel(pid) {
+    if(!this.wrap || pid === this.pid) {
+      return
+    }
+
+    const history = await getHistoryInfo(this.nindex, pid, 90)
+    if(!history) {
+      return
+    }
+
+    this.pid = pid
+    const old = this.wrap.querySelector(`#${SUBSCRIBE_BAR_ID}`)
+    const bar = this.createWatchBar(pid, () => watchData(0, "", history))
+    old ? old.replaceWith(bar) : this.wrap.append(bar)
+    // 收藏是整件商品（oid）的，換規格不影響；新的那一列要補上已收藏的標記
+    setSubscribe(isSubscribe)
   }
 
   bindEvent() {
@@ -317,10 +346,12 @@ class Iframe {
     return div
   }
 
-  async getIframe(nindex, pid, defPrice, currency) {
+  async getIframe(nindex, pid, oid, defPrice, currency) {
     const days = await getDragPricehistoryDays()
     const lang = getSitesLang()
-    const url = `https://${process.env.API_DOMAIN}/price_history/drag.php?i=${nindex}&id=${pid}&lang=${lang}${defPrice?"&currency="+currency:""}${defPrice?"&price="+defPrice:""}&days=${days}&v=2`
+    // oid 是不含規格的商品編號：有規格的商品，面板頁面用它查出全部規格，顯示規格選單
+    const model = oid && oid !== pid ? `&oid=${encodeURIComponent(oid)}` : ""
+    const url = `https://${process.env.API_DOMAIN}/price_history/drag.php?i=${nindex}&id=${pid}&lang=${lang}${defPrice?"&currency="+currency:""}${defPrice?"&price="+defPrice:""}&days=${days}&v=2${model}`
     const iframe = document.createElement("iframe")
     iframe.src = url
     iframe.frameBorder = "0"
@@ -379,8 +410,8 @@ class Iframe {
  * 降價通知要用的數字：現價、幣別符號、90 天最低價。
  * 面板一開始就抓了 90 天的價格歷史（cacheObj）；沒有歷史的商品只有頁面上的價格。
  */
-function watchData(defPrice, currency) {
-  const data = cacheObj
+function watchData(defPrice, currency, history = cacheObj) {
+  const data = history
   if(!data || !(+data.current_price > 0)) {
     return {price: +defPrice || 0, symbol: currency || "", low: 0}
   }
@@ -591,6 +622,16 @@ function bindInternalEvent(iframeObj) {
 
   // 價格判讀卡的結論（短版），顯示在收合的把手上
   addInternalListener("price-verdict", showVerdict)
+
+  // 面板裡的規格選單換了規格。只接受同一件商品底下的規格
+  addInternalListener("price-model", model => {
+    const id = model && typeof model.id === "string" ? model.id : ""
+    if(!iframeObj.oid || !id.startsWith(`${iframeObj.oid}-`) || id.length > 300) {
+      return
+    }
+
+    iframeObj.switchModel(id).catch(console.error)
+  })
 }
 
 async function getModleList(nindex, id) {
