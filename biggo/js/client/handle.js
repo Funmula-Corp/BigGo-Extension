@@ -63,6 +63,7 @@ export default function(){
     async logout_user(_, postMessage) {
       postMessage(await msg.post("util", "logout"))
     },
+    // 【待移除】popup 的商店頁（extension.biggo.com /popmenu/store.php）2026-11-30 放棄，新版外掛不會再開它；只有商店頁的「啟用回饋」按鈕用。等舊版外掛淘汰、確認沒有頁面再送這則訊息後移除
     async enable_cashback({nindex}) {
       msg.send("cashback", "enable", {nindex, lb: "extension_logobutton"})
     },
@@ -141,9 +142,11 @@ export default function(){
     async show_doc() {
       increasePopupDocShow()
     },
+    // 【待移除】popup 的商店頁（extension.biggo.com /popmenu/store.php）2026-11-30 放棄，新版外掛不會再開它；popup 首頁的熱門商店 2026-11-29 拿掉後沒有頁面在用。等舊版外掛淘汰、確認沒有頁面再送這則訊息後移除
     async get_hotlist_store(region, postMessage) {
       postMessage(await msg.post("api", "get_hotlist_store", region))
     },
+    // 【待移除】popup 的商店頁（extension.biggo.com /popmenu/store.php）2026-11-30 放棄，新版外掛不會再開它；只有商店頁用。等舊版外掛淘汰、確認沒有頁面再送這則訊息後移除
     async get_store_desc({nindex}, postMessage) {
       postMessage(await msg.post("api", "get_store_desc", {nindex}))
     },
@@ -184,6 +187,7 @@ export default function(){
         "price_watch",
       ].includes(f))
     },
+    // 【待移除】popup 的商店頁（extension.biggo.com /popmenu/store.php）2026-11-30 放棄，新版外掛不會再開它；只有商店頁（沒登入時的啟用回饋）用。等舊版外掛淘汰、確認沒有頁面再送這則訊息後移除
     r_with_login(nindex) {
       msg.send("util", "update_nindex_url_with_login_and_tab", nindex)
     },

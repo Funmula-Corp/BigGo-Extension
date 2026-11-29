@@ -94,7 +94,7 @@ class Tab {
 
   init() {
     // 一律先開首頁（以圖搜尋）。以前在購物網站上會先開那個賣場的商店頁（回饋說明與啟用），
-    // 2026-11-30 起改成首頁；回饋還能從頁面上的商店說明與閒置提醒啟用
+    // 2026-11-30 起改成首頁，商店頁整個放棄、標記移除；回饋還能從頁面上的商店說明與閒置提醒啟用
     const url = this.url("home")
 
     this.show("home")
@@ -265,6 +265,7 @@ window.addEventListener("load", async (e) => {
     ListenInternal(method, handleList[method], iframeWindows)
   }
 
+  // 【待移除】popup 的商店頁（extension.biggo.com /popmenu/store.php）2026-11-30 放棄，新版外掛不會再開它；只有商店頁會送 swtich-tab（沒登入時切到帳號頁）。確認後移除
   ListenInternal("swtich-tab", tab => {
     navbar.clear()
     navbar.to(tab)
