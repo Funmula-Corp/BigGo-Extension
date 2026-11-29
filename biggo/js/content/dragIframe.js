@@ -760,6 +760,26 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
 }
 
 /**
+ * 有規格的商品，面板一開始顯示哪個規格：最便宜的（同價取清單裡排前面的）。
+ * 以前固定取清單最後一個，常常跟頁面上的價格差很多（例如頁面是 1 包 $23，面板是 36 包 $992）。
+ * 沒有任何有效價格時退回最後一個（舊的行為）。
+ * @param {Record<string, {price: number, currency: string}>} modelList
+ * @returns {string}
+ */
+export function cheapestModelId(modelList) {
+  const ids = Object.keys(modelList)
+  let best = ""
+  for(const id of ids) {
+    const price = +(modelList[id] && modelList[id].price)
+    if(price > 0 && (!best || price < +modelList[best].price)) {
+      best = id
+    }
+  }
+
+  return best || ids[ids.length - 1] || ""
+}
+
+/**
  * 建立整個功能
  * @param {string} nindex
  * @param {string} pid
@@ -779,11 +799,10 @@ export async function build(nindex, pid) {
   const oid = pid
 
   if(typeof modelList === "object" && Object.keys(modelList).length > 0) {
-    const modelIdList = Object.keys(modelList)
-    const lastModelId = modelIdList[modelIdList.length-1] || ""
-    pid = `${pid}-${lastModelId}`
-    defPrice = +modelList[lastModelId].price
-    currency = modelList[lastModelId].currency
+    const modelId = cheapestModelId(modelList)
+    pid = `${pid}-${modelId}`
+    defPrice = +modelList[modelId].price
+    currency = modelList[modelId].currency
   }
 
   let history = await getHistoryInfo(nindex, pid, 90)
