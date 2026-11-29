@@ -213,8 +213,15 @@ export default function(){
       postMessage(true)
     },
     // 降價通知：設定頁的「追蹤中的商品」清單用。清單存在這台瀏覽器（core/shared/priceWatch.js）
+    // 每筆多帶 store（賣場名稱）給頁面顯示；清單本身只存 nindex，名稱要查賣場列表，查不到給空字串
     async get_price_watches(_, postMessage) {
-      postMessage(await msg.post("api", "price_watch_list"))
+      const list = await msg.post("api", "price_watch_list")
+      if(!Array.isArray(list) || list.length === 0) {
+        return postMessage(list)
+      }
+
+      const sites = await getSiteList()
+      postMessage(list.map(watch => ({...watch, store: sites?.[watch.nindex]?.item?.name || ""})))
     },
     async remove_price_watch({key} = {}, postMessage) {
       postMessage(await msg.post("api", "price_watch_remove", {key}))
