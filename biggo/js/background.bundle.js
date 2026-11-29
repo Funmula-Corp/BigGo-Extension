@@ -10,7 +10,7 @@ import { isFirefox } from "./util.shared"
 import { send as PopupSender } from "./prototype/Sender/popup"
 import { updateAllPopMenu } from "./libs/popup"
 import Eclist from "@shared/eclist"
-import { setPopupMenu } from "./libs/popup"
+import { setPopupMenu, setPopupSafely } from "./libs/popup"
 import * as env from "@shared/env"
 import * as storage from "@shared/storage"
 import { installContextMenu } from "./libs/contextMenu"
@@ -114,7 +114,7 @@ function listenTabChange() {
 }
 
 function bindDefPopup() {
-  env.browserAction.setPopup({
+  setPopupSafely({
     popup: chrome.runtime.getURL(
       `pages/popmenu/popmenu.html#nindex=&tabId=&purl=&cbi=0&itemId=`
     ),
