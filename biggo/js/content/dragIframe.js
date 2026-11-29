@@ -404,7 +404,7 @@ function showVerdict(verdict) {
     return
   }
 
-  // 繁中最長 9 個字（「比平常貴 120%」），英文最長 13 個字（"At 90-day low"）；再長的交給樣式用刪節號收掉
+  // 繁中最長 10 個字（「比平常便宜 99%」），英文最長 13 個字（"At 90-day low"）；再長的交給樣式用刪節號收掉
   const short = verdict && typeof verdict.short === "string" ? verdict.short.trim().slice(0, 24) : ""
   dom.textContent = short
   dom.dataset.tone = short && VERDICT_TONES.includes(verdict.tone) ? verdict.tone : ""
