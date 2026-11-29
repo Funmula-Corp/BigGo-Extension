@@ -93,10 +93,9 @@ class Tab {
   }
 
   init() {
-    const {nindex} = getParameter()
-    const url = nindex && `${nindex}`.includes("_")
-      ? `https://${process.env.API_DOMAIN}/popmenu/store.php?nindex=${nindex}&src=extension_router&lang=${this.lang}&browser=${process.env.BROWSER}`
-      : this.url("home")
+    // 一律先開首頁（以圖搜尋）。以前在購物網站上會先開那個賣場的商店頁（回饋說明與啟用），
+    // 2026-11-30 起改成首頁；回饋還能從頁面上的商店說明與閒置提醒啟用
+    const url = this.url("home")
 
     this.show("home")
     // 瀏覽器要等這一頁（含裡面的 iframe）載入告一段落，才把 popup 的框顯示出來。
