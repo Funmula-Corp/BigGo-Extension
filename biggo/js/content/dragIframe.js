@@ -334,7 +334,7 @@ class Iframe {
     div.style.position = "fixed"
     div.style.right = "25px"
     div.style.display = "none"
-    div.style.height = "438px"
+    div.style.height = `${IFRAME_MAX_HEIGHT + BAR_HEIGHT}px`
     div.style.width = "290px"
     div.style.zIndex = "2147483647"
     div.style.boxShadow = "0 6px 28px 0 rgba(0, 41, 83, 0.25)"
@@ -356,7 +356,7 @@ class Iframe {
     iframe.src = url
     iframe.frameBorder = "0"
     iframe.id = this.iframeId
-    iframe.style.height = "400px"
+    iframe.style.height = `${IFRAME_MAX_HEIGHT}px`
     iframe.style.width = "290px"
     iframe.style.overflow = "hidden"
     iframe.scrolling = "no"
@@ -386,11 +386,15 @@ class Iframe {
 
   /**
    * 顯示iframe
-   * @param {number} top
+   * @param {{top: number, height: number}} layout 見 layoutPanel
    */
-  show(top) {
+  show({top, height}) {
     this.wrap.style.display = "flex"
     this.wrap.style.top = `${top}px`
+    this.wrap.style.height = `${height + BAR_HEIGHT}px`
+    if(this.iframe) {
+      this.iframe.style.height = `${height}px`
+    }
 
     if(!this.isIframeExists()) {
       document.body.append(this.wrap)
@@ -532,13 +536,46 @@ async function getHistoryInfo(nindex, pid, day) {
  * @param {number} offsetTop
  * @returns {number}
  */
-function calcIframeHeight(offsetTop) {
-  if(offsetTop) {
-    const isUp = window.innerHeight / 2 > offsetTop
-    return isUp ? offsetTop + 60 : offsetTop - 445
+// 面板（iframe）的高度：預設 520，螢幕矮時縮小，最矮 400（以前固定的高度）
+const IFRAME_MAX_HEIGHT = 520
+const IFRAME_MIN_HEIGHT = 400
+// 底部「降價通知我」那一列
+const BAR_HEIGHT = 38
+// 面板開在把手下方時，面板頂端離把手頂端的距離；開在上方時面板底端離把手頂端的距離
+const GAP_BELOW = 60
+const GAP_ABOVE = 7
+// 面板離畫面上下緣至少留多少
+const VIEW_MARGIN = 8
+
+/**
+ * 面板放哪裡、多高。照舊：把手在畫面上半部就往下開、下半部往上開；
+ * 那一邊連最矮的高度都放不下、另一邊放得下時才換邊。高度在 400～520 之間取放得下的最大值；
+ * 真的放不下（畫面比面板還矮）就用最矮的高度，貼齊畫面邊緣。
+ * 以前固定往下 +60、往上 -445（438 + 7），也不看畫面高度，把手拖到下面時面板會跑出畫面。
+ * @param {number} handleTop 把手頂端離畫面頂端的距離
+ * @param {number} viewHeight 可視高度
+ * @returns {{top: number, height: number}} height 是 iframe 的高度，不含底部那一列
+ */
+export function layoutPanel(handleTop, viewHeight) {
+  const space = {
+    below: viewHeight - VIEW_MARGIN - (handleTop + GAP_BELOW) - BAR_HEIGHT,
+    above: handleTop - GAP_ABOVE - VIEW_MARGIN - BAR_HEIGHT,
+  }
+  let side = viewHeight / 2 > handleTop ? "below" : "above"
+  const other = side === "below" ? "above" : "below"
+  if(space[side] < IFRAME_MIN_HEIGHT && space[other] >= IFRAME_MIN_HEIGHT) {
+    side = other
   }
 
-  return offsetTop
+  const height = Math.max(IFRAME_MIN_HEIGHT, Math.min(IFRAME_MAX_HEIGHT, Math.floor(space[side])))
+  const total = height + BAR_HEIGHT
+  const top = side === "below" ? handleTop + GAP_BELOW : handleTop - GAP_ABOVE - total
+  const maxTop = Math.max(VIEW_MARGIN, viewHeight - VIEW_MARGIN - total)
+  return {top: Math.round(Math.min(Math.max(top, VIEW_MARGIN), maxTop)), height}
+}
+
+function calcIframeHeight(offsetTop) {
+  return layoutPanel(offsetTop, window.innerHeight)
 }
 
 /**
