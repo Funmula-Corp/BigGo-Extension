@@ -8,42 +8,127 @@ import PopupReceiver from "@/prototype/Receiver/popup"
 import { isLogin as isUserLogin } from "@shared/user"
 import { isActivity } from "@shared/cashback"
 
+// 遠端頁面晚一點才開始載（見 Tab.init），連線先建起來，不要連這段時間也浪費掉
+const preconnect = document.createElement("link")
+preconnect.rel = "preconnect"
+preconnect.href = `https://${process.env.API_DOMAIN}`
+document.head.appendChild(preconnect)
+
+// load 事件之後隔多久才開始載遠端頁面（見 Tab.init）
+const REMOTE_START_DELAY_MS = 50
+// 「載入中」最多顯示多久；遠端頁面載不出來時不要一直轉
+const LOADING_HINT_MAX_MS = 15000
+
+/**
+ * 首頁與帳號頁各用一個 iframe，載過就留著。
+ * 以前只有一個 iframe，每按一次底下的圖示就整頁重新載入，來回切換每次都要等伺服器；
+ * 現在從另一頁切回來只是換顯示哪一個，不會重新載入。已經在這一頁又按一次，才回到這一頁的起點。
+ */
 class Tab {
   constructor(lang) {
-    this.dom = document.getElementById("content")
+    this.frames = {
+      home: document.getElementById("content"),
+      account: document.getElementById("content-account"),
+    }
+    this.main = this.frames.home.closest(".main")
+    // started：開始載過遠端頁面了；ready：第一次載完了（用來決定要不要顯示「載入中」）
+    this.started = {home: false, account: false}
+    this.ready = {home: false, account: false}
+    this.current = "home"
     this.lang = lang || ""
+
+    for(const name in this.frames) {
+      this.frames[name].addEventListener("load", () => {
+        if(this.started[name]) {
+          this.ready[name] = true
+          this.updateLoading()
+        }
+      })
+    }
+  }
+
+  get windows() {
+    return Object.values(this.frames).map(dom => dom.contentWindow)
+  }
+
+  url(page) {
+    return `https://${process.env.API_DOMAIN}/popmenu/${page}.php?lang=${this.lang}&browser=${process.env.BROWSER}`
+  }
+
+  updateLoading() {
+    this.main.toggleAttribute("data-loading", !this.ready[this.current])
+  }
+
+  show(name) {
+    this.current = name
+    for(const key in this.frames) {
+      this.frames[key].toggleAttribute("data-active", key === name)
+    }
+    this.updateLoading()
+  }
+
+  load(name, url) {
+    this.started[name] = true
+    this.frames[name].src = url
+    setTimeout(() => {
+      this.ready[name] = true
+      this.updateLoading()
+    }, LOADING_HINT_MAX_MS)
+  }
+
+  /**
+   * @param {"home"|"account"} name
+   * @param {string} url 這一頁的起點
+   */
+  open(name, url) {
+    const wasCurrent = this.current === name
+    this.show(name)
+
+    if(!this.started[name]) {
+      this.load(name, url)
+    } else if(wasCurrent) {
+      this.frames[name].contentWindow.postMessage({type: "navigation", path: url}, "*")
+    }
+    this.callback()
   }
 
   init() {
     const {nindex} = getParameter()
-    this.dom.src = nindex && `${nindex}`.includes("_")
+    const url = nindex && `${nindex}`.includes("_")
       ? `https://${process.env.API_DOMAIN}/popmenu/store.php?nindex=${nindex}&src=extension_router&lang=${this.lang}&browser=${process.env.BROWSER}`
-      : `https://${process.env.API_DOMAIN}/popmenu/home.php?lang=${this.lang}&browser=${process.env.BROWSER}`
-    this.callback()
-  }
+      : this.url("home")
 
-  navigation(path) {
-    this.dom.contentWindow.postMessage({
-      type: "navigation", path
-    }, "*")
+    this.show("home")
+    // 瀏覽器要等這一頁（含裡面的 iframe）載入告一段落，才把 popup 的框顯示出來。
+    // 在 load 事件裡直接換 iframe 的網址，「載入中」的狀態就不會結束：使用者按了圖示，要等遠端頁面整個載完才看得到框。
+    // 所以晚一點點再開始載，讓框先出現
+    setTimeout(() => {
+      // 這段時間內使用者已經按了底下的圖示的話，那邊會自己載
+      if(!this.started.home) {
+        this.load("home", url)
+      }
+      this.callback()
+    }, REMOTE_START_DELAY_MS)
   }
 
   index() {
-    this.navigation(`https://${process.env.API_DOMAIN}/popmenu/home.php?lang=${this.lang}&browser=${process.env.BROWSER}`)
-    this.callback()
+    this.open("home", this.url("home"))
   }
 
   search() {
-    this.navigation(`https://${process.env.API_DOMAIN}/popmenu/search.php?lang=${this.lang}&browser=${process.env.BROWSER}`)
+    // 搜尋頁借首頁那個框；一律重新導過去
+    this.show("home")
+    if(this.started.home) {
+      this.frames.home.contentWindow.postMessage({type: "navigation", path: this.url("search")}, "*")
+    } else {
+      this.load("home", this.url("search"))
+    }
     this.callback()
   }
 
   async account() {
     const isLogin = await isUserLogin()
-    this.navigation(isLogin
-      ? `https://${process.env.API_DOMAIN}/popmenu/account.php?lang=${this.lang}&browser=${process.env.BROWSER}`
-      : `https://${process.env.API_DOMAIN}/popmenu/login.php?lang=${this.lang}&browser=${process.env.BROWSER}`)
-    this.callback()
+    this.open("account", this.url(isLogin ? "account" : "login"))
   }
 
   callback() {}
@@ -174,10 +259,11 @@ window.addEventListener("load", async (e) => {
 
   tab.init()
 
-  const iframeWindow = document.getElementById("content").contentWindow
+  // 兩個框都可能送訊息來，回覆要送回發問的那一個
+  const iframeWindows = tab.windows
   const handleList = clientHandle()
   for (const method in handleList) {
-    ListenInternal(method, handleList[method], iframeWindow)
+    ListenInternal(method, handleList[method], iframeWindows)
   }
 
   ListenInternal("swtich-tab", tab => {
