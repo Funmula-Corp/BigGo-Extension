@@ -52,6 +52,31 @@ export function setGAUserId(id) {
 }
 
 /**
+ * GA4 的事件名稱只收英數與底線、開頭要是字母、最多 40 字，不合規則的整筆會被丟掉（不會報錯）。
+ * 以前 "popup-checkoutpage" 這類有「-」的事件就是這樣一直沒記到。
+ */
+export function eventName(name) {
+  const clean = `${name}`.replace(/[^A-Za-z0-9_]/g, "_").slice(0, 40)
+  return /^[A-Za-z]/.test(clean) ? clean : `e_${clean}`.slice(0, 40)
+}
+
+// GA4 用 session_id 與 engagement_time_msec 把事件算進工作階段；沒有的話事件不會出現在工作階段相關的報表與即時報表。
+// 跟網站一樣以 30 分鐘沒有事件當作工作階段結束。
+const SESSION_TIMEOUT = 30 * 60 * 1000
+let session = null
+async function sessionId(now = Date.now()) {
+  if(!session) {
+    session = await storage.getItem("ga_session", null)
+  }
+  if(!session || !session.id || now - (+session.last || 0) > SESSION_TIMEOUT) {
+    session = {id: `${Math.floor(now / 1000)}`, last: now}
+  }
+  session.last = now
+  storage.setItem("ga_session", session)
+  return session.id
+}
+
+/**
  * send ga event
  * @param {string} eventCategory
  * @param {string} eventAction
@@ -82,10 +107,12 @@ export default async function(eventCategory, eventAction, eventLabel) {
       // Client ID
       user_id: await getClientId(),
       events: [{
-        name: eventCategory,
+        name: eventName(eventCategory),
         params: {
           action: eventAction,
           label: eventLabel,
+          session_id: await sessionId(),
+          engagement_time_msec: 1,
         },
       }]
     }

@@ -50,7 +50,8 @@ export async function setConfig(config) {
     ...(config.dragPriceHistory || {})
   }
 
-  storage.setItem(STORAGE_KEY_CONFIG, _config)
+  // 等寫入完成才回傳：呼叫端常在寫完後馬上讀設定（關閉功能後同步到帳號、比較設定頁改了哪些開關）
+  return storage.setItem(STORAGE_KEY_CONFIG, _config)
 }
 
 export function setDragConfig(config) {

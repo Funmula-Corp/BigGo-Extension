@@ -89,6 +89,11 @@ export async function getPriceHistory(item, days) {
   })
 }
 
+// 關掉某個頁面功能（例如價格歷史面板設定選單的「關閉歷史價格」）
+export async function closePageFeature(feature="def") {
+  send("config", "close_page_feature", feature)
+}
+
 export function openLoginWindow(url) {
   const height = 650
   const width = 600

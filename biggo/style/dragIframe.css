@@ -15,6 +15,7 @@
   z-index: 2147483647;
   box-sizing: border-box;
   cursor: grab;
+  -webkit-user-select: none;
   user-select: none;
   background: white;
 }
@@ -107,24 +108,11 @@
   display: block;
 }
 
+/* 面板底部的「降價通知我」：內容與樣式都在 shadow DOM 裡（content/priceWatchBar.js），這裡只管外框 */
 #_biggo_float_drag_subscribe {
-  border-radius: 0 0 10px 10px;
-  padding: 8px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  background-color: white;
-  font-size: 14px;
-  color: #6D7E98;
-  cursor: pointer;
+  display: block;
   width: 100%;
-}
-
-#_biggo_float_drag_subscribe:hover {
-  color: #24343F;
-  background-color: #EAEDF7;
-  user-select: none;
+  position: relative;
 }
 
 .__biggo_ph_subscribe_bar_svg {
@@ -141,6 +129,30 @@
 
 [data-sub="0"]:hover .__biggo_ph_subscribe_bar_svg {
   filter: invert(19%) sepia(34%) saturate(436%) hue-rotate(161deg) brightness(91%) contrast(96%);
+}
+
+/* 價格判讀的短結論（例如「90 天新低」），由面板裡的判讀卡送出來 */
+#_biggo_verdict_text {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 10px;
+  white-space: nowrap;
+  max-width: 124px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background-color: #eef1f1;
+  color: #3c4a4d;
+}
+
+#_biggo_verdict_text[data-tone="good"] {
+  background-color: #e6f4f4;
+  color: #005a5c;
+}
+
+#_biggo_verdict_text[data-tone="warn"] {
+  background-color: #fdf1e7;
+  color: #8a3d0c;
 }
 
 .___biggo_hover_show {

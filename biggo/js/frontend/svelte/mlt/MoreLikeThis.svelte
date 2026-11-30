@@ -1,19 +1,20 @@
 <script>
   import { getNindexRegion, chunk, isSafari as checkIsSafari } from "@/util.shared"
   import { send, post } from "@/prototype/Sender/content"
-  import { getDiffImgWithFrontend } from "@/content/priceHistoryModule"
   import { ga } from "../../util"
   import { MLT_FOLD_CLOSE } from "@shared/status"
   import { getFilePath } from "../../util"
   import useTranslate from "./useTranslate"
   import Item from "./Item.svelte"
-  import { onMount } from "svelte"
+  import { SHOW_SAME_BADGE, itemKey, pickCheapestKey, promoteCheaperSame, isCheaperThanCurrent } from "./cheapest"
+  import { onMount, tick } from "svelte"
 
   let { nindex, id } = $props()
 
   let region = $state("us")
   let isClose = $state(false)
   let mlt = $state([])
+  let current = $state(null)
   let page = $state(1)
   let pageItemCount = 5
   let lock = $state(false)
@@ -21,15 +22,32 @@
   let cheapestImg = $state("https://extension.biggo.com/images/extension/ic_cheapest_en@2x.png")
   let scrolling = $state(false)
   let scrollDirection = $state("none")
-  let scrollAnimationTime = 550
+  // 翻頁動畫期間不接受下一次翻頁。原本 0.5 秒，連翻幾頁會覺得卡；跟 mlt.css 的 transition 一起改
+  let scrollAnimationTime = 330
   let formatter = $state(null)
   let translate = $state({ text: {}, img: [] })
   let isShowReview = $state(false)
   let isSafariFlag = $state(false)
   let isSafariHover = $state(false)
+  // 「⋯」選單，以及選了「在這個網站不要顯示」之後那一行可以復原的提示
+  let menuOpen = $state(false)
+  let hiddenNotice = $state(false)
+  let siteName = $state("")
+  let hiddenTimer = null
+  const HIDDEN_NOTICE_MS = 8000
 
   let group = $derived(chunk(mlt, pageItemCount))
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
+  // 哪一筆貼「最低價」圖示。目前關閉（SHOW_SAME_BADGE，原因見 ./cheapest.js），所以永遠是 null
+  let cheapestKey = $derived(SHOW_SAME_BADGE ? pickCheapestKey(mlt, current) : null)
+  // 有幾筆比目前商品便宜（只比價格）。收合時用它決定要不要主動顯示提示
+  let cheaperCount = $derived(mlt.filter(item => isCheaperThanCurrent(item, current)).length)
+  // 收合按鈕給螢幕閱讀器念的說明：跟畫面上的提示同一句
+  let triggerLabel = $derived(
+    cheaperCount > 0 && translate.text?.x_cheaper
+      ? `BigGo ${translate.text.x_cheaper.replace("%s", cheaperCount)}`
+      : `BigGo ${(mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result) || ""}`
+  )
 
   let turnPageItem = $derived.by(() => {
     if (scrollDirection === "right") {
@@ -53,30 +71,136 @@
     return formatter && formatter.format(+num) || 0
   }
 
-  function close() {
-    isClose = true
-    send("set_mlt_close")
+  /* ---------- 鍵盤操作 ----------
+   * 這些可點的東西原本都是 <div onclick>，Tab 到不了、螢幕閱讀器也不知道是按鈕。
+   * 版面是照 div 寫的，所以不換標籤，改成補 role／tabindex，並讓 Enter 和空白鍵等同點擊。
+   */
+  function keyClick(e) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault()
+      e.currentTarget.click()
+    }
   }
 
-  function open() {
+  // 只有鍵盤操作才搬焦點（鍵盤觸發的 click，detail 是 0）；滑鼠點的不要多出一個焦點框
+  async function focusAfter(e, selector) {
+    if (!e || e.detail !== 0) return
+    const root = e.currentTarget?.getRootNode?.()
+    await tick()
+    root?.querySelector(selector)?.focus()
+  }
+
+  function close(e) {
+    isClose = true
+    send("set_mlt_close")
+    // 面板收掉了，焦點放回收合按鈕，不然鍵盤使用者會掉回頁面開頭
+    focusAfter(e, ".trigger [role=button]")
+  }
+
+  function open(e) {
     if (!lock) {
       isClose = false
       send("set_mlt_open")
+      focusAfter(e, ".items [role=link]")
     }
+  }
+
+  function closeMenu() {
+    menuOpen = false
+    document.removeEventListener("click", closeMenu)
+  }
+
+  function toggleMenu(e) {
+    // 不要讓這一下點擊冒到 document（會馬上把選單關掉），也不要觸發收合按鈕的展開
+    e.stopPropagation()
+    if (menuOpen) {
+      closeMenu()
+      return
+    }
+    menuOpen = true
+    ga("more_like_this", "menu_open")
+    document.addEventListener("click", closeMenu)
+    focusAfter(e, ".more-menu button")
+  }
+
+  // 選單裡：Esc 關閉並回到「⋯」，上下鍵在項目間移動
+  function menuKeydown(e) {
+    const items = [...e.currentTarget.querySelectorAll("button")]
+    const index = items.indexOf(e.target.getRootNode().activeElement)
+    if (e.key === "Escape") {
+      e.preventDefault()
+      const btn = e.currentTarget.parentNode.querySelector(".more-btn")
+      closeMenu()
+      btn?.focus()
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      const next = (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length
+      items[next]?.focus()
+    }
+  }
+
+  function menuCollapse(e) {
+    e.stopPropagation()
+    closeMenu()
+    close()
+  }
+
+  function openSettings(e) {
+    e.stopPropagation()
+    closeMenu()
+    send("to_setting_page", "feature-setting")
+  }
+
+  function reportIssue(e, feature) {
+    e.stopPropagation()
+    closeMenu()
+    send("open_report", { feature, nindex, product_id: id })
+  }
+
+  async function hideOnThisSite(e) {
+    e.stopPropagation()
+    closeMenu()
+    await post("hide_mlt_site", nindex)
+    const sites = await post("get_sites_list")
+    siteName = sites?.[nindex]?.item?.name || window.location.hostname
+    hiddenNotice = true
+    // 提示留幾秒讓人可以復原，之後整個元件收掉；下次進這個網站就不會再建立
+    hiddenTimer = setTimeout(() => {
+      hiddenNotice = false
+      show = false
+    }, HIDDEN_NOTICE_MS)
+  }
+
+  async function undoHide() {
+    clearTimeout(hiddenTimer)
+    await post("show_mlt_site", nindex)
+    hiddenNotice = false
   }
 
   async function getData() {
     const data = await post("get_mlt", { nindex, id })
-    return data && data.found && data.more || []
+    return {
+      items: data && data.found && data.more || [],
+      // 目前商品（後端 opt=current 才有）；沒有類似商品時也可能有值
+      current: data && data.current || null,
+    }
   }
 
-  function openPage(url) {
-    window.open(url)
-    ga("more_like_this", "open_url", url)
+  function openPage(item) {
+    window.open(item.url)
+    // 點了比目前便宜的：BigGo 剛幫上忙，之後可以邀請評分（規則在 core/shared/reviewPrompt.js）
+    if (isCheaperThanCurrent(item, current)) {
+      send("review_moment", "mlt_cheaper_click")
+    }
+    // 只記點了哪個店家，不送網址：導購網址裡有商品 id（比照 product_page 等事件不送商品 id 的做法）
+    ga("more_like_this", "open_url", item.nindex || "")
   }
 
   function nextPage() {
-    if (scrolling || page >= totalPage) return
+    // scrollDirection 也要看：scrolling 要等 100ms 後才變 true，這段空檔內的第二下點擊會讓頁碼多加一次，
+    // 翻到不存在的頁（卡片全部消失）
+    if (scrolling || scrollDirection !== "none" || page >= totalPage) return
+    ga("more_like_this", "page", "next")
     scrollDirection = "right"
     setTimeout(() => {
       scrolling = true
@@ -89,7 +213,8 @@
   }
 
   function preventPage() {
-    if (scrolling || page === 1) return
+    if (scrolling || scrollDirection !== "none" || page <= 1) return
+    ga("more_like_this", "page", "prev")
     scrollDirection = "left"
     setTimeout(() => {
       scrolling = true
@@ -119,19 +244,29 @@
     return (await post("get_mlt_fold")) === MLT_FOLD_CLOSE
   }
 
-  function skipReview(sendGA = true) {
+  // 「之後再說」：安靜一陣子，不是永遠不問
+  function skipReview() {
     isShowReview = false
-    send("hide_review")
-    if (sendGA) {
-      ga("rateus_buttom", "skip")
-    }
+    send("review_action", "snooze")
+    ga("rateus_buttom", "skip")
   }
 
+  // 「去評分」：外掛無法知道有沒有真的留下評價，按了就當作評過，不再問
   function goReview() {
-    skipReview(false)
+    isShowReview = false
+    send("review_action", "rate")
     window.open("https://extension.biggo.com/r/review.php")
     ga("rateus_buttom", "click")
   }
+
+  // 邀請真的出現在畫面上（面板展開著）才算問過一次
+  let reviewImpressionSent = false
+  $effect(() => {
+    if (show && isShowReview && !isClose && !hiddenNotice && !reviewImpressionSent) {
+      reviewImpressionSent = true
+      send("review_action", "impression")
+    }
+  })
 
   function safariLeaveHover() {
     if (!isSafariFlag) return
@@ -152,12 +287,10 @@
     formatter = new Intl.NumberFormat([nindexRegion, "us"])
     region = nindexRegion
 
-    const items = await getData()
-    items.forEach(item => mlt.push(item))
-
-    for (const index in mlt) {
-      mlt[index].diffImg = await getDiffImgWithFrontend(nindexRegion, mlt[index].price_diff_real)
-    }
+    const data = await getData()
+    // 便宜的同款提到最前面，其餘維持後端的價格順序（更便宜的非同款一樣有參考價值，不往後擠）
+    promoteCheaperSame(data.items, data.current).forEach(item => mlt.push(item))
+    current = data.current
 
     cheapestImg = await getCheapestImg()
 
@@ -175,18 +308,45 @@
     show = true
     send("mlt_ready")
 
-    isShowReview = !(await post("has_reviewed"))
     isSafariFlag = checkIsSafari()
+    // Safari 的擴充功能跟著 App 上架，App Store 審查準則 5.6.1 不允許自訂的評價提示，所以 Safari 不顯示
+    isShowReview = !isSafariFlag && !!(await post("review_should_show"))
   })
 </script>
 
+{#snippet moreMenu(withCollapse)}
+  <div class="more-menu" role="menu" tabindex="-1" onkeydown={menuKeydown}>
+    {#if withCollapse}
+      <button type="button" role="menuitem" onclick={menuCollapse}>{translate.text?.menu_collapse}</button>
+    {/if}
+    <button type="button" role="menuitem" onclick={hideOnThisSite}>{translate.text?.menu_hide_site}</button>
+    <button type="button" role="menuitem" onclick={openSettings}>{translate.text?.menu_settings}</button>
+    <button type="button" role="menuitem" onclick={e => reportIssue(e, "mlt")}>{translate.text?.report_issue}</button>
+  </div>
+{/snippet}
+
 {#if show}
-  {#if isClose}
-      <div class="trigger">
-        <img onclick={open} src={translate.img?.trigger} height="42" alt="">
-        <div class="tip">
-          {mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result}
-        </div>
+  {#if hiddenNotice}
+      <div class="hidden-notice" role="status">
+        <span>{translate.text?.site_hidden?.replace("%s", siteName)}</span>
+        <button type="button" class="undo" onclick={undoHide}>{translate.text?.undo}</button>
+        <button type="button" class="manage" onclick={openSettings}>{translate.text?.manage}</button>
+      </div>
+  {:else if isClose}
+      <div class="trigger" class:menu-open={menuOpen}>
+        <button type="button" class="more-btn" aria-label={translate.text?.more_options} title={translate.text?.more_options} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>⋯</button>
+        {#if menuOpen}{@render moreMenu(false)}{/if}
+        <img onclick={open} onkeydown={keyClick} role="button" tabindex="0" aria-label={triggerLabel} src={translate.img?.trigger} height="42" alt="">
+        {#if cheaperCount > 0 && translate.text?.x_cheaper}
+          <!-- 有更便宜的才主動顯示（不用 hover），點它也能展開；沒有的時候維持原本 hover 才出現的總筆數 -->
+          <div class="tip show cheaper" onclick={open}>
+            {translate.text.x_cheaper.replace("%s", cheaperCount)}
+          </div>
+        {:else}
+          <div class="tip">
+            {mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result}
+          </div>
+        {/if}
       </div>
     {:else}
       <div class="mlt-wrap" style={isSafariHover ? "display: inline-flex" : ""}>
@@ -196,15 +356,15 @@
             <div>{translate.text?.x_items?.replace("%s", mlt.length)}</div>
             <div>{page}/{totalPage}</div>
           </div>
-          <div class="close-hint" onclick={close}>
+          <div class="close-hint" role="button" tabindex="0" onclick={close} onkeydown={keyClick}>
             <div class="arrow arrow-left"></div>
             <span style="margin-left:6px" class="close-hint">{translate.text?.close}</span>
           </div>
         </div>
         <div class="items" data-page={page} data-scrolling={scrolling ? 1 : 0} data-sd={scrollDirection} onmouseleave={safariLeaveHover}>
           {#if pageItem}
-            {#each pageItem as item, index (item)}
-              <Item {item} {index} {region} {page} {cheapestImg} onopen={openPage} />
+            {#each pageItem as item (item)}
+              <Item {item} {region} {cheapestImg} isCheapest={itemKey(item) === cheapestKey} isCheaper={isCheaperThanCurrent(item, current)} cheaperText={translate.text?.cheaper} onopen={openPage} />
             {/each}
           {/if}
           <div class="bloom">&nbsp;</div>
@@ -212,30 +372,31 @@
 
         <div class="last-block" style="position: relative;">
           {#if page < totalPage && isShowReview}
-            <div onclick={nextPage} class="nav" style="left: -10px"><div class="arrow arrow-right"></div></div>
+            <div onclick={nextPage} onkeydown={keyClick} role="button" tabindex="0" aria-label={translate.text?.next_page} class="nav" style="left: -10px"><div class="arrow arrow-right"></div></div>
           {/if}
 
           {#if isShowReview}
             <div class="review">
               <div>{translate.text?.review_do_you_like}</div>
-              <div style="display: flex; flex-wrap: wrap">
-                <div>{translate.text?.review_feedback}</div>
-                <div>&nbsp;★★★★★</div>
-              </div>
+              <!-- 不預先畫五顆星、不要求好評：各商店的政策不允許引導評分。
+                   評分和回報問題兩個入口一直並排，不先問「喜不喜歡」再決定給哪一個 -->
+              <div><button type="button" class="review-report" onclick={e => reportIssue(e, "review")}>{translate.text?.review_report}</button></div>
               <div class="review-btn-wrap">
-                <div class="review-btn" style="margin-right: 8px" onclick={() => skipReview()}>{translate.text?.review_skip}</div>
-                <div class="review-btn" onclick={goReview}>{translate.text?.review_rate}</div>
+                <div class="review-btn" role="button" tabindex="0" style="margin-right: 8px" onclick={() => skipReview()} onkeydown={keyClick}>{translate.text?.review_skip}</div>
+                <div class="review-btn" role="button" tabindex="0" onclick={goReview} onkeydown={keyClick}>{translate.text?.review_rate}</div>
               </div>
             </div>
           {/if}
         </div>
 
-        <div class="close-btn" onclick={close}></div>
+        <div class="close-btn" role="button" tabindex="0" aria-label={translate.text?.close} onclick={close} onkeydown={keyClick}></div>
+        <button type="button" class="more-btn" aria-label={translate.text?.more_options} title={translate.text?.more_options} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>⋯</button>
+        {#if menuOpen}{@render moreMenu(true)}{/if}
         {#if page > 1}
-          <div onclick={preventPage} class="nav" style="left: 63px"><div class="arrow arrow-left"></div></div>
+          <div onclick={preventPage} onkeydown={keyClick} role="button" tabindex="0" aria-label={translate.text?.prev_page} class="nav" style="left: 63px"><div class="arrow arrow-left"></div></div>
         {/if}
         {#if page < totalPage && !isShowReview}
-          <div onclick={nextPage} class="nav" style="right: 22px"><div class="arrow arrow-right"></div></div>
+          <div onclick={nextPage} onkeydown={keyClick} role="button" tabindex="0" aria-label={translate.text?.next_page} class="nav" style="right: 22px"><div class="arrow arrow-right"></div></div>
         {/if}
       </div>
   {/if}

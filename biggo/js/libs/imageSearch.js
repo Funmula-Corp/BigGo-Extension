@@ -1,0 +1,209 @@
+import { base64ToArrayBuffer, isImageSearchSupportFormat, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
+import { getRegion } from "@shared/region"
+import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
+
+/**
+ * 以圖搜尋的三個步驟，都在背景頁做（頁面上的面板透過訊息呼叫）：
+ * 頁面自己發請求會受該網站的 CSP 限制，也拿不到跨網域圖片的內容。
+ *
+ * 找相似商品與偵測物件用的是 BigGo 網站以圖搜尋頁同一組 API（api.biggo.com）。
+ * 2026-11-28 實測：不用登入、約 0.5 秒、一次回 150 筆。
+ */
+const DETECT_URL = "https://api.biggo.com/openapi/v1/image/mediapipe"
+const SIMILAR_URL = "https://api.biggo.com/api/v1/search/similar_image"
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024
+const MAX_ITEMS = 60
+// 以圖搜尋只有台灣站有（見 isSupportImageSearch），結果頁跟上傳端點同一個網域，不跟著使用者的地區走
+const RESULT_ORIGIN = new URL(IMAGE_SEARCH_UPLOAD_URL).origin
+
+async function fetchJson(url, options = {}, timeoutMs = 20000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal })
+    return res.ok ? await res.json() : null
+  } catch(e) {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * 把圖片讀成 Blob。只收 PNG／JPEG／WebP，而且看檔頭判斷、不信任 Content-Type：
+ * 有的圖床回的 Content-Type 不準，而錯誤頁（text/html）不該被當成圖片上傳。
+ * @param {string} src 圖片網址、data URL 或純 base64
+ * @returns {Promise<Blob|null>}
+ */
+async function readImage(src) {
+  if(!src || typeof src !== "string") {
+    return null
+  }
+
+  let buffer
+  if(src.startsWith("http")) {
+    buffer = await fetch(src)
+      .then(res => res.ok ? res.arrayBuffer() : undefined)
+      .catch(() => undefined)
+    if(!buffer) {
+      console.error("image fetch failed")
+      return null
+    }
+  } else {
+    // data URL 要先去掉「data:image/png;base64,」這段前綴，atob 才吃得下
+    const base64 = src.startsWith("data:") ? src.slice(src.indexOf(",") + 1) : src
+    try {
+      buffer = base64ToArrayBuffer(base64)
+    } catch(e) {
+      console.error("invalid base64 image")
+      return null
+    }
+  }
+
+  if(!isImageSearchSupportFormat(buffer)) {
+    console.error("invalid image type")
+    return null
+  }
+
+  const blob = new Blob([buffer])
+  if(blob.size > MAX_IMAGE_BYTES) {
+    console.error("image too large")
+    return null
+  }
+
+  return blob
+}
+
+/** 圖片的像素尺寸。選取範圍的座標是像素，所以要知道整張圖多大；量不到回 0 */
+async function measure(blob) {
+  try {
+    const bitmap = await createImageBitmap(blob)
+    const size = { width: bitmap.width, height: bitmap.height }
+    bitmap.close?.()
+    return size
+  } catch(e) {
+    return { width: 0, height: 0 }
+  }
+}
+
+/**
+ * 上傳圖片。
+ * @param {string} src 圖片網址、data URL 或純 base64
+ * @returns {Promise<{key: string, url: string, width: number, height: number, moreUrl: string}|null>}
+ *   任何失敗都回 null。moreUrl 是 BigGo 網站上的完整結果頁
+ */
+export async function upload(src) {
+  const blob = await readImage(src)
+  if(!blob) {
+    return null
+  }
+
+  const form = new FormData()
+  form.append("method", "upload_image")
+  form.append("image", blob, "image.jpg")
+
+  const [res, size, region] = await Promise.all([
+    fetchJson(IMAGE_SEARCH_UPLOAD_URL, { method: "POST", body: form }, 30000),
+    measure(blob),
+    getRegion(),
+  ])
+
+  // 後端沒給 key 就當作失敗（否則會開出 /imgsearch/undefined）
+  if(!res || !res.key) {
+    console.error("image upload returned no key")
+    return null
+  }
+
+  return {
+    key: res.key,
+    url: res.url || "",
+    width: size.width,
+    height: size.height,
+    region,
+    moreUrl: `${RESULT_ORIGIN}/imgsearch/${encodeURIComponent(res.key)}`,
+  }
+}
+
+/**
+ * 圖片裡偵測到的物件。
+ * @param {string} imageUrl 上傳後的圖片網址
+ * @returns {Promise<number[][]>} 每個是 [x, y, 寬, 高]，單位是像素；偵測不到或失敗回空陣列
+ */
+export async function detect(imageUrl) {
+  if(!imageUrl) {
+    return []
+  }
+
+  const res = await fetchJson(`${DETECT_URL}?image_url=${encodeURIComponent(imageUrl)}`, {}, 10000)
+  const boxes = Array.isArray(res?.xywh) ? res.xywh : []
+  return boxes
+    .map(box => Array.isArray(box) ? box.map(Number) : [])
+    .filter(box => box.length === 4 && box.every(n => Number.isFinite(n) && n >= 0) && box[2] > 0 && box[3] > 0)
+}
+
+/**
+ * 找相似的商品。
+ * @param {{key: string, xywh: number[], region?: string, exclude?: {nindex?: string, id?: string}}} param
+ *   xywh 是像素座標（不是 0～1 的比例）；exclude 是使用者正在看的那一件，結果裡不重複列出
+ * @returns {Promise<{total: number, list: Array}|null>} 失敗回 null
+ */
+export async function similar({ key, xywh, region, exclude } = {}) {
+  if(!key || !Array.isArray(xywh) || xywh.length !== 4) {
+    return null
+  }
+
+  const res = await fetchJson(SIMILAR_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      image_id: key,
+      xywh: xywh.map(n => Math.max(0, Math.round(n))),
+      is_orientation: false,
+      v: 4,
+      m: "all",
+      // 只要現在買得到的
+      offline_filter: true,
+      region: region || await getRegion(),
+    }),
+  })
+
+  if(!res || !res.result || !Array.isArray(res.list)) {
+    return null
+  }
+
+  // 同一件商品可能因為有好幾張相似的圖而出現不只一次；面板用 nindex + id 當 key，重複會讓清單壞掉
+  const seen = new Set()
+  const list = res.list
+    .filter(item => item && item.nindex && item.oid && !item.is_offline && !item.is_notfound)
+    .filter(item => !(exclude && item.nindex === exclude.nindex && String(item.oid) === String(exclude.id)))
+    .filter(item => {
+      const key = `${item.nindex}\n${item.oid}`
+      if(seen.has(key)) {
+        return false
+      }
+      seen.add(key)
+      return true
+    })
+    .slice(0, MAX_ITEMS)
+    .map(item => ({
+      nindex: item.nindex,
+      id: String(item.oid),
+      title: item.title || "",
+      price: item.price,
+      symbol: item.symbol || "",
+      currency: item.currency || "",
+      image: item.image || "",
+      store: { name: item.store?.name || "", image: item.store?.image || "" },
+      // 跟相似商品的卡片一樣走外掛自己的轉址
+      url: `https://${process.env.API_DOMAIN}/r/?i=${encodeURIComponent(item.nindex)}&id=${encodeURIComponent(item.oid)}`,
+    }))
+
+  if(list.length > 0) {
+    // 評價邀請用：以圖搜尋有找到東西，算一次「幫上忙」
+    markReviewMoment("image_search")
+  }
+
+  return { total: Math.max(+res.total || 0, list.length), list }
+}
+
+export default { upload, detect, similar }

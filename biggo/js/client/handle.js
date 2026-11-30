@@ -3,10 +3,17 @@ import msg from "../content/messenger"
 import { getSiteList } from "@shared/sites"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { isLogin, getUserProfile } from "@shared/user"
-import { isOverShowPopupDoc, increasePopupDocShow, isReviewed, setReviewed } from "@shared/status"
+import { isOverShowPopupDoc, increasePopupDocShow, getMLTFold, openMLTFold, closeMLTFold, getMLTHiddenSites, showMLTSite } from "@shared/status"
 import { isActivity } from "@shared/cashback"
 import { getConfig } from "@shared/config"
 import { arrayBufferToBase64, getNindexRegion } from "@/util.shared"
+import { shouldShow as shouldShowReview, record as recordReview } from "@shared/reviewPrompt"
+import { readContext as readReportContext } from "@shared/reportIssue"
+
+// 追蹤清單只存 nindex；賣場名稱要查賣場列表，查不到給空字串（頁面會自己退回顯示網域）
+function withStore(watch, sites) {
+  return {...watch, store: sites?.[watch.nindex]?.item?.name || ""}
+}
 
 async function getHistoryClick() {
   return msg.post("pop", "get_history_click")
@@ -56,6 +63,7 @@ export default function(){
     async logout_user(_, postMessage) {
       postMessage(await msg.post("util", "logout"))
     },
+    // popup 的商店頁（/popmenu/store.php）的「啟用回饋」按鈕
     async enable_cashback({nindex}) {
       msg.send("cashback", "enable", {nindex, lb: "extension_logobutton"})
     },
@@ -106,15 +114,54 @@ export default function(){
     async is_login(_, postMessage) {
       postMessage(await isLogin())
     },
+    // 設定頁（member/account）的「相似商品預設展開／收合」
+    async get_mlt_fold(_, postMessage) {
+      postMessage(await getMLTFold())
+    },
+    async set_mlt_fold(status) {
+      if(status === "open") {
+        openMLTFold()
+      }else{
+        closeMLTFold()
+      }
+    },
+    // 設定頁用：列出使用者選了「不要顯示相似商品」的網站，最近隱藏的排前面
+    async get_mlt_hidden_sites(_, postMessage) {
+      const hidden = await getMLTHiddenSites()
+      const sites = await getSiteList()
+      postMessage(Object.keys(hidden)
+        .map(nindex => {
+          const site = sites?.[nindex] || {}
+          return {
+            nindex,
+            name: site.item?.name || nindex,
+            domain: site.item?.domain || Object.keys(site.domain || {})[0] || "",
+            time: +hidden[nindex] || 0,
+          }
+        })
+        .sort((a, b) => b.time - a.time))
+    },
+    async show_mlt_site({nindex} = {}, postMessage) {
+      if(nindex) {
+        await showMLTSite(nindex)
+      }
+      postMessage(true)
+    },
     async is_over_show_doc(_, postMessage) {
       postMessage(await isOverShowPopupDoc())
     },
     async show_doc() {
       increasePopupDocShow()
     },
+    // 設定頁（member/account）改設定時送來整份設定
+    set_config(config) {
+      msg.send("config", "set_config_from_server", config)
+    },
+    // 【待移除】popup 首頁的熱門商店 2026-11-29 拿掉後沒有頁面在用。等舊版外掛淘汰、確認沒有頁面再送這則訊息後移除
     async get_hotlist_store(region, postMessage) {
       postMessage(await msg.post("api", "get_hotlist_store", region))
     },
+    // popup 的商店頁（/popmenu/store.php）用
     async get_store_desc({nindex}, postMessage) {
       postMessage(await msg.post("api", "get_store_desc", {nindex}))
     },
@@ -149,21 +196,94 @@ export default function(){
         "image_search_context",
         "image_search_page",
         "image_search_popup_v2",
+        "mlt_hidden_sites",
+        "review_prompt_v2",
+        "report_issue",
+        "price_watch",
       ].includes(f))
     },
+    // popup 的商店頁（/popmenu/store.php）沒登入時的「啟用回饋」
     r_with_login(nindex) {
       msg.send("util", "update_nindex_url_with_login_and_tab", nindex)
     },
-    hide_review() {
-      setReviewed()
+    // 價格歷史面板（遠端網頁）裡的評價提示用這兩支。名稱不變，改成照 reviewPrompt.js 的規則：
+    // has_reviewed 回 false 的時候網頁就會把提示顯示出來，所以回 false 等於一次曝光。
+    async hide_review() {
+      // 關閉和「去評分」都會先送這支；去評分的話，緊接著的 ga 事件會再把狀態改成不再問
+      await recordReview("snooze")
     },
     async has_reviewed(_, postMessage) {
-      postMessage(await isReviewed())
+      const show = await shouldShowReview()
+      if(show) {
+        const moment = await recordReview("impression")
+        util.ga("review_prompt", "impression", moment)
+      }
+      postMessage(!show)
     },
-    ga(obj=[]) {
+    async ga(obj=[]) {
+      // 網頁沒有另外告訴外掛使用者按的是哪一個，只能從它送的 GA 事件分辨
+      if(obj[0] === "rateus_popup" && obj[1] === "click") {
+        await recordReview("rate")
+      }
       util.ga(...obj)
     },
+    // 之後 popup 要顯示邀請時用
+    async review_should_show(_, postMessage) {
+      postMessage(await shouldShowReview())
+    },
+    async review_action(action, postMessage) {
+      const moment = await recordReview(action)
+      util.ga("review_prompt", action, moment)
+      postMessage(true)
+    },
+    // 降價通知：設定頁的「追蹤中的商品」清單用。清單存在這台瀏覽器（core/shared/priceWatch.js）
+    // 每筆多帶 store（賣場名稱）給頁面顯示；清單本身只存 nindex，名稱要查賣場列表，查不到給空字串
+    async get_price_watches(_, postMessage) {
+      const list = await msg.post("api", "price_watch_list")
+      if(!Array.isArray(list) || list.length === 0) {
+        return postMessage(list)
+      }
+
+      const sites = await getSiteList()
+      postMessage(list.map(watch => withStore(watch, sites)))
+    },
+    async remove_price_watch({key} = {}, postMessage) {
+      postMessage(await msg.post("api", "price_watch_remove", {key}))
+    },
+    // 設定頁的「到價時顯示瀏覽器通知」開關。回 {permission, canNotify, asked}；
+    // canNotify 是 false 的瀏覽器（目前是 Firefox、Safari）沒辦法開，開關不要顯示。
+    // 打開要由使用者的點擊直接觸發，瀏覽器會跳出詢問
+    async get_price_watch_notify(_, postMessage) {
+      postMessage(await msg.post("api", "price_watch_notify_status"))
+    },
+    async set_price_watch_notify(on, postMessage) {
+      postMessage(await msg.post("api", on ? "price_watch_notify_on" : "price_watch_notify_off"))
+    },
+    // 只改門檻，不會跳出通知權限的詢問（那只在面板上按「開始通知」時才問）
+    async set_price_watch_target({key, target} = {}, postMessage) {
+      const list = await msg.post("api", "price_watch_list")
+      const watch = (list || []).find(w => w.key === key)
+      if(!watch) {
+        return postMessage({ok: false, reason: "invalid"})
+      }
+      // 頁面會拿回覆裡的 watch 直接換掉那一列，所以這裡也要帶賣場名稱，不然改完價賣場會變回網域
+      const result = await msg.post("api", "price_watch_set", {...watch, target, ask: false})
+      if(result && result.watch) {
+        result.watch = withStore(result.watch, await getSiteList())
+      }
+      postMessage(result)
+    },
+    // 「回報問題」。遠端頁面（popup、價格歷史面板）用 open_report 開表單頁；
+    // 表單頁用 get_report_context 取回外掛記下的情境（見 core/shared/reportIssue.js）
+    open_report({feature, nindex, product_id} = {}) {
+      msg.send("util", "open_report", {feature, nindex, product_id})
+    },
+    async get_report_context({ctx} = {}, postMessage) {
+      postMessage(await readReportContext(ctx))
+    },
     async upload_image(buffer, postMessage) {
+      // popup 首頁的以圖搜尋（選檔或貼上）。結果頁由頁面自己開
+      util.ga("image_search", "popup_upload")
       postMessage(await msg.post("pop", "upload_image", typeof buffer != "string" ? arrayBufferToBase64(buffer) : buffer))
     }
   }

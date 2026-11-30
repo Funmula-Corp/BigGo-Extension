@@ -10,12 +10,14 @@ import { isFirefox } from "./util.shared"
 import { send as PopupSender } from "./prototype/Sender/popup"
 import { updateAllPopMenu } from "./libs/popup"
 import Eclist from "@shared/eclist"
-import { setPopupMenu } from "./libs/popup"
+import { setPopupMenu, setPopupSafely } from "./libs/popup"
 import * as env from "@shared/env"
 import * as storage from "@shared/storage"
 import { installContextMenu } from "./libs/contextMenu"
 import "./background.listener"
 import installationTracker from './libs/installationTracker'
+import * as PriceWatch from "./libs/priceWatch"
+import ga from "./libs/ga"
 
 function cacheCurrentVersion() {
   storage.setItem("version", chrome.runtime.getManifest().version)
@@ -113,7 +115,7 @@ function listenTabChange() {
 }
 
 function bindDefPopup() {
-  env.browserAction.setPopup({
+  setPopupSafely({
     popup: chrome.runtime.getURL(
       `pages/popmenu/popmenu.html#nindex=&tabId=&purl=&cbi=0&itemId=`
     ),
@@ -147,11 +149,17 @@ function bindIconSwitch() {
 
 /** 安裝後事件 */
 chrome.runtime.onInstalled.addListener(reason => {
+  const version = chrome.runtime.getManifest().version
   switch(reason.reason) {
     case chrome.runtime.OnInstalledReason.INSTALL:
+      ga("extension", "install", version)
       firstStart()
       break
     case chrome.runtime.OnInstalledReason.UPDATE:
+      // 瀏覽器自己重新載入時也會觸發 UPDATE，版本沒變的不記
+      if(reason.previousVersion && reason.previousVersion !== version) {
+        ga("extension", "update", `${reason.previousVersion}>${version}`)
+      }
       cacheCurrentVersion()
       Sync.syncSites(true).catch(console.error)
       Sync.syncECList(true).catch(console.error)
@@ -165,8 +173,15 @@ chrome.alarms.onAlarm.addListener(alarm => {
     case "syncECThread":
       syncECThread()
       break
+    case PriceWatch.ALARM_NAME:
+      PriceWatch.check().catch(console.error)
+      break
   }
 })
+
+// 降價通知：點通知要回到商品頁（背景頁每次啟動都要重新掛），並確認定時查價的鬧鐘還在
+PriceWatch.bindNotificationClick()
+PriceWatch.ensureAlarm().catch(console.error)
 
 // main process IIFE
 // @async

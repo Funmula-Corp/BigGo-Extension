@@ -1,51 +1,36 @@
 import ga from "./ga"
 import * as Region from "@shared/region"
 import { i18n } from "../util.shared"
+import ImageSearch from "./imageSearch"
+import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { getConfig } from "@core/shared/config"
 
-const imageFilename = "image"
-
 /**
- * @param {string} base64
- * @returns {File}
+ * 請分頁裡的內容腳本在頁面內開以圖搜尋面板。
+ * 內容腳本不在（瀏覽器內建頁、商店頁、剛安裝還沒重新整理的分頁）或沒回應時回 false，呼叫端改開新分頁。
+ * @param {chrome.tabs.Tab} tab
+ * @param {string} src
+ * @returns {Promise<boolean>}
  */
-function base64ToFile(base64) {
-  const base64Data = base64.split(",")[1]
-  const mime = base64.slice(base64.indexOf("image/"), base64.indexOf(";"))
-
-  const binaryString = globalThis.atob(base64Data)
-  const bytes = new Uint8Array(binaryString.length)
-  for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i)
+function openPanelInTab(tab, src) {
+  if(!tab || typeof tab.id !== "number" || tab.id < 0) {
+    return Promise.resolve(false)
   }
 
-  const blob = new Blob([bytes], { type: mime })
-  return new File([blob], imageFilename, { type: mime, lastModified: Date.now() })
-}
-
-/**
- * @param {string} url
- * @returns {Promise<File>}
- */
-function getFileFromUrl(url) {
-  return fetch(url)
-    .then(res => res.blob())
-    .then(imageBlob => new File([imageBlob], imageFilename, { type: imageBlob.type }))
-}
-
-/**
- * @param {File} file
- * @returns {Promise<string>}
- */
-function uploadImage(file) {
-  const form = new FormData()
-  form.append("method", "upload_image")
-  form.append("image", file)
-
-  return fetch("https://biggo.com.tw/api/imagesearch.php", { method: "POST", body: form })
-    .then(res => res.json())
-    .then(res => res.key)
-    .catch(console.error)
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(false), 1500)
+    try {
+      chrome.tabs.sendMessage(tab.id, { type: "open_image_search", data: { src } }, { frameId: 0 }, res => {
+        // 讀一下 lastError，不然沒有接收端時瀏覽器會印未處理的錯誤
+        void chrome.runtime.lastError
+        clearTimeout(timer)
+        resolve(!!(res && res.ok))
+      })
+    } catch(e) {
+      clearTimeout(timer)
+      resolve(false)
+    }
+  })
 }
 
 /**
@@ -67,22 +52,25 @@ async function onSelection (info, tab, domain) {
  */
 async function onImageSearch (info, tab, domain) {
   const { srcUrl } = info
-  if(!srcUrl.startsWith("http") && !srcUrl.startsWith("data:image")) {
+  if(!srcUrl || (!srcUrl.startsWith("http") && !srcUrl.startsWith("data:image"))) {
     return
   }
 
-  const isHttpUrl = srcUrl.startsWith("http")
-  const file = isHttpUrl ? await getFileFromUrl(srcUrl) : base64ToFile(srcUrl)
-  const imageId = await uploadImage(file)
+  ga("image_search", "context_menu", srcUrl.startsWith("http") ? "url" : "base64")
 
-  if(!imageId) {
+  // 先試著在原本的頁面裡開面板，使用者不用離開正在看的頁面
+  if(await openPanelInTab(tab, srcUrl)) {
     return
   }
 
-  const url = `https://${domain}/imgsearch/${imageId}`
-  chrome.tabs.create({ url, active: true })
+  // 頁面裡開不了：照舊上傳後開新分頁。圖片讀不到、格式不支援或上傳失敗就安靜結束
+  const uploaded = await ImageSearch.upload(srcUrl)
+  if(!uploaded) {
+    return
+  }
 
-  ga("image_search", "context_menu", isHttpUrl ? "url" : "base64")
+  chrome.tabs.create({ url: uploaded.moreUrl, active: true })
+  markReviewMoment("image_search")
 }
 
 /**

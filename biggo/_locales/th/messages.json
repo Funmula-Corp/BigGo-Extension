@@ -135,6 +135,156 @@
 			}
 		}
 	},
+	"mlt_cheaper": {
+		"message": "ถูกกว่า",
+		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
+	},
+	"mlt_x_cheaper": {
+		"message": "ถูกกว่า $word$ รายการ",
+		"description": "More Like This：收合時顯示有幾筆比目前商品便宜",
+		"placeholders": {
+			"word": {
+				"content": "$1",
+				"example": "3"
+			}
+		}
+	},
+	"mlt_more_options": {
+		"message": "ตัวเลือกเพิ่มเติม",
+		"description": "More Like This：「⋯」按鈕的說明"
+	},
+	"mlt_menu_collapse": {
+		"message": "ย่อเป็นปุ่ม",
+		"description": "More Like This：選單，把面板收合"
+	},
+	"mlt_menu_hide_site": {
+		"message": "ไม่ต้องแสดงในเว็บไซต์นี้",
+		"description": "More Like This：選單，只在目前的購物網站隱藏相似商品"
+	},
+	"mlt_menu_settings": {
+		"message": "การตั้งค่าทั้งหมด",
+		"description": "More Like This：選單，開啟設定頁"
+	},
+	"mlt_site_hidden": {
+		"message": "จะไม่แสดงสินค้าที่คล้ายกันใน $site$ อีก",
+		"description": "More Like This：隱藏之後的提示，$site$ 是購物網站名稱",
+		"placeholders": {
+			"site": {
+				"content": "$1",
+				"example": "PChome 24h購物"
+			}
+		}
+	},
+	"mlt_undo": {
+		"message": "เลิกทำ",
+		"description": "More Like This：隱藏提示上的復原"
+	},
+	"mlt_manage": {
+		"message": "จัดการ",
+		"description": "More Like This：隱藏提示上通往設定頁的連結"
+	},
+	"mlt_prev_page": {
+		"message": "หน้าก่อนหน้า",
+		"description": "More Like This：上一頁按鈕的說明（給螢幕閱讀器）"
+	},
+	"mlt_next_page": {
+		"message": "หน้าถัดไป",
+		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
+	},
+	"imgs_title": {
+		"message": "ค้นหาด้วยรูปภาพ",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_open_on_biggo": {
+		"message": "เปิดใน BigGo",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_which": {
+		"message": "ต้องการหาอะไรในรูปนี้",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_drag_hint": {
+		"message": "ลากมุมกรอบเพื่อปรับ หรือเลือก:",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_whole": {
+		"message": "ทั้งรูป",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_object": {
+		"message": "วัตถุ $n$",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "2"
+			}
+		}
+	},
+	"imgs_current": {
+		"message": "สินค้าที่คุณกำลังดู",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_searching": {
+		"message": "กำลังค้นหาสินค้าที่คล้ายกัน…",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_found": {
+		"message": "พบสินค้าที่คล้ายกัน $n$ รายการ",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
+	"imgs_sort_similar": {
+		"message": "คล้ายที่สุด",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_sort_price": {
+		"message": "ราคาต่ำไปสูง",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_title": {
+		"message": "ไม่พบสินค้าที่คล้ายกัน",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_desc": {
+		"message": "ร้านค้าที่เรารองรับอาจไม่มีสินค้าในรูปนี้",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_try_whole": {
+		"message": "ค้นหาทั้งรูป",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_title": {
+		"message": "ไม่สามารถค้นหารูปนี้ได้",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_desc": {
+		"message": "อ่านรูปไม่ได้ หรือไม่รองรับรูปแบบนี้ (JPG, PNG, WebP)",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_fail_title": {
+		"message": "ค้นหาไม่สำเร็จ โปรดลองอีกครั้ง",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_retry": {
+		"message": "ลองอีกครั้ง",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_see_all": {
+		"message": "ดูทั้งหมด $n$ รายการใน BigGo",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
 	"x_items": {
 		"message": "$word$ รายการ",
 		"description": "",
@@ -302,7 +452,135 @@
 		"description": ""
 	},
 	"image_search_btn_label": {
-		"message": "เทียบ",
+		"message": "หาที่คล้ายกัน",
+		"description": ""
+	},
+	"report_issue": {
+		"message": "Report a problem",
+		"description": "相似商品面板「⋯」選單"
+	},
+	"review_report": {
+		"message": "Something wrong? Tell us",
+		"description": "評價卡上的回報入口"
+	},
+	"imgs_report": {
+		"message": "Wrong results? Report a problem",
+		"description": "以圖搜尋的結果面板"
+	},
+	"price_watch_cta": {
+		"message": "Notify me when the price drops",
+		"description": "降價通知"
+	},
+	"price_watch_login_title": {
+		"message": "Sign in to set a price alert",
+		"description": "降價通知"
+	},
+	"price_watch_login_desc": {
+		"message": "Tracked products are added to your BigGo favorites.",
+		"description": "降價通知"
+	},
+	"price_watch_login_btn": {
+		"message": "Sign in to BigGo",
+		"description": "降價通知"
+	},
+	"price_watch_cancel": {
+		"message": "Cancel",
+		"description": "降價通知"
+	},
+	"price_watch_ask": {
+		"message": "Notify me when it drops to:",
+		"description": "降價通知"
+	},
+	"price_watch_hint_diff": {
+		"message": "$1 less than now, $2 off",
+		"description": "降價通知"
+	},
+	"price_watch_hint_invalid": {
+		"message": "It has to be lower than the current price",
+		"description": "降價通知"
+	},
+	"price_watch_preset_low": {
+		"message": "90-day low $1",
+		"description": "降價通知"
+	},
+	"price_watch_preset_5": {
+		"message": "5% less $1",
+		"description": "降價通知"
+	},
+	"price_watch_start": {
+		"message": "Start alert",
+		"description": "降價通知"
+	},
+	"price_watch_set": {
+		"message": "We'll notify you at $1 or less",
+		"description": "降價通知"
+	},
+	"price_watch_set_desc": {
+		"message": "Added to favorites. BigGo checks the price every few hours while your browser is open.",
+		"description": "降價通知"
+	},
+	"price_watch_no_permission": {
+		"message": "Browser notifications are off. We'll mark it here when the price is reached.",
+		"description": "降價通知"
+	},
+	"price_watch_no_notify_support": {
+		"message": "This browser can't show notifications. We'll mark it here when the price is reached.",
+		"description": "降價通知"
+	},
+	"price_watch_edit": {
+		"message": "Change price",
+		"description": "降價通知"
+	},
+	"price_watch_remove": {
+		"message": "Stop alert",
+		"description": "降價通知"
+	},
+	"price_watch_reached": {
+		"message": "It has dropped to $1",
+		"description": "降價通知"
+	},
+	"price_watch_limit": {
+		"message": "You can track up to $1 products. Remove some before adding more.",
+		"description": "降價通知"
+	},
+	"price_watch_notify_title": {
+		"message": "It dropped to your price",
+		"description": "降價通知"
+	},
+	"price_watch_notify_body": {
+		"message": "$1 is now $2. Your alert was set at $3 or less.",
+		"description": "降價通知"
+	},
+	"price_watch_minus": {
+		"message": "Decrease by $1",
+		"description": "降價通知"
+	},
+	"price_watch_plus": {
+		"message": "Increase by $1",
+		"description": "降價通知"
+	},
+	"price_watch_notify_on": {
+		"message": "Turn on browser notifications",
+		"description": "降價通知"
+	},
+	"price_watch_notify_off": {
+		"message": "Turn off browser notifications",
+		"description": "降價通知"
+	},
+	"price_watch_notify_is_on": {
+		"message": "You'll get a browser notification when the price is reached.",
+		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "คุณยังไม่ได้เข้าสู่ระบบ BigGo ผู้ช่วยช้อปปิ้ง",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "คุณต้องการปิดหน้าต่างประวัติราคา?",
+		"description": ""
+	},
+	"confirm": {
+		"message": "ยืนยัน",
 		"description": ""
 	}
 }

@@ -18,6 +18,7 @@ const fileList = [
   "js/iframe/biggo.internal.listener",
   "js/frontend/loader/mlt",
   "js/frontend/loader/idleCashback",
+  "js/frontend/loader/imageSearch",
   "js/injection/SPA",
   "pages/popmenu/script/popmenu",
   "pages/privacy/page",

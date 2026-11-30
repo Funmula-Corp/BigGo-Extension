@@ -13,8 +13,9 @@ import EventBus from "./content/EventBus"
 import { isSupportSearchRegion, isSupportImageSearch, getRegion } from "@shared/region"
 import { getConfig } from "@shared/config"
 import { getSiteList } from "@shared/sites"
-import { isPopped, setPopped } from "@shared/status"
+import { isPopped, setPopped, isMLTHiddenSite } from "@shared/status"
 import { isLogin } from "@shared/user"
+import { markActive as markReviewActive } from "@shared/reviewPrompt"
 import { getQuery as getSearchEngineQuery } from "@shared/searchEngine"
 import { isCashbackNindex as _isCashbackNindex, isActivity as isCashbackActivity } from "@shared/cashback"
 
@@ -75,7 +76,7 @@ async function handleNormalEC(nindex) {
   if(isCheckoutDonePage && isCashbackNindex) {
     await util.cancelCashback(nindex)
     util.updateIcon(nindex, "biggo")
-    util.ga("popup-checkoutpage", "popup", nindex)
+    util.ga("popup_checkoutpage", "popup", nindex)   // 名稱原本有「-」，GA4 一直把它丟掉
   }
 
   // 非商品頁 而且有返現要出電商資訊iframe
@@ -88,7 +89,7 @@ async function handleNormalEC(nindex) {
     // 叫出返現popup
     setPopped(nindex)
 
-    util.ga("popup-cashback-tip", "popup", nindex)
+    util.ga("popup_cashback_tip", "popup", nindex)   // 同上
 
     return FrontendSender.send("open_store_desc", {
       nindex, isCashbackActive, cashback, isCheckoutDonePage, site, isLogin: isUserLogin
@@ -150,9 +151,14 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
       // product page
       if(isRealProduct) {
         nindex = product.nindex || nindex
+        // 以圖搜尋面板用：結果裡不重複列出這一件，並拿它的價格標示「更便宜」
+        imageMarker.setProduct(nindex, productId)
         util.ga("product_page", nindex, "")
+        // 評價邀請的門檻之一：有幾天實際看過商品頁
+        markReviewActive()
 
-        if(featureConfig.moreLikeThis) {
+        // 總開關開著，而且使用者沒有選「在這個網站不要顯示」
+        if(featureConfig.moreLikeThis && !(await isMLTHiddenSite(nindex))) {
           mltIframe.build(nindex, productId)
           util.ga("more_like_this_query", nindex, "")
         }
@@ -212,6 +218,12 @@ async function bindRuntimeListener() {
     if(!request ||!request.type) {
       sendResponse(null)
       return false
+    }
+
+    // 右鍵選單「用 BigGo 以圖搜尋」：在這一頁開面板。回 ok 讓背景頁知道不用另開分頁
+    if(request.type === "open_image_search") {
+      imageMarker.openPanel(request.data && request.data.src).then(ok => sendResponse({ ok }))
+      return true
     }
 
     if(request.type === "store_detail") {

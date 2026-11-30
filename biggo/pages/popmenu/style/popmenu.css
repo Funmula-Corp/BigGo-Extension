@@ -31,6 +31,51 @@ body {
   width: inherit;
 }
 
+/* 遠端頁面還沒載好時的「載入中」：畫在 iframe 後面，頁面一載好就被蓋住，屬性也會被拿掉 */
+.main {
+  position: relative;
+}
+
+/* 首頁與帳號頁各一個 iframe 疊在一起，只顯示目前這一個；另一個留著不卸載，切回來不用重新載入 */
+.main iframe.content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.main iframe.content[data-active] {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.main[data-loading]::before {
+  content: '';
+  position: absolute;
+  top: 240px;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  box-sizing: border-box;
+  border: 3px solid #e3f6f6;
+  border-top-color: #02c3c3;
+  border-radius: 50%;
+  animation: popmenu-loading 0.8s linear infinite;
+}
+
+@keyframes popmenu-loading {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main[data-loading]::before {
+    animation-duration: 2.4s;
+  }
+}
+
 .footer {
   height: 54px;
   width: 100%;

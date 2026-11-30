@@ -60,6 +60,14 @@
   display: flex;
 }
 
+/* 收合時「N 個更便宜」的提示：一直顯示，用品牌色讓它跟一般的筆數提示有區別 */
+.trigger .tip.cheaper {
+  border-color: #9fd9d6;
+  color: #00857f;
+  font-weight: bold;
+  cursor: pointer;
+}
+
 .menu {
   background-color: #00b5b7;
   color: #fff;
@@ -140,8 +148,9 @@
   overflow: hidden;
 }
 
+/* 翻頁滑動的時間。要跟 MoreLikeThis.svelte 的 scrollAnimationTime 一起改（那邊多留 30ms 等動畫跑完） */
 .items:not([data-sd="none"]) .item {
-  transition: 0.5s;
+  transition: 0.3s;
 }
 
 .items[data-scrolling="0"][data-sd="left"] .item {
@@ -237,9 +246,39 @@
   font-size:12px;
 }
 
+/* 比目前商品便宜的小標籤：比「最低價」圖示低調，只陳述價格 */
+.price-wrap .cheaper-tag {
+  flex: none;
+  margin-left: 6px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #e6f6f5;
+  color: #00857f;
+  font-size: 11px;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.pop .title-row {
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+}
+
+/* 標題旁的小縮圖（未 hover 時）。36px 約等於兩行標題的高度 */
+.pop .thumb {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border-radius: 4px;
+  background-color: #fff;
+}
+
 .pop .product-title {
   color: #2b2c2c;
   font-size: 13px;
+  min-width: 0;
 }
 
 .pop .product-img {
@@ -320,4 +359,162 @@
 
 .review-btn-wrap {
   display: flex;
+}
+
+.review-report {
+  all: unset;
+  color: #667680;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.review-report:hover {
+  color: #24343f;
+}
+
+.review-report:focus-visible {
+  outline: 2px solid #00857f;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+/* ---------- 「⋯」選單：收合成小按鈕／在這個網站不要顯示／所有設定 ---------- */
+.more-btn {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 30;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: bold;
+  line-height: 1;
+  color: #667680;
+  cursor: pointer;
+}
+
+.more-btn:hover, .more-btn[aria-expanded="true"] {
+  background-color: #e3e8ea;
+  color: #24343f;
+}
+
+.more-btn:focus-visible, .more-menu button:focus-visible, .hidden-notice button:focus-visible {
+  outline: 2px solid #00857f;
+  outline-offset: 1px;
+}
+
+/* 展開的面板：右下角。右上角是關閉鈕，中間是翻頁鈕，只有這裡不會擋到東西 */
+.mlt-wrap .more-btn {
+  right: 4px;
+  bottom: 4px;
+}
+
+.mlt-wrap .more-menu {
+  right: 4px;
+  bottom: 36px;
+}
+
+/* 收合的小按鈕：滑鼠移上去才出現，貼著圖示右下（重疊 2px，移過去時 hover 不會中斷） */
+.trigger .more-btn {
+  left: 40px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+  background-color: #ffffff;
+  border: solid 1px #e0ddda;
+  display: none;
+}
+
+.trigger:hover .more-btn, .trigger.menu-open .more-btn {
+  display: flex;
+}
+
+.trigger .more-menu {
+  left: 40px;
+  bottom: 24px;
+}
+
+.more-menu {
+  position: absolute;
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 10px;
+  background-color: #ffffff;
+  border: solid 1px #e0ddda;
+  box-shadow: 0 6px 20px 0 rgba(36, 52, 63, 0.2);
+  display: flex;
+  flex-direction: column;
+}
+
+.more-menu button {
+  all: unset;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #24343f;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.more-menu button:hover {
+  background-color: #e6f6f5;
+}
+
+/* ---------- 隱藏之後的提示：留幾秒，可以復原 ---------- */
+.hidden-notice {
+  position: absolute;
+  left: 10px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: #24343f;
+  color: #ffffff;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px 0 rgba(36, 52, 63, 0.3);
+}
+
+.hidden-notice button {
+  all: unset;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.hidden-notice .undo {
+  padding: 4px 12px;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #24343f;
+  font-weight: bold;
+}
+
+.hidden-notice .manage {
+  color: #cfe9e9;
+  text-decoration: underline;
+}
+
+/* ---------- 鍵盤焦點 ---------- */
+[role="button"]:focus-visible, [role="link"]:focus-visible {
+  outline: 2px solid #00857f;
+  outline-offset: 1px;
+}
+
+/* 青色底上用白色框才看得到 */
+.menu [role="button"]:focus-visible {
+  outline-color: #ffffff;
+}
+
+/* 卡片之間沒有間距，框畫在裡面才不會被隔壁蓋住 */
+.items .item:focus-visible {
+  outline-offset: -2px;
 }

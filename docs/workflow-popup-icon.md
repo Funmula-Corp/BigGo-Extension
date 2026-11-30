@@ -129,14 +129,17 @@ popmenu.html#nindex=${nindex}&tabId=${tabId}&purl=${purl}&cbi=${0|1}&itemId=${it
 ### 內容路由
 
 ```
-popmenu.js
+popmenu.js（getCashbackStore）
   │
-  ├─ nindex 包含 "_"（有站台）
-  │    └─ iframe.src = API_DOMAIN/popmenu/store.php?nindex=...
+  ├─ 有返現的賣場：站台有返現（site.detail.desc），而且所在地區支援返現或這個分頁已啟用返現
+  │  （跟工具列圖示閃黃燈／紫色的條件一樣）
+  │    └─ 首頁的框載入 API_DOMAIN/popmenu/store.php?nindex=...&src=extension_router
   │
-  └─ 無站台
-       └─ iframe.src = API_DOMAIN/popmenu/home.php?...
+  └─ 其他（非電商、沒有返現的賣場、不支援返現的地區）
+       └─ 首頁的框載入 API_DOMAIN/popmenu/home.php?...
 ```
+
+首頁與帳號頁各用一個 iframe，載過就留著，切換分頁時不會重新載入。商店頁放在首頁的框裡，按底下的首頁圖示就回到 home.php。
 
 ### 導航分頁
 

@@ -10,7 +10,7 @@ if(!window.___biggo_extension_handle___) {
     }
 
     const receiver = window.___biggo_extension_handle___[e.data.type]
-    const replyTarget = window.___biggo_extension_handle_taraget___[e.data.type]
+    const replyTarget = pickTarget(window.___biggo_extension_handle_taraget___[e.data.type], e.source)
       || (e.srcElement||window.parent||window)
 
     if(receiver) {
@@ -24,6 +24,20 @@ if(!window.___biggo_extension_handle___) {
   })
 }
 
+// 回覆要送到哪個視窗。登記的是一組視窗（popup 有兩個 iframe）時，回給發問的那一個；發問的不在裡面就用第一個
+function pickTarget(target, source) {
+  if(Array.isArray(target)) {
+    return target.includes(source) ? source : target[0]
+  }
+
+  return target
+}
+
+/**
+ * @param {string} name
+ * @param {(msg: any, reply: (msg: any) => void) => any} handle
+ * @param {Window|Window[]|null} target 回覆送到哪裡；不給的話回給事件來源
+ */
 export function listen(name, handle=()=>{}, target=null) {
   window.___biggo_extension_handle___[name] = handle
 

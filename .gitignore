@@ -62,6 +62,8 @@ tmp
 dist
 pack
 
+research/
+
 */**/CLAUDE.md
 
 # Xcode per-user files

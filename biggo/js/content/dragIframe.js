@@ -1,11 +1,13 @@
-import { getTemplateDom, injectStyle, getPriceHistory, emailLogin } from "./util"
-import { getPageImage, i18n, getNindexISO, getSitesLang } from "../util.shared"
+import { getTemplateDom, injectStyle, getPriceHistory, emailLogin, closePageFeature, ga } from "./util"
+import { getPageImage, i18n, getNindexISO, getSitesLang, isSafari } from "../util.shared"
 import addInternalListener from "../iframe/biggo.internal.bundle"
 import msg from "./messenger"
+import buildAlert from "./dragIframeAlert"
 import EventBus from "./EventBus"
 import { getConfig } from "@shared/config"
 import { isLogin } from "@core/shared/user"
 import { getDragPricehistoryDays, setDragPricehistoryDays } from "@shared/status"
+import createPriceWatchBar from "./priceWatchBar"
 
 // hover之後要跳出視窗的時間
 export const HOVER_TIME = 500
@@ -14,7 +16,22 @@ export const HOVER_LEAVE_TIME = 1500
 
 // 可拖曳的邊界上下最大值
 export const DRAG_MAX_HEIGHT = 30
-export const DRAG_MIN_HEIGHT = window.innerHeight - (30 + 52)
+// 把手底下要留的距離（把手本身約 52px 高，再留 30px）
+const HANDLE_BOTTOM_SPACE = 30 + 52
+
+/**
+ * 把手的 top 限制在畫面內。
+ * 以前下限是載入當下的視窗高度算好的固定值，存下來的位置也沒有檢查，視窗變矮（或換到比較矮的螢幕）之後把手會跑到畫面外。
+ * 視窗矮到上下限顛倒時，以上限為準（寧可貼著上緣，不要跑出底部）
+ * @param {number} top 想要的位置
+ * @param {number} minTop 上緣（一般是 DRAG_MAX_HEIGHT；有回饋提醒時會往下讓）
+ * @param {number} viewHeight 視窗高度
+ * @returns {number}
+ */
+export function clampHandleTop(top, minTop, viewHeight) {
+  const maxTop = viewHeight - HANDLE_BOTTOM_SPACE
+  return Math.max(Math.min(top, maxTop), Math.min(minTop, Math.max(maxTop, DRAG_MAX_HEIGHT)))
+}
 // 預設最高高度
 let DEFAULT_POSITION_MAX_HEIGHT = 30
 const ROOT_DOM_ID = "_biggo_float_ph_wrap"
@@ -32,6 +49,8 @@ let timeoutBlur = null
 let timeoutLoaded = null
 
 let cacheObj = null
+// 價格判讀上一次記到 GA 的結論，避免判讀卡重畫時重複記
+let lastVerdictTone = ""
 
 /** 監聽模組事件 */
 EventBus.listen("drag_ph_set_max_height", height => {
@@ -109,6 +128,8 @@ class Drag {
     this.clickEnties = null
 
     this.dom = null
+    // 使用者拖到（或存下來）的位置；視窗變矮時把手會被推上來，變回來時回到這個位置
+    this.preferredTop = null
 
     this.onHover = () => {}
     this.onBlur = () => {}
@@ -160,6 +181,13 @@ class Drag {
     })
 
     this.dom.addEventListener("mousedown", e => {
+      // 只理會左鍵
+      if(e.button !== 0) {
+        return
+      }
+      // 馬上擋掉預設行為，不然按住拖的時候會選取頁面文字（Safari 特別明顯）。
+      // 以前是 80ms 後真的開始拖才擋，那時候選取已經開始了
+      e.preventDefault()
       // handle click
       this.isClick = true
       // 0.5s detect time for click event
@@ -181,6 +209,35 @@ class Drag {
 
       this.dragEnties && clearTimeout(this.dragEnties)
     })
+
+    // 在 80ms 內移出把手才放開：mouseup 不會發生在把手上，計時器照樣會開始拖曳，
+    // 之後就再也等不到放開，把手黏在滑鼠上。所以在整頁聽放開
+    // （頁面換商品時把手會整個重建，舊的這些監聽看到把手已經不在頁面上就不做事）
+    document.addEventListener("mouseup", () => {
+      this.dragEnties && clearTimeout(this.dragEnties)
+    }, true)
+
+    // 拖曳中切走視窗（或在視窗外放開）也要結束
+    window.addEventListener("blur", () => {
+      if(this.isDraging) {
+        this.closeDragElement()
+      }
+    })
+
+    window.addEventListener("resize", () => {
+      if(!this.isDraging && this.dom.isConnected) {
+        this.placeAt(this.preferredTop ?? this.dom.offsetTop)
+      }
+    })
+  }
+
+  /**
+   * 把手放到某個位置（會限制在畫面內）
+   * @param {number} top
+   * @param {number} minTop
+   */
+  placeAt(top, minTop = DRAG_MAX_HEIGHT) {
+    this.dom.style.top = `${clampHandleTop(top, minTop, window.innerHeight)}px`
   }
 
   dragMouseDown(e) {
@@ -200,24 +257,24 @@ class Drag {
 
   elementDrag(e) {
     e = e || window.event
+    // 滑鼠鍵已經放開，但放開的事件沒傳到這一頁（例如在跨網域的 iframe 上或視窗外放開）
+    if(e.buttons === 0) {
+      return this.closeDragElement()
+    }
     e.preventDefault()
     // calculate the new cursor position:
     const newY = this.originY - e.clientY
-    let top = this.dom.offsetTop - newY
+    const top = this.dom.offsetTop - newY
     this.originY = e.clientY
 
-    if(DRAG_MAX_HEIGHT && top < DRAG_MAX_HEIGHT) {
-      top = DRAG_MAX_HEIGHT
-    }
-
-    if(DRAG_MIN_HEIGHT && top > DRAG_MIN_HEIGHT) {
-      top = DRAG_MIN_HEIGHT
-    }
     // set the element's new position:
-    this.dom.style.top = top + "px"
+    this.dom.style.top = `${clampHandleTop(top, DRAG_MAX_HEIGHT, window.innerHeight)}px`
   }
 
   closeDragElement() {
+    if(!this.isDraging) {
+      return
+    }
     this.dom.removeAttribute("data-biggo-drag")
 
     document.removeEventListener("mouseup", this.fnCloseDrag)
@@ -229,6 +286,7 @@ class Drag {
       this.onHover()
     }
 
+    this.preferredTop = this.dom.offsetTop
     msg.send("config", "set_drag_config", {
       position: this.dom.offsetTop
     })
@@ -273,10 +331,51 @@ class Iframe {
   }
 
   async init(nindex, pid, oid, defPrice, currency) {
+    this.nindex = nindex
+    this.oid = oid
+    this.pid = pid
+    this.requestedPid = pid
     this.wrap = this.getIframeWrap()
-    this.iframe = await this.getIframe(nindex, pid, defPrice, currency)
+    this.iframe = await this.getIframe(nindex, pid, oid, defPrice, currency)
     this.wrap.append(this.iframe)
-    this.wrap.append(this.getSubscribeBar(nindex, oid))
+    // 底部原本是「加入收藏」，改成「降價通知我」（設定通知時會一併加入收藏）
+    this.wrap.append(this.createWatchBar(pid, () => watchData(defPrice, currency)))
+  }
+
+  createWatchBar(pid, getData) {
+    return createPriceWatchBar({
+      id: SUBSCRIBE_BAR_ID, nindex: this.nindex, pid, oid: this.oid, getData,
+      onSubscribed: () => setSubscribe(true),
+    })
+  }
+
+  /**
+   * 面板裡換了規格：降價通知是以規格為單位，底部那一列要換成新規格的商品編號與現價。
+   * 價格自己重抓，不直接用面板送來的數字。
+   * @param {string} pid 新規格的商品編號（含規格）
+   */
+  async switchModel(pid) {
+    if(!this.wrap) {
+      return
+    }
+
+    // 以最後一次要求的規格為準：快速切換 A→B→A 時，比較晚回來的 B 不能蓋掉 A；B、C 的回應順序顛倒時也一樣
+    this.requestedPid = pid
+    if(pid === this.pid) {
+      return
+    }
+
+    const history = await getHistoryInfo(this.nindex, pid, 90)
+    if(!history || this.requestedPid !== pid) {
+      return
+    }
+
+    this.pid = pid
+    const old = this.wrap.querySelector(`#${SUBSCRIBE_BAR_ID}`)
+    const bar = this.createWatchBar(pid, () => watchData(0, "", history))
+    old ? old.replaceWith(bar) : this.wrap.append(bar)
+    // 收藏是整件商品（oid）的，換規格不影響；新的那一列要補上已收藏的標記
+    setSubscribe(isSubscribe)
   }
 
   bindEvent() {
@@ -299,7 +398,7 @@ class Iframe {
     div.style.position = "fixed"
     div.style.right = "25px"
     div.style.display = "none"
-    div.style.height = "438px"
+    div.style.height = `${IFRAME_MAX_HEIGHT + BAR_HEIGHT}px`
     div.style.width = "290px"
     div.style.zIndex = "2147483647"
     div.style.boxShadow = "0 6px 28px 0 rgba(0, 41, 83, 0.25)"
@@ -311,34 +410,22 @@ class Iframe {
     return div
   }
 
-  getSubscribeBar(nindex, pid) {
-    const div = document.createElement("div")
-    div.id = SUBSCRIBE_BAR_ID
-    div.dataset.sub = isSubscribe? 1 : 0
-    div.addEventListener("click", subscribe.bind(null, nindex, pid))
-
-    const svg = document.createElement("i")
-    svg.classList.add("__biggo_ph_subscribe_bar_svg")
-
-    const span = document.createElement("span")
-    span.id = "__biggo_ph_subscribe_bar_text"
-    span.innerText = isSubscribe ? i18n("price_history_favorited") : i18n("price_history_add_to_fav")
-    span.style.userSelect = "none"
-
-    div.append(svg)
-    div.append(span)
-    return div
-  }
-
-  async getIframe(nindex, pid, defPrice, currency) {
+  async getIframe(nindex, pid, oid, defPrice, currency) {
     const days = await getDragPricehistoryDays()
     const lang = getSitesLang()
-    const url = `https://${process.env.API_DOMAIN}/price_history/drag.php?i=${nindex}&id=${pid}&lang=${lang}${defPrice?"&currency="+currency:""}${defPrice?"&price="+defPrice:""}&days=${days}&v=2`
+    // oid 是不含規格的商品編號：有規格的商品，面板頁面用它查出全部規格，顯示規格選單
+    const model = oid && oid !== pid ? `&oid=${encodeURIComponent(oid)}` : ""
+    const query = `?i=${nindex}&id=${pid}&lang=${lang}${defPrice?"&currency="+currency:""}${defPrice?"&price="+defPrice:""}&days=${days}&v=2${model}`
     const iframe = document.createElement("iframe")
-    iframe.src = url
+    // Safari 會對這個 iframe 套用商品頁的 CSP（Yahoo、酷澎的 frame-src 不含 extension.biggo.com，面板會空白），
+    // 所以先嵌外掛自己的中轉頁，再由它嵌遠端面板（見 pages/price_history/relay.js）。
+    // 注意 Safari 不讓內容腳本讀外掛頁面 iframe 的 src（會拿到 webkit-masked-url://hidden/），參數要另外存，不要從 src 讀回來
+    iframe.src = isSafari()
+      ? chrome.runtime.getURL(`pages/price_history/relay.html${query}`)
+      : `https://${process.env.API_DOMAIN}/price_history/drag.php${query}`
     iframe.frameBorder = "0"
     iframe.id = this.iframeId
-    iframe.style.height = "400px"
+    iframe.style.height = `${IFRAME_MAX_HEIGHT}px`
     iframe.style.width = "290px"
     iframe.style.overflow = "hidden"
     iframe.scrolling = "no"
@@ -368,11 +455,19 @@ class Iframe {
 
   /**
    * 顯示iframe
-   * @param {number} top
+   * @param {{top: number, height: number}} layout 見 layoutPanel
    */
-  show(top) {
+  show({top, height}) {
+    // 每次滑到把手都會呼叫；從收起來變成打開才記一次
+    if(!this.isIframeExists() || this.wrap.style.display === "none") {
+      ga("price_history", "open", this.nindex || "")
+    }
     this.wrap.style.display = "flex"
     this.wrap.style.top = `${top}px`
+    this.wrap.style.height = `${height + BAR_HEIGHT}px`
+    if(this.iframe) {
+      this.iframe.style.height = `${height}px`
+    }
 
     if(!this.isIframeExists()) {
       document.body.append(this.wrap)
@@ -388,6 +483,42 @@ class Iframe {
   }
 }
 
+/**
+ * 降價通知要用的數字：現價、幣別符號、90 天最低價。
+ * 面板一開始就抓了 90 天的價格歷史（cacheObj）；沒有歷史的商品只有頁面上的價格。
+ */
+function watchData(defPrice, currency, history = cacheObj) {
+  const data = history
+  if(!data || !(+data.current_price > 0)) {
+    return {price: +defPrice || 0, symbol: currency || "", low: 0}
+  }
+
+  const since = Date.now() - 90 * 86400000
+  const points = Array.isArray(data.price_history) ? data.price_history : []
+  // 每個點的價格維持到下一個點，所以 90 天以前的最後一點也算在這 90 天內
+  const inRange = points.filter((p, i) => +p.y > 0 && (p.x >= since || !points[i + 1] || points[i + 1].x > since)).map(p => +p.y)
+  return {
+    price: +data.current_price,
+    symbol: data.symbol || "",
+    low: Math.min(+data.current_price, ...inRange),
+  }
+}
+
+const VERDICT_TONES = ["good", "warn", "neutral"]
+/** 判讀卡（遠端頁面算的）把結論的短版送出來，顯示在收合的把手上 */
+function showVerdict(verdict) {
+  const dom = document.getElementById("_biggo_verdict_text")
+  if(!dom) {
+    return
+  }
+
+  // 繁中最長 10 個字（「比平常便宜 99%」），英文最長 13 個字（"At 90-day low"）；再長的交給樣式用刪節號收掉
+  const short = verdict && typeof verdict.short === "string" ? verdict.short.trim().slice(0, 24) : ""
+  dom.textContent = short
+  dom.dataset.tone = short && VERDICT_TONES.includes(verdict.tone) ? verdict.tone : ""
+  dom.style.display = short ? "" : "none"
+}
+
 let subTipInstance = null
 async function subscribe(nindex, id) {
   if(!(await isLogin())) {
@@ -396,6 +527,7 @@ async function subscribe(nindex, id) {
   }
 
   msg.send("api", "subscribe", {nindex, id, type: !isSubscribe})
+  ga("price_history", isSubscribe ? "favorite_remove" : "favorite_add", nindex)
   setSubscribe(!isSubscribe)
 
   if(!isSubscribe) {
@@ -478,13 +610,46 @@ async function getHistoryInfo(nindex, pid, day) {
  * @param {number} offsetTop
  * @returns {number}
  */
-function calcIframeHeight(offsetTop) {
-  if(offsetTop) {
-    const isUp = window.innerHeight / 2 > offsetTop
-    return isUp ? offsetTop + 60 : offsetTop - 445
+// 面板（iframe）的高度：預設 520，螢幕矮時縮小，最矮 400（以前固定的高度）
+const IFRAME_MAX_HEIGHT = 520
+const IFRAME_MIN_HEIGHT = 400
+// 底部「降價通知我」那一列
+const BAR_HEIGHT = 38
+// 面板開在把手下方時，面板頂端離把手頂端的距離；開在上方時面板底端離把手頂端的距離
+const GAP_BELOW = 60
+const GAP_ABOVE = 7
+// 面板離畫面上下緣至少留多少
+const VIEW_MARGIN = 8
+
+/**
+ * 面板放哪裡、多高。照舊：把手在畫面上半部就往下開、下半部往上開；
+ * 那一邊連最矮的高度都放不下、另一邊放得下時才換邊。高度在 400～520 之間取放得下的最大值；
+ * 真的放不下（畫面比面板還矮）就用最矮的高度，貼齊畫面邊緣。
+ * 以前固定往下 +60、往上 -445（438 + 7），也不看畫面高度，把手拖到下面時面板會跑出畫面。
+ * @param {number} handleTop 把手頂端離畫面頂端的距離
+ * @param {number} viewHeight 可視高度
+ * @returns {{top: number, height: number}} height 是 iframe 的高度，不含底部那一列
+ */
+export function layoutPanel(handleTop, viewHeight) {
+  const space = {
+    below: viewHeight - VIEW_MARGIN - (handleTop + GAP_BELOW) - BAR_HEIGHT,
+    above: handleTop - GAP_ABOVE - VIEW_MARGIN - BAR_HEIGHT,
+  }
+  let side = viewHeight / 2 > handleTop ? "below" : "above"
+  const other = side === "below" ? "above" : "below"
+  if(space[side] < IFRAME_MIN_HEIGHT && space[other] >= IFRAME_MIN_HEIGHT) {
+    side = other
   }
 
-  return offsetTop
+  const height = Math.max(IFRAME_MIN_HEIGHT, Math.min(IFRAME_MAX_HEIGHT, Math.floor(space[side])))
+  const total = height + BAR_HEIGHT
+  const top = side === "below" ? handleTop + GAP_BELOW : handleTop - GAP_ABOVE - total
+  const maxTop = Math.max(VIEW_MARGIN, viewHeight - VIEW_MARGIN - total)
+  return {top: Math.round(Math.min(Math.max(top, VIEW_MARGIN), maxTop)), height}
+}
+
+function calcIframeHeight(offsetTop) {
+  return layoutPanel(offsetTop, window.innerHeight)
 }
 
 /**
@@ -502,6 +667,12 @@ function onHover(iframeObj, dragObj) {
 
   clearTimeout(timeoutLoaded)
   clearTimeout(timeoutBlur)
+}
+
+// 面板設定選單的「關閉歷史價格」：拿掉面板，並把功能關掉（有登入時同步到帳號）
+function destroyDrag() {
+  remove()
+  closePageFeature("priceHistory")
 }
 
 /**
@@ -552,8 +723,46 @@ function onDrag(iframeObj, dragObj) {
 function bindInternalEvent(iframeObj) {
   // 監聽關閉事件
   addInternalListener("close", () => {
+    ga("price_history", "close", iframeObj.nindex || "")
     iframeObj.hide()
     anime.clear()
+  })
+
+  // 面板設定選單（drag.php 的 #option-config）：drag.esm.js 用 BigGo.sendParent(data-config 的值) 送來，
+  // 訊息名稱是變數，搜字串找不到，但這四個都還在用
+  // 監聽關閉整個功能
+  addInternalListener("destory-drag", async () => {
+    ga("price_history", "mode", "destory-drag")
+    const _isLogin = await isLogin()
+    if(!_isLogin) {
+      return buildAlert({onSubmit: destroyDrag})
+    }
+
+    destroyDrag()
+  })
+
+  // 監聽設定預設放大
+  addInternalListener("def-full", () => {
+    ga("price_history", "mode", "def-full")
+    msg.send("config", "set_drag_config", {
+      default: "def-full"
+    })
+  })
+
+  // 監聽設定預設縮小
+  addInternalListener("def-min", () => {
+    ga("price_history", "mode", "def-min")
+    msg.send("config", "set_drag_config", {
+      default: "def-min"
+    })
+  })
+
+  // 監聽設定顯示15秒後關閉
+  addInternalListener("15sec", () => {
+    ga("price_history", "mode", "15sec")
+    msg.send("config", "set_drag_config", {
+      default: "15sec"
+    })
   })
 
   // 監聽使前端可以拿到快取的price history資料
@@ -563,7 +772,30 @@ function bindInternalEvent(iframeObj) {
 
   // 設定預設天數
   addInternalListener("set-def-days", days => {
+    ga("price_history", "days", `${+days}`)
     setDragPricehistoryDays(+days)
+  })
+
+  // 價格判讀卡的結論（短版），顯示在收合的把手上
+  addInternalListener("price-verdict", verdict => {
+    showVerdict(verdict)
+    // 判讀卡每次重畫都會送；同一個結論只記一次（label 是 good／warn／neutral，沒有結論的不記）
+    const tone = verdict && typeof verdict.short === "string" && verdict.short.trim() ? `${verdict.tone}` : ""
+    if(tone && tone !== lastVerdictTone) {
+      lastVerdictTone = tone
+      ga("price_history", "verdict", tone)
+    }
+  })
+
+  // 面板裡的規格選單換了規格。只接受同一件商品底下的規格
+  addInternalListener("price-model", model => {
+    const id = model && typeof model.id === "string" ? model.id : ""
+    if(!iframeObj.oid || !id.startsWith(`${iframeObj.oid}-`) || id.length > 300) {
+      return
+    }
+
+    ga("price_history", "model_switch", iframeObj.nindex || "")
+    iframeObj.switchModel(id).catch(console.error)
   })
 }
 
@@ -584,14 +816,17 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
   // 取得包裝iframe的dom
   const dom = document.getElementById(ROOT_DOM_ID)
 
-  // 設定最後一次的高度
-  if(config.position) {
-    dom.style.top = `${DEFAULT_POSITION_MAX_HEIGHT > config.position ? DEFAULT_POSITION_MAX_HEIGHT : config.position}px`
-  }
-
   // 建構需要的物件
   const dragObj = new Drag
   dragObj.mount(dom)
+
+  // 設定最後一次的高度（限制在畫面內；有回饋提醒時不要高過提醒）
+  if(config.position) {
+    dragObj.preferredTop = Math.max(+config.position, DEFAULT_POSITION_MAX_HEIGHT)
+    dragObj.placeAt(dragObj.preferredTop, DEFAULT_POSITION_MAX_HEIGHT)
+  } else {
+    dragObj.placeAt(dom.offsetTop)
+  }
   setSubscribe(isSubscribe)
 
   const dragSubscribeBtn = document.getElementById("_biggo_drag_sub_wrap")
@@ -693,6 +928,26 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
 }
 
 /**
+ * 有規格的商品，面板一開始顯示哪個規格：最便宜的（同價取清單裡排前面的）。
+ * 以前固定取清單最後一個，常常跟頁面上的價格差很多（例如頁面是 1 包 $23，面板是 36 包 $992）。
+ * 沒有任何有效價格時退回最後一個（舊的行為）。
+ * @param {Record<string, {price: number, currency: string}>} modelList
+ * @returns {string}
+ */
+export function cheapestModelId(modelList) {
+  const ids = Object.keys(modelList)
+  let best = ""
+  for(const id of ids) {
+    const price = +(modelList[id] && modelList[id].price)
+    if(price > 0 && (!best || price < +modelList[best].price)) {
+      best = id
+    }
+  }
+
+  return best || ids[ids.length - 1] || ""
+}
+
+/**
  * 建立整個功能
  * @param {string} nindex
  * @param {string} pid
@@ -712,11 +967,10 @@ export async function build(nindex, pid) {
   const oid = pid
 
   if(typeof modelList === "object" && Object.keys(modelList).length > 0) {
-    const modelIdList = Object.keys(modelList)
-    const lastModelId = modelIdList[modelIdList.length-1] || ""
-    pid = `${pid}-${lastModelId}`
-    defPrice = +modelList[lastModelId].price
-    currency = modelList[lastModelId].currency
+    const modelId = cheapestModelId(modelList)
+    pid = `${pid}-${modelId}`
+    defPrice = +modelList[modelId].price
+    currency = modelList[modelId].currency
   }
 
   let history = await getHistoryInfo(nindex, pid, 90)

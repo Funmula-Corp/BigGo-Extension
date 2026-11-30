@@ -30,7 +30,7 @@
 		"description": ""
 	},
 	"@IMAGE_SEARCH_WITH_BIGGO": {
-		"message": "用 BigGo 搜尋此圖片",
+		"message": "用 BigGo 以圖搜尋",
 		"description": ""
 	},
 	"price_up": {
@@ -132,6 +132,156 @@
 			"word": {
 				"content": "$1",
 				"example": "10"
+			}
+		}
+	},
+	"mlt_cheaper": {
+		"message": "更便宜",
+		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
+	},
+	"mlt_x_cheaper": {
+		"message": "$word$ 個更便宜",
+		"description": "More Like This：收合時顯示有幾筆比目前商品便宜",
+		"placeholders": {
+			"word": {
+				"content": "$1",
+				"example": "3"
+			}
+		}
+	},
+	"mlt_more_options": {
+		"message": "更多選項",
+		"description": "More Like This：「⋯」按鈕的說明"
+	},
+	"mlt_menu_collapse": {
+		"message": "收合成小按鈕",
+		"description": "More Like This：選單，把面板收合"
+	},
+	"mlt_menu_hide_site": {
+		"message": "在這個網站不要顯示",
+		"description": "More Like This：選單，只在目前的購物網站隱藏相似商品"
+	},
+	"mlt_menu_settings": {
+		"message": "所有設定",
+		"description": "More Like This：選單，開啟設定頁"
+	},
+	"mlt_site_hidden": {
+		"message": "之後在 $site$ 不顯示相似商品",
+		"description": "More Like This：隱藏之後的提示，$site$ 是購物網站名稱",
+		"placeholders": {
+			"site": {
+				"content": "$1",
+				"example": "PChome 24h購物"
+			}
+		}
+	},
+	"mlt_undo": {
+		"message": "復原",
+		"description": "More Like This：隱藏提示上的復原"
+	},
+	"mlt_manage": {
+		"message": "管理",
+		"description": "More Like This：隱藏提示上通往設定頁的連結"
+	},
+	"mlt_prev_page": {
+		"message": "上一頁",
+		"description": "More Like This：上一頁按鈕的說明（給螢幕閱讀器）"
+	},
+	"mlt_next_page": {
+		"message": "下一頁",
+		"description": "More Like This：下一頁按鈕的說明（給螢幕閱讀器）"
+	},
+	"imgs_title": {
+		"message": "以圖搜尋",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_open_on_biggo": {
+		"message": "在 BigGo 開啟",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_which": {
+		"message": "要找圖裡的哪一個？",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_drag_hint": {
+		"message": "拖曳框的四個角調整範圍，或直接選：",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_whole": {
+		"message": "整張圖",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_object": {
+		"message": "物件 $n$",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "2"
+			}
+		}
+	},
+	"imgs_current": {
+		"message": "你正在看的這一件",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_searching": {
+		"message": "正在找相似的商品…",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_found": {
+		"message": "找到 $n$ 筆相似的商品",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
+			}
+		}
+	},
+	"imgs_sort_similar": {
+		"message": "最相似",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_sort_price": {
+		"message": "價格低到高",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_title": {
+		"message": "沒有找到相似的商品",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_empty_desc": {
+		"message": "這張圖裡的東西，目前的賣場可能沒有在賣。",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_try_whole": {
+		"message": "改找整張圖",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_title": {
+		"message": "這張圖沒辦法搜尋",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_error_desc": {
+		"message": "圖片讀不到，或格式不支援（支援 JPG、PNG、WebP）。",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_fail_title": {
+		"message": "搜尋沒有成功，請再試一次",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_retry": {
+		"message": "再試一次",
+		"description": "以圖搜尋的結果面板"
+	},
+	"imgs_see_all": {
+		"message": "在 BigGo 看全部 $n$ 筆",
+		"description": "以圖搜尋的結果面板",
+		"placeholders": {
+			"n": {
+				"content": "$1",
+				"example": "150"
 			}
 		}
 	},
@@ -258,15 +408,15 @@
 		"description": ""
 	},
 	"review_do_you_like": {
-		"message": "喜歡這個服務嗎？",
+		"message": "你的評分能幫更多人找到 BigGo",
 		"description": ""
 	},
 	"review_feedback": {
-		"message": "請給我們好評",
+		"message": "歡迎給我們評分或意見",
 		"description": ""
 	},
 	"review_skip": {
-		"message": "略過",
+		"message": "之後再說",
 		"description": ""
 	},
 	"review_rate": {
@@ -302,11 +452,139 @@
 		"description": ""
 	},
 	"image_search_btn_title": {
-		"message": "使用 BigGo 以图搜图",
+		"message": "用 BigGo 以图搜索相似商品",
 		"description": ""
 	},
 	"image_search_btn_label": {
-		"message": "比价",
+		"message": "找相似",
+		"description": ""
+	},
+	"report_issue": {
+		"message": "回報問題",
+		"description": "相似商品面板「⋯」選單"
+	},
+	"review_report": {
+		"message": "遇到問題？告訴我們",
+		"description": "評價卡上的回報入口"
+	},
+	"imgs_report": {
+		"message": "結果不對？回報問題",
+		"description": "以圖搜尋的結果面板"
+	},
+	"price_watch_cta": {
+		"message": "降價通知我",
+		"description": "降價通知"
+	},
+	"price_watch_login_title": {
+		"message": "登入後就能設定降價通知",
+		"description": "降價通知"
+	},
+	"price_watch_login_desc": {
+		"message": "追蹤的商品會加入你的 BigGo 收藏。",
+		"description": "降價通知"
+	},
+	"price_watch_login_btn": {
+		"message": "登入 BigGo",
+		"description": "降價通知"
+	},
+	"price_watch_cancel": {
+		"message": "取消",
+		"description": "降價通知"
+	},
+	"price_watch_ask": {
+		"message": "降到多少通知你？",
+		"description": "降價通知"
+	},
+	"price_watch_hint_diff": {
+		"message": "比現在便宜 $1（省 $2）",
+		"description": "降價通知"
+	},
+	"price_watch_hint_invalid": {
+		"message": "要比現在的價格低才會通知",
+		"description": "降價通知"
+	},
+	"price_watch_preset_low": {
+		"message": "90 天最低 $1",
+		"description": "降價通知"
+	},
+	"price_watch_preset_5": {
+		"message": "再便宜 5% $1",
+		"description": "降價通知"
+	},
+	"price_watch_start": {
+		"message": "開始通知",
+		"description": "降價通知"
+	},
+	"price_watch_set": {
+		"message": "降到 $1 以下會通知你",
+		"description": "降價通知"
+	},
+	"price_watch_set_desc": {
+		"message": "已加入收藏。瀏覽器開著的時候，BigGo 每隔幾小時幫你看一次價格。",
+		"description": "降價通知"
+	},
+	"price_watch_no_permission": {
+		"message": "瀏覽器通知沒有開啟，到價時會標示在這裡。",
+		"description": "降價通知"
+	},
+	"price_watch_no_notify_support": {
+		"message": "这个浏览器不会弹出通知，到价时会标示在这里。",
+		"description": "降價通知"
+	},
+	"price_watch_edit": {
+		"message": "修改價格",
+		"description": "降價通知"
+	},
+	"price_watch_remove": {
+		"message": "取消通知",
+		"description": "降價通知"
+	},
+	"price_watch_reached": {
+		"message": "已經降到 $1 了",
+		"description": "降價通知"
+	},
+	"price_watch_limit": {
+		"message": "最多追蹤 $1 件商品，請先取消幾件再新增。",
+		"description": "降價通知"
+	},
+	"price_watch_notify_title": {
+		"message": "降到你設定的價格了",
+		"description": "降價通知"
+	},
+	"price_watch_notify_body": {
+		"message": "$1 現在 $2，你設定的是 $3 以下",
+		"description": "降價通知"
+	},
+	"price_watch_minus": {
+		"message": "減少 $1",
+		"description": "降價通知"
+	},
+	"price_watch_plus": {
+		"message": "增加 $1",
+		"description": "降價通知"
+	},
+	"price_watch_notify_on": {
+		"message": "開啟瀏覽器通知",
+		"description": "降價通知"
+	},
+	"price_watch_notify_off": {
+		"message": "關閉瀏覽器通知",
+		"description": "降價通知"
+	},
+	"price_watch_notify_is_on": {
+		"message": "到價時會跳出瀏覽器通知。",
+		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "您目前尚未登入 BigGo 小幫手！未來若要再次開啟此功能，請先登入之後，到個人設定中的功能設定頁，點擊重新開啟設定。",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "確定要關閉歷史價格提醒？",
+		"description": ""
+	},
+	"confirm": {
+		"message": "確定",
 		"description": ""
 	}
 }

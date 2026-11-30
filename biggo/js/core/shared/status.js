@@ -59,6 +59,41 @@ export async function getMLTFold() {
 
 /* ----------------------------------------------------------------- */
 
+/**
+ * 使用者選了「在這個網站不要顯示相似商品」的網站。
+ * 存在瀏覽器（chrome.storage.local），格式 { [nindex]: 隱藏的時間（毫秒） }；
+ * 不同步到帳號，所以不用登入、不用後端，換瀏覽器或重裝會重來。
+ * 設定頁（遠端網頁）透過 client/handle.js 的 get_mlt_hidden_sites／show_mlt_site 讀取與恢復。
+ */
+const MLT_HIDDEN_SITES_STORAGE_KEY = "mlt_hidden_sites"
+
+export async function getMLTHiddenSites() {
+  const list = await storage.getItem(MLT_HIDDEN_SITES_STORAGE_KEY, {})
+  return list && typeof list === "object" && !Array.isArray(list) ? list : {}
+}
+
+export async function isMLTHiddenSite(nindex) {
+  return !!(await getMLTHiddenSites())[nindex]
+}
+
+export async function hideMLTSite(nindex) {
+  if(!nindex) {
+    return
+  }
+
+  const list = await getMLTHiddenSites()
+  list[nindex] = Date.now()
+  await storage.setItem(MLT_HIDDEN_SITES_STORAGE_KEY, list)
+}
+
+export async function showMLTSite(nindex) {
+  const list = await getMLTHiddenSites()
+  delete list[nindex]
+  await storage.setItem(MLT_HIDDEN_SITES_STORAGE_KEY, list)
+}
+
+/* ----------------------------------------------------------------- */
+
 const POPUP_DOC_SHOW_STORAGE_KEY = "popup_doc_show"
 const POPUP_DOC_SHOW_LIMIT = 5
 

@@ -16,9 +16,13 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "../dist/manife
 const { version } = manifest
 let bundleName = `BigGo_extension_v${version}`
 
-if(fs.existsSync(path.join(__dirname, `../${bundleName}.zip`))) {
-  execSync(`rm ${path.join(__dirname, `../${bundleName}.zip`)} -rf`, {stdio: "inherit"})
+const packDir = path.join(__dirname, "../pack")
+const bundlePath = path.join(packDir, `${bundleName}.zip`)
+fs.mkdirSync(packDir, { recursive: true })
+
+if(fs.existsSync(bundlePath)) {
+  execSync(`rm ${bundlePath} -rf`, {stdio: "inherit"})
 }
 
-execSync(`cd dist; zip ../${bundleName}.zip ./* -r`, {stdio: "inherit"})
-console.log(`${bundleName}.zip has created`)
+execSync(`cd dist; zip ${bundlePath} ./* -r`, {stdio: "inherit"})
+console.log(`pack/${bundleName}.zip has created`)

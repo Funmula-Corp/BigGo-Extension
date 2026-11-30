@@ -11,6 +11,19 @@ import { getRegion } from "@shared/region"
 import { getSiteList } from "@core/shared/sites"
 import { isCashbackRegion } from "@shared/cashback"
 
+/**
+ * 設定按工具列圖示時開的頁面。前面那一串非同步的檢查期間分頁可能已經關掉了，
+ * 這時瀏覽器會回「找不到分頁」（MV3 與 Safari 是被拒絕的 Promise），沒接住就會變成未處理的錯誤；分頁都不在了，忽略即可。
+ */
+export function setPopupSafely(details) {
+  try {
+    const result = env.browserAction.setPopup(details, () => void chrome.runtime.lastError)
+    if(result && typeof result.catch === "function") {
+      result.catch(() => {})
+    }
+  } catch(e) {}
+}
+
 export function updateAllPopMenu() {
   chrome.tabs.query({}, async (tabs) => {
     for (const tab of tabs) {
@@ -74,7 +87,7 @@ export async function setPopupMenu(tabId, tabUrl, nindex, itemId, {animation=tru
   }
 
   // 設定popup點擊後要顯示的頁面
-  env.browserAction.setPopup({
+  setPopupSafely({
     tabId,
     popup: chrome.runtime.getURL(
       `pages/popmenu/popmenu.html#nindex=${nindex||""}&tabId=${tabId}&purl=${encodeURIComponent(tabUrl)}&cbi=0&itemId=${itemId}`

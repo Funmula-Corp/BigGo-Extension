@@ -2,6 +2,11 @@ import * as Sync from "./libs/sync"
 import * as util from "./libs/util"
 import * as Cashback from "./libs/cashback"
 import * as Sites from "@shared/sites"
+import ImageSearch from "./libs/imageSearch"
+import { syncToServer } from "./libs/config"
+import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
+import { createContext as createReportContext, reportUrl } from "@shared/reportIssue"
+import * as PriceWatch from "./libs/priceWatch"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
 import * as BigGo from "./libs/biggo"
@@ -9,10 +14,11 @@ import * as User from "./libs/user"
 import { getCurrentTabId } from "@background/util"
 import ga from "./libs/ga"
 import * as storage from "@shared/storage"
-import { base64ToArrayBuffer, i18n, isImageSearchSupportFormat } from "./util.shared"
+import { i18n } from "./util.shared"
 import { getUserProfile } from "@shared/user"
 import { isActivity } from "@shared/cashback"
 import { getId } from "@background/domain"
+import { installContextMenu } from "@background/contextMenu"
 import { getUnionMapFromList } from "@core/union"
 import installationTracker from './libs/installationTracker'
 
@@ -154,6 +160,19 @@ receiver.util = (() => {
         ...param
       })
     },
+    // 「回報問題」：記下情境、開表單頁。頁面網址由這裡自己取，不採信呼叫端傳來的
+    async open_report({feature, nindex, product_id} = {}, sender) {
+      let pageUrl = sender?.tab?.url
+      if(!pageUrl) {
+        // popup 不是分頁：使用者要回報的是目前正在看的那一頁
+        const [tab] = await new Promise(resolve => chrome.tabs.query({active: true, lastFocusedWindow: true}, tabs => resolve(tabs || [])))
+        pageUrl = tab?.url
+      }
+
+      const ctx = await createReportContext({feature, nindex, product_id, page_url: pageUrl || ""})
+      ga("report_issue", "open", ctx.feature)
+      chrome.tabs.create({url: reportUrl(ctx.feature, ctx.id), active: true})
+    },
     set_cookie({key, value, url}, sender) {
       url = url || sender.url || sender?.tab?.url
       const param = {
@@ -216,53 +235,20 @@ receiver.pop = (() => {
     open_store_detail_popup({name, descHTML, image}) {
       util.sendMsgToCurrentPage("store_detail", {name, descHTML, image})
     },
+    /**
+     * 以圖搜尋：把圖片上傳後開搜尋結果頁。
+     * @param {string} src 圖片網址、data URL（data:image/...;base64,XXXX）或純 base64
+     * @returns {Promise<string>} 上傳成功回 key；任何失敗都回空字串，而且不開分頁
+     */
     async upload_image(src) {
-      if(!src) {
+      const uploaded = await ImageSearch.upload(src)
+      if(!uploaded) {
         return ""
       }
 
-      let blob
-      if(!src.startsWith("http")) {
-        const buffer = base64ToArrayBuffer(src)
-        if(!isImageSearchSupportFormat(buffer)) {
-          console.error("invalid image type")
-          return ""
-        }
-
-        blob = new Blob([buffer])
-      } else {
-        blob = await fetch(src).then(res => res.blob()).catch(() => undefined)
-        if(!["image/png", "image/jpg", "image/jpeg", "image/webp", "text/html"].includes(blob.type)) {
-          console.error("invalid mimetype")
-          return ""
-        }
-      }
-
-      if(!blob) {
-        console.error("empty blob")
-        return ""
-      }
-
-      if(blob.size > 20 * 1024 * 1024) {
-        console.error("image too large")
-        return ""
-      }
-
-      const form = new FormData
-      form.append("method", "upload_image")
-      form.append("image", blob, "image.jpg")
-
-      return fetch("https://biggo.com.tw/api/imagesearch.php", {
-        method: "POST",
-        body: form,
-      })
-        .then(res => res.json())
-        .then(async res => {
-          const url = `https://biggo.com.tw/imgsearch/${res.key}`
-          chrome.tabs.create({ url })
-          return res.key
-        })
-        .catch(() => "")
+      chrome.tabs.create({ url: uploaded.moreUrl })
+      markReviewMoment("image_search")
+      return uploaded.key
     }
   }
 })()
@@ -278,6 +264,7 @@ receiver.cashback = (() => {
       return Cashback.cancelCashback(nindex, await getCurrentTabId(sender.tab && sender.tab.id || 0))
     },
     enable({nindex}) {
+      markReviewMoment("cashback_enable")
       BigGo.redirectActiveTab(nindex)
     }
   }
@@ -285,8 +272,27 @@ receiver.cashback = (() => {
 
 receiver.config = (() => {
   return {
+    // 價格歷史面板設定選單的「關閉歷史價格」（content/dragIframe.js destroyDrag）
+    async close_page_feature(feature) {
+      await Config.setPageFeature({
+        [feature]: false
+      })
+      syncToServer().catch(console.error)
+    },
     set_drag_config(config) {
       Config.setDragConfig(config)
+    },
+    // 設定頁（遠端網頁）撥開關或改地區時會送來整份設定；頁面載入時也會靜默同步一次，所以只記有變的那幾個
+    async set_config_from_server(config) {
+      const before = (await Config.getConfig()).pageFeature
+      await Config.setConfigFromServer(config)
+      const after = (await Config.getConfig()).pageFeature
+      for(const key of Object.keys(after)) {
+        if(before[key] !== after[key]) {
+          ga("settings", "change", `${key}=${after[key] === true ? "on" : after[key] === false ? "off" : after[key]}`)
+        }
+      }
+      installContextMenu()
     }
   }
 })()
@@ -305,8 +311,46 @@ receiver.api = (() => {
       const url = `https://${process.env.API_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
       return util.getJson(url)
     },
+    // 降價通知（libs/priceWatch.js）。price_watch_set 會在這裡要求通知權限，
+    // 所以它必須由使用者的點擊直接觸發，而且處理函式裡不能先 await 別的東西
+    price_watch_status({key}) {
+      return PriceWatch.status(key)
+    },
+    price_watch_set(input) {
+      return PriceWatch.set(input, arg => receiver.api.subscribe(arg), input.ask !== false)
+    },
+    price_watch_remove({key}) {
+      return PriceWatch.remove(key)
+    },
+    price_watch_list() {
+      return PriceWatch.list()
+    },
+    price_watch_notify_status() {
+      return PriceWatch.notifyStatus()
+    },
+    // 跟 price_watch_set 一樣要由使用者的點擊直接觸發
+    price_watch_notify_on() {
+      return PriceWatch.notifyOn()
+    },
+    price_watch_notify_off() {
+      return PriceWatch.notifyOff()
+    },
+    // 頁面內的以圖搜尋面板（frontend/svelte/imageSearch）用：上傳、偵測圖裡的物件、找相似商品
+    image_search_start(src) {
+      return ImageSearch.upload(src)
+    },
+    image_search_boxes(url) {
+      return ImageSearch.detect(url)
+    },
+    image_search_similar(param) {
+      return ImageSearch.similar(param)
+    },
     get_mlt({nindex, id}) {
-      const url = `https://${process.env.API_DOMAIN}/api/mlt.php?online&i=${nindex}&id=${id}`
+      // opt 是後端的選擇性開關（不帶時回應維持舊格式，給還沒升級的外掛用）：
+      //   exclude_self 清單不含目前商品、dedupe 同店同標題只留一筆、
+      //   current 多回傳目前商品（算價差用）、match 每筆標示是否同款。
+      // 後端不認得的值會略過，所以先帶上還沒上線的 match，上線後不用再發版。
+      const url = `https://${process.env.API_DOMAIN}/api/mlt.php?online&i=${nindex}&id=${id}&opt=exclude_self,dedupe,current,match`
       return util.getJson(url)
     },
     async subscribe({nindex, id, type}) {

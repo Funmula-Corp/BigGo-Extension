@@ -62,6 +62,8 @@ export function getScriptDom(path) {
   const src = chrome.runtime.getURL(path)
   const dom = document.createElement("script")
 
+  // 照頁面的編碼讀會讓非 UTF-8 頁面上的非 ASCII 字元變亂碼，固定用 UTF-8
+  dom.charset = "utf-8"
   dom.src = src
   dom.async = false
 
@@ -169,6 +171,13 @@ export function arrayBufferToBase64(arrayBuffer) {
   return btoa(binary)
 }
 
+/**
+ * 以圖搜尋的上傳端點。form-data：method=upload_image、image=檔案；回 {result, key, url}。
+ * 取代舊的 /api/imagesearch.php，請求與回應格式相同
+ * （2026-11-28 用同一張圖比對過，兩支回的 key 一樣）。以圖搜尋目前只有台灣站有，所以網域固定。
+ */
+export const IMAGE_SEARCH_UPLOAD_URL = "https://biggo.com.tw/api/v1/spa/app/imagesearch"
+
 export function base64ToArrayBuffer(base64) {
   const binaryString = atob(base64)
   const len = binaryString.length
@@ -189,8 +198,9 @@ export function isImageSearchSupportFormat(buffer) {
     return true
   }
 
-  // Check for JPEG
-  if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[bytes.length - 2] === 0xFF && bytes[bytes.length - 1] === 0xD9) {
+  // Check for JPEG：只看開頭的 SOI 與第一個 marker（FF D8 FF）。
+  // 不檢查結尾的 FF D9：相機、CDN 常在 EOI 後面多塞資料，解碼器都吃得下，檢查結尾會把這些正常圖片擋掉
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
     return true
   }
 
