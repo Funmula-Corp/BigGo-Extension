@@ -15,7 +15,22 @@ export const HOVER_LEAVE_TIME = 1500
 
 // 可拖曳的邊界上下最大值
 export const DRAG_MAX_HEIGHT = 30
-export const DRAG_MIN_HEIGHT = window.innerHeight - (30 + 52)
+// 把手底下要留的距離（把手本身約 52px 高，再留 30px）
+const HANDLE_BOTTOM_SPACE = 30 + 52
+
+/**
+ * 把手的 top 限制在畫面內。
+ * 以前下限是載入當下的視窗高度算好的固定值，存下來的位置也沒有檢查，視窗變矮（或換到比較矮的螢幕）之後把手會跑到畫面外。
+ * 視窗矮到上下限顛倒時，以上限為準（寧可貼著上緣，不要跑出底部）
+ * @param {number} top 想要的位置
+ * @param {number} minTop 上緣（一般是 DRAG_MAX_HEIGHT；有回饋提醒時會往下讓）
+ * @param {number} viewHeight 視窗高度
+ * @returns {number}
+ */
+export function clampHandleTop(top, minTop, viewHeight) {
+  const maxTop = viewHeight - HANDLE_BOTTOM_SPACE
+  return Math.max(Math.min(top, maxTop), Math.min(minTop, Math.max(maxTop, DRAG_MAX_HEIGHT)))
+}
 // 預設最高高度
 let DEFAULT_POSITION_MAX_HEIGHT = 30
 const ROOT_DOM_ID = "_biggo_float_ph_wrap"
@@ -112,6 +127,8 @@ class Drag {
     this.clickEnties = null
 
     this.dom = null
+    // 使用者拖到（或存下來）的位置；視窗變矮時把手會被推上來，變回來時回到這個位置
+    this.preferredTop = null
 
     this.onHover = () => {}
     this.onBlur = () => {}
@@ -163,6 +180,13 @@ class Drag {
     })
 
     this.dom.addEventListener("mousedown", e => {
+      // 只理會左鍵
+      if(e.button !== 0) {
+        return
+      }
+      // 馬上擋掉預設行為，不然按住拖的時候會選取頁面文字（Safari 特別明顯）。
+      // 以前是 80ms 後真的開始拖才擋，那時候選取已經開始了
+      e.preventDefault()
       // handle click
       this.isClick = true
       // 0.5s detect time for click event
@@ -184,6 +208,35 @@ class Drag {
 
       this.dragEnties && clearTimeout(this.dragEnties)
     })
+
+    // 在 80ms 內移出把手才放開：mouseup 不會發生在把手上，計時器照樣會開始拖曳，
+    // 之後就再也等不到放開，把手黏在滑鼠上。所以在整頁聽放開
+    // （頁面換商品時把手會整個重建，舊的這些監聽看到把手已經不在頁面上就不做事）
+    document.addEventListener("mouseup", () => {
+      this.dragEnties && clearTimeout(this.dragEnties)
+    }, true)
+
+    // 拖曳中切走視窗（或在視窗外放開）也要結束
+    window.addEventListener("blur", () => {
+      if(this.isDraging) {
+        this.closeDragElement()
+      }
+    })
+
+    window.addEventListener("resize", () => {
+      if(!this.isDraging && this.dom.isConnected) {
+        this.placeAt(this.preferredTop ?? this.dom.offsetTop)
+      }
+    })
+  }
+
+  /**
+   * 把手放到某個位置（會限制在畫面內）
+   * @param {number} top
+   * @param {number} minTop
+   */
+  placeAt(top, minTop = DRAG_MAX_HEIGHT) {
+    this.dom.style.top = `${clampHandleTop(top, minTop, window.innerHeight)}px`
   }
 
   dragMouseDown(e) {
@@ -203,24 +256,24 @@ class Drag {
 
   elementDrag(e) {
     e = e || window.event
+    // 滑鼠鍵已經放開，但放開的事件沒傳到這一頁（例如在跨網域的 iframe 上或視窗外放開）
+    if(e.buttons === 0) {
+      return this.closeDragElement()
+    }
     e.preventDefault()
     // calculate the new cursor position:
     const newY = this.originY - e.clientY
-    let top = this.dom.offsetTop - newY
+    const top = this.dom.offsetTop - newY
     this.originY = e.clientY
 
-    if(DRAG_MAX_HEIGHT && top < DRAG_MAX_HEIGHT) {
-      top = DRAG_MAX_HEIGHT
-    }
-
-    if(DRAG_MIN_HEIGHT && top > DRAG_MIN_HEIGHT) {
-      top = DRAG_MIN_HEIGHT
-    }
     // set the element's new position:
-    this.dom.style.top = top + "px"
+    this.dom.style.top = `${clampHandleTop(top, DRAG_MAX_HEIGHT, window.innerHeight)}px`
   }
 
   closeDragElement() {
+    if(!this.isDraging) {
+      return
+    }
     this.dom.removeAttribute("data-biggo-drag")
 
     document.removeEventListener("mouseup", this.fnCloseDrag)
@@ -232,6 +285,7 @@ class Drag {
       this.onHover()
     }
 
+    this.preferredTop = this.dom.offsetTop
     msg.send("config", "set_drag_config", {
       position: this.dom.offsetTop
     })
@@ -706,14 +760,17 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
   // 取得包裝iframe的dom
   const dom = document.getElementById(ROOT_DOM_ID)
 
-  // 設定最後一次的高度
-  if(config.position) {
-    dom.style.top = `${DEFAULT_POSITION_MAX_HEIGHT > config.position ? DEFAULT_POSITION_MAX_HEIGHT : config.position}px`
-  }
-
   // 建構需要的物件
   const dragObj = new Drag
   dragObj.mount(dom)
+
+  // 設定最後一次的高度（限制在畫面內；有回饋提醒時不要高過提醒）
+  if(config.position) {
+    dragObj.preferredTop = Math.max(+config.position, DEFAULT_POSITION_MAX_HEIGHT)
+    dragObj.placeAt(dragObj.preferredTop, DEFAULT_POSITION_MAX_HEIGHT)
+  } else {
+    dragObj.placeAt(dom.offsetTop)
+  }
   setSubscribe(isSubscribe)
 
   const dragSubscribeBtn = document.getElementById("_biggo_drag_sub_wrap")
