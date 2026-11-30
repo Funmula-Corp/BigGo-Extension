@@ -333,6 +333,7 @@ class Iframe {
     this.nindex = nindex
     this.oid = oid
     this.pid = pid
+    this.requestedPid = pid
     this.wrap = this.getIframeWrap()
     this.iframe = await this.getIframe(nindex, pid, oid, defPrice, currency)
     this.wrap.append(this.iframe)
@@ -353,12 +354,18 @@ class Iframe {
    * @param {string} pid 新規格的商品編號（含規格）
    */
   async switchModel(pid) {
-    if(!this.wrap || pid === this.pid) {
+    if(!this.wrap) {
+      return
+    }
+
+    // 以最後一次要求的規格為準：快速切換 A→B→A 時，比較晚回來的 B 不能蓋掉 A；B、C 的回應順序顛倒時也一樣
+    this.requestedPid = pid
+    if(pid === this.pid) {
       return
     }
 
     const history = await getHistoryInfo(this.nindex, pid, 90)
-    if(!history) {
+    if(!history || this.requestedPid !== pid) {
       return
     }
 
