@@ -1,5 +1,5 @@
 import { getTemplateDom, injectStyle, getPriceHistory, emailLogin, ga } from "./util"
-import { getPageImage, i18n, getNindexISO, getSitesLang } from "../util.shared"
+import { getPageImage, i18n, getNindexISO, getSitesLang, isSafari } from "../util.shared"
 import addInternalListener from "../iframe/biggo.internal.bundle"
 import msg from "./messenger"
 import EventBus from "./EventBus"
@@ -407,9 +407,14 @@ class Iframe {
     const lang = getSitesLang()
     // oid 是不含規格的商品編號：有規格的商品，面板頁面用它查出全部規格，顯示規格選單
     const model = oid && oid !== pid ? `&oid=${encodeURIComponent(oid)}` : ""
-    const url = `https://${process.env.API_DOMAIN}/price_history/drag.php?i=${nindex}&id=${pid}&lang=${lang}${defPrice?"&currency="+currency:""}${defPrice?"&price="+defPrice:""}&days=${days}&v=2${model}`
+    const query = `?i=${nindex}&id=${pid}&lang=${lang}${defPrice?"&currency="+currency:""}${defPrice?"&price="+defPrice:""}&days=${days}&v=2${model}`
     const iframe = document.createElement("iframe")
-    iframe.src = url
+    // Safari 會對這個 iframe 套用商品頁的 CSP（Yahoo、酷澎的 frame-src 不含 extension.biggo.com，面板會空白），
+    // 所以先嵌外掛自己的中轉頁，再由它嵌遠端面板（見 pages/price_history/relay.js）。
+    // 注意 Safari 不讓內容腳本讀外掛頁面 iframe 的 src（會拿到 webkit-masked-url://hidden/），參數要另外存，不要從 src 讀回來
+    iframe.src = isSafari()
+      ? chrome.runtime.getURL(`pages/price_history/relay.html${query}`)
+      : `https://${process.env.API_DOMAIN}/price_history/drag.php${query}`
     iframe.frameBorder = "0"
     iframe.id = this.iframeId
     iframe.style.height = `${IFRAME_MAX_HEIGHT}px`
