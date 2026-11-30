@@ -6,7 +6,9 @@ import msg from "@/content/messenger"
 import Receiver from "@/prototype/Receiver/index"
 import PopupReceiver from "@/prototype/Receiver/popup"
 import { isLogin as isUserLogin } from "@shared/user"
-import { isActivity } from "@shared/cashback"
+import { isActivity, isCashbackRegion } from "@shared/cashback"
+import { getSiteList } from "@shared/sites"
+import { getRegion } from "@shared/region"
 
 // 遠端頁面晚一點才開始載（見 Tab.init），連線先建起來，不要連這段時間也浪費掉
 const preconnect = document.createElement("link")
@@ -92,19 +94,25 @@ class Tab {
     this.callback()
   }
 
-  init() {
-    // 一律先開首頁（以圖搜尋）。以前在購物網站上會先開那個賣場的商店頁（回饋說明與啟用），
-    // 2026-11-30 起改成首頁，商店頁整個放棄、標記移除；回饋還能從頁面上的商店說明與閒置提醒啟用
-    const url = this.url("home")
+  storeUrl(nindex) {
+    return `https://${process.env.API_DOMAIN}/popmenu/store.php?nindex=${encodeURIComponent(nindex)}&src=extension_router&lang=${this.lang}&browser=${process.env.BROWSER}`
+  }
 
+  /**
+   * 有返現的賣場先開那個賣場的商店頁（回饋說明與啟用），其他網頁開首頁（以圖搜尋）。
+   * 商店頁一樣放在首頁的框裡，按底下的首頁圖示就回到首頁。
+   * @param {Promise<string>} cashbackStore 有返現時是 nindex，沒有是空字串（見 getCashbackStore）
+   */
+  init(cashbackStore = Promise.resolve("")) {
     this.show("home")
     // 瀏覽器要等這一頁（含裡面的 iframe）載入告一段落，才把 popup 的框顯示出來。
     // 在 load 事件裡直接換 iframe 的網址，「載入中」的狀態就不會結束：使用者按了圖示，要等遠端頁面整個載完才看得到框。
     // 所以晚一點點再開始載，讓框先出現
-    setTimeout(() => {
+    setTimeout(async () => {
+      const nindex = await cashbackStore.catch(() => "")
       // 這段時間內使用者已經按了底下的圖示的話，那邊會自己載
       if(!this.started.home) {
-        this.load("home", url)
+        this.load("home", nindex ? this.storeUrl(nindex) : this.url("home"))
       }
       this.callback()
     }, REMOTE_START_DELAY_MS)
@@ -135,6 +143,29 @@ class Tab {
 
 function ga(label, action, desc = "") {
   msg.send("util", "ga", {label, action, desc})
+}
+
+/**
+ * 這個賣場要不要開商店頁：有返現，而且所在地區支援返現或這個分頁已經啟用返現。
+ * 跟工具列圖示的判斷一樣（libs/popup.js 的 setPopupMenu）：閃黃燈或紫色的開商店頁，綠色、灰色的開首頁。
+ * 任何一步失敗都當作沒有返現，開首頁。
+ * @returns {Promise<string>} 要開商店頁時回 nindex，否則回空字串
+ */
+async function getCashbackStore(nindex, tabId) {
+  if(!nindex || !`${nindex}`.includes("_")) {
+    return ""
+  }
+
+  try {
+    const site = (await getSiteList())?.[nindex]
+    const hasCashback = !!(site && site.item && site.detail && site.detail.desc)
+    if(!hasCashback) {
+      return ""
+    }
+    return isCashbackRegion(await getRegion()) || await isActivity(nindex, tabId) ? nindex : ""
+  } catch(e) {
+    return ""
+  }
 }
 
 class Navbar {
@@ -264,7 +295,8 @@ window.addEventListener("load", async (e) => {
   navbar.set("search", tab.search.bind(tab))
   navbar.set("account", tab.account.bind(tab))
 
-  tab.init()
+  // 先開始查，跟 popup 的框出現同時進行（見 Tab.init）
+  tab.init(getCashbackStore(nindex, tabId))
 
   // 兩個框都可能送訊息來，回覆要送回發問的那一個
   const iframeWindows = tab.windows
@@ -273,7 +305,7 @@ window.addEventListener("load", async (e) => {
     ListenInternal(method, handleList[method], iframeWindows)
   }
 
-  // 【待移除】popup 的商店頁（extension.biggo.com /popmenu/store.php）2026-11-30 放棄，新版外掛不會再開它；只有商店頁會送 swtich-tab（沒登入時切到帳號頁）。確認後移除
+  // 商店頁（/popmenu/store.php）沒登入時按「啟用回饋」會送 swtich-tab，切到帳號頁
   ListenInternal("swtich-tab", tab => {
     navbar.clear()
     navbar.to(tab)
