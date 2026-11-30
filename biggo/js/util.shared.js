@@ -198,8 +198,9 @@ export function isImageSearchSupportFormat(buffer) {
     return true
   }
 
-  // Check for JPEG
-  if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[bytes.length - 2] === 0xFF && bytes[bytes.length - 1] === 0xD9) {
+  // Check for JPEG：只看開頭的 SOI 與第一個 marker（FF D8 FF）。
+  // 不檢查結尾的 FF D9：相機、CDN 常在 EOI 後面多塞資料，解碼器都吃得下，檢查結尾會把這些正常圖片擋掉
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
     return true
   }
 
