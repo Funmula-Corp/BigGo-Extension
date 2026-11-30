@@ -6,6 +6,11 @@ import { getFilePath } from "./frontend/util"
 
 const rev = Receiver.getReceiver(Receiver)
 
+// 以圖搜尋面板開之前，內容腳本先問前端程式有沒有載入（imageMarker.openPanel）
+rev.onMessage("is_ready", (_, reply) => {
+  reply(true)
+})
+
 rev.onMessage("open_store_desc", data => {
   StoreDescPopup.build(data)
 })

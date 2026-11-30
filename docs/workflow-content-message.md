@@ -156,6 +156,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `cashback` | `mark_activity` | 更新返現活動 timestamp |
 | `cashback` | `cancel_cashback` | 取消返現 |
 | `config` | `set_drag_config` | 儲存拖拽位置 |
+| `config` | `set_config_from_server` | 設定頁（member/account）送來的整份設定，只把有變的開關記到 GA |
 | `pop` | `update_icon` | 更新 icon |
 
 ---
@@ -169,6 +170,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `open_mlt` | 開啟 MLT 推薦元件 |
 | `open_store_desc` | 開啟商店資訊 |
 | `open_store_detail` | 開啟商店詳情 |
+| `is_ready` | 問前端程式是否已載入（以圖搜尋面板，`FrontendSender.post`） |
 
 ### Frontend → Content（content.listener.js）
 

@@ -3,7 +3,7 @@ import msg from "../content/messenger"
 import { getSiteList } from "@shared/sites"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { isLogin, getUserProfile } from "@shared/user"
-import { isOverShowPopupDoc, increasePopupDocShow, getMLTHiddenSites, showMLTSite } from "@shared/status"
+import { isOverShowPopupDoc, increasePopupDocShow, getMLTFold, openMLTFold, closeMLTFold, getMLTHiddenSites, showMLTSite } from "@shared/status"
 import { isActivity } from "@shared/cashback"
 import { getConfig } from "@shared/config"
 import { arrayBufferToBase64, getNindexRegion } from "@/util.shared"
@@ -114,6 +114,17 @@ export default function(){
     async is_login(_, postMessage) {
       postMessage(await isLogin())
     },
+    // 設定頁（member/account）的「相似商品預設展開／收合」
+    async get_mlt_fold(_, postMessage) {
+      postMessage(await getMLTFold())
+    },
+    async set_mlt_fold(status) {
+      if(status === "open") {
+        openMLTFold()
+      }else{
+        closeMLTFold()
+      }
+    },
     // 設定頁用：列出使用者選了「不要顯示相似商品」的網站，最近隱藏的排前面
     async get_mlt_hidden_sites(_, postMessage) {
       const hidden = await getMLTHiddenSites()
@@ -141,6 +152,10 @@ export default function(){
     },
     async show_doc() {
       increasePopupDocShow()
+    },
+    // 設定頁（member/account）改設定時送來整份設定
+    set_config(config) {
+      msg.send("config", "set_config_from_server", config)
     },
     // 【待移除】popup 的商店頁（extension.biggo.com /popmenu/store.php）2026-11-30 放棄，新版外掛不會再開它；popup 首頁的熱門商店 2026-11-29 拿掉後沒有頁面在用。等舊版外掛淘汰、確認沒有頁面再送這則訊息後移除
     async get_hotlist_store(region, postMessage) {

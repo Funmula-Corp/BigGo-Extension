@@ -17,6 +17,7 @@ import { i18n } from "./util.shared"
 import { getUserProfile } from "@shared/user"
 import { isActivity } from "@shared/cashback"
 import { getId } from "@background/domain"
+import { installContextMenu } from "@background/contextMenu"
 import { getUnionMapFromList } from "@core/union"
 import installationTracker from './libs/installationTracker'
 
@@ -272,6 +273,18 @@ receiver.config = (() => {
   return {
     set_drag_config(config) {
       Config.setDragConfig(config)
+    },
+    // 設定頁（遠端網頁）撥開關或改地區時會送來整份設定；頁面載入時也會靜默同步一次，所以只記有變的那幾個
+    async set_config_from_server(config) {
+      const before = (await Config.getConfig()).pageFeature
+      await Config.setConfigFromServer(config)
+      const after = (await Config.getConfig()).pageFeature
+      for(const key of Object.keys(after)) {
+        if(before[key] !== after[key]) {
+          ga("settings", "change", `${key}=${after[key] === true ? "on" : after[key] === false ? "off" : after[key]}`)
+        }
+      }
+      installContextMenu()
     }
   }
 })()
