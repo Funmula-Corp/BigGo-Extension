@@ -38,6 +38,9 @@
   let siteName = $state("")
   let hiddenTimer = null
   const HIDDEN_NOTICE_MS = 8000
+  // 等後端回應的上限。post() 本身不會逾時：背景頁的請求 10 分鐘才放棄，擴充功能更新後訊息也可能
+  // 永遠沒有回應，以圖搜尋面板同時打 get_mlt 還會蓋掉這邊的回應 callback。超過就當成失敗，讓使用者重試
+  const LOAD_TIMEOUT_MS = 15000
 
   let group = $derived(chunk(mlt, pageItemCount))
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
@@ -108,7 +111,7 @@
 
   function open(e) {
     if (loadError) {
-      retry()
+      retry(e)
       return
     }
     if (!lock) {
@@ -191,7 +194,10 @@
   }
 
   async function getData() {
-    const data = await post("get_mlt", { nindex, id })
+    let timer
+    const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), LOAD_TIMEOUT_MS) })
+    const data = await Promise.race([post("get_mlt", { nindex, id }), timeout])
+    clearTimeout(timer)
     return {
       // 背景頁請求失敗會回 { error: true }；舊的背景頁失敗時不回應，收到的是 undefined
       error: !data || !!data.error,
@@ -297,16 +303,25 @@
     }
   }
 
-  // 失敗後使用者點了提示或按鈕：再要一次，有結果就直接展開（使用者就是想看）
-  async function retry() {
+  // 失敗後使用者點了提示或按鈕：再要一次，有結果就直接展開（使用者就是想看，跟點按鈕展開走同一條路）
+  async function retry(e) {
     if (loading) return
+    // await 之後事件的 currentTarget 會變成 null，焦點要搬到哪裡要先記下來（只有鍵盤操作才搬，同 focusAfter）
+    const root = e && e.detail === 0 ? e.currentTarget?.getRootNode?.() : null
     loading = true
     loadError = false
-    await load()
-    loading = false
-    if (!lock) {
-      isClose = false
-      send("set_mlt_open")
+    try {
+      await load()
+    } finally {
+      loading = false
+    }
+    // 又失敗就停在重試提示，等使用者再點；不要在這裡呼叫 open()，它看到 loadError 會再重試、變成迴圈
+    if (lock) return
+    isClose = false
+    send("set_mlt_open")
+    if (root) {
+      await tick()
+      root.querySelector(".items [role=link]")?.focus()
     }
   }
 
@@ -373,7 +388,7 @@
         <img onclick={open} onkeydown={keyClick} role="button" tabindex="0" aria-label={triggerLabel} src={translate.img?.trigger} height="42" alt="" class:dim={lock && !loadError && !loading}>
         <!-- 提示一直顯示，點它跟點按鈕一樣（展開，失敗時重試）。沒有類似商品時點了沒反應，所以不給手指游標 -->
         {#if tipText}
-          <div class="tip show" class:cheaper={!loading && !loadError && cheaperCount > 0} class:empty={lock && !loadError && !loading} onclick={open}>
+          <div class="tip show" class:cheaper={!loading && !loadError && cheaperCount > 0} class:empty={lock && !loadError} onclick={open}>
             {tipText}
           </div>
         {/if}
