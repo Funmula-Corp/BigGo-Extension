@@ -192,9 +192,13 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
     refresh()
   }
 
-  function setTarget(value) {
+  function clampTarget(value) {
     const { price } = getData()
-    state.target = Math.max(1, Math.min(Math.floor(+value) || 0, Math.max(1, price - 1)))
+    return Math.max(1, Math.min(Math.floor(+value) || 0, Math.max(1, price - 1)))
+  }
+
+  function setTarget(value) {
+    state.target = clampTarget(value)
     render()
   }
 
@@ -250,18 +254,39 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
 
     // edit
     const step = stepOf(price)
-    const diff = price - state.target
-    const valid = state.target > 0 && diff > 0
     const five = Math.max(1, Math.floor(price * 0.95))
+    const hint = el("div")
+    const startBtn = el("button", { type: "button", class: "primary", onclick: save }, i18n("price_watch_start"))
+    // 只更新提示與「開始通知」能不能按，不重畫整個面板
+    const refreshHint = () => {
+      const diff = price - state.target
+      const valid = state.target > 0 && diff > 0
+      hint.className = valid ? "muted" : "warn"
+      // Safari 的 i18n 代入很挑：$N 前面要是空白（或在開頭），兩個 $N 之間至少隔三個字，否則參數不會代入、甚至吃掉前一個字。
+      // 所以百分比符號跟著數字一起傳，訊息寫成「…$1（省 $2）」
+      hint.textContent = valid
+        ? i18n("price_watch_hint_diff", [money(diff), `${Math.max(1, Math.round(diff / price * 100))}%`])
+        : i18n("price_watch_hint_invalid")
+      startBtn.disabled = !valid || state.busy
+    }
+    // 離開欄位或按 Enter：把數字限制在範圍內，寫回欄位
+    const applyTyped = node => {
+      state.target = clampTarget(node.value)
+      node.value = String(state.target)
+      refreshHint()
+    }
     const input = el("input", {
       type: "number", inputmode: "numeric", min: "1", max: String(Math.max(1, price - 1)), value: String(state.target),
       "aria-label": i18n("price_watch_ask"),
-      // 打字途中不重畫（會把游標弄丟），離開欄位或按 Enter 才套用
-      onchange: e => setTarget(e.target.value),
-      onkeydown: e => { if (e.key === "Enter") { setTarget(e.target.value) } e.stopPropagation() },
+      // 打字、離開欄位都不重畫整個面板：重畫會把游標弄丟，而且離開欄位發生在按下按鈕的 mousedown，
+      // 那時把按鈕換掉，這一下點擊就不見了（要按第二次）。只更新目標價、提示與按鈕狀態
+      oninput: e => { state.target = Math.floor(+e.target.value) || 0; refreshHint() },
+      onchange: e => applyTyped(e.target),
+      onkeydown: e => { if (e.key === "Enter") { applyTyped(e.target) } e.stopPropagation() },
       onkeyup: e => e.stopPropagation(),
       onkeypress: e => e.stopPropagation(),
     })
+    refreshHint()
 
     return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
       el("div", { class: "title" }, i18n("price_watch_ask")),
@@ -270,17 +295,13 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
         el("div", { class: "field" }, [el("span", {}, getData().symbol || ""), input]),
         el("button", { type: "button", class: "step", "aria-label": i18n("price_watch_plus", [String(step)]), onclick: () => setTarget(state.target + step) }, "+"),
       ]),
-      // Safari 的 i18n 代入很挑：$N 前面要是空白（或在開頭），兩個 $N 之間至少隔三個字，否則參數不會代入、甚至吃掉前一個字。
-      // 所以百分比符號跟著數字一起傳，訊息寫成「…$1（省 $2）」
-      el("div", { class: valid ? "muted" : "warn" }, valid
-        ? i18n("price_watch_hint_diff", [money(diff), `${Math.max(1, Math.round(diff / price * 100))}%`])
-        : i18n("price_watch_hint_invalid")),
+      hint,
       el("div", { class: "chips" }, [
         low > 0 && low < price && el("button", { type: "button", class: "chip", onclick: () => setTarget(low) }, i18n("price_watch_preset_low", [money(low)])),
         el("button", { type: "button", class: "chip", onclick: () => setTarget(five) }, i18n("price_watch_preset_5", [money(five)])),
       ]),
       el("div", { class: "row" }, [
-        el("button", { type: "button", class: "primary", disabled: !valid || state.busy ? "" : false, onclick: save }, i18n("price_watch_start")),
+        startBtn,
         el("button", { type: "button", class: "secondary narrow", onclick: close }, i18n("price_watch_cancel")),
       ]),
     ])
