@@ -42,9 +42,18 @@ export function toPrice(value) {
 }
 
 /**
+ * price 是已知的價格而且比 currentPrice 低。0 或負數是後端沒有價格，不能當成比較便宜。
+ * @param {number} price
+ * @param {number} currentPrice
+ */
+function isLowerPrice(price, currentPrice) {
+  return price > 0 && price < currentPrice
+}
+
+/**
  * 這一筆是不是比使用者正在看的商品便宜。只比價格，不管是不是同款：
  * 不同款但更便宜的商品（例如別的品牌的衛生紙）一樣有參考價值。
- * 拿不到目前商品的價格、或這一筆的價格轉不成數字時回 false。
+ * 拿不到目前商品的價格、或這一筆沒有價格（轉不成數字、0）時回 false。
  *
  * @param {{price: number|string}|null|undefined} item
  * @param {{price: number|string}|null|undefined} current 目前商品（後端回傳的 current）
@@ -52,7 +61,7 @@ export function toPrice(value) {
  */
 export function isCheaperThanCurrent(item, current) {
   const currentPrice = toPrice(current?.price)
-  return currentPrice > 0 && toPrice(item?.price) < currentPrice
+  return currentPrice > 0 && isLowerPrice(toPrice(item?.price), currentPrice)
 }
 
 /**
@@ -81,7 +90,7 @@ export function promoteCheaperSame(items, current) {
     return [...items]
   }
 
-  const isCheaperSame = item => item?.match === "same" && toPrice(item?.price) < currentPrice
+  const isCheaperSame = item => item?.match === "same" && isLowerPrice(toPrice(item?.price), currentPrice)
   const promoted = items.filter(isCheaperSame)
   if(promoted.length === 0) {
     return [...items]
@@ -114,7 +123,7 @@ export function pickCheapestKey(items, current) {
     let bestPrice = Infinity
     for(const item of items) {
       const price = toPrice(item?.price)
-      if(item?.match === "same" && price < currentPrice && price < bestPrice) {
+      if(item?.match === "same" && isLowerPrice(price, currentPrice) && price < bestPrice) {
         best = item
         bestPrice = price
       }
@@ -124,5 +133,5 @@ export function pickCheapestKey(items, current) {
   }
 
   // c. 還沒有同款判斷（清單不會被 promoteCheaperSame 重排，第一筆就是最便宜的）：第一筆比目前便宜才貼
-  return toPrice(items[0]?.price) < currentPrice ? itemKey(items[0]) : null
+  return isLowerPrice(toPrice(items[0]?.price), currentPrice) ? itemKey(items[0]) : null
 }
