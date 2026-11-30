@@ -68,6 +68,17 @@
   cursor: pointer;
 }
 
+/* 沒有類似商品：按鈕調淡、提示改灰字，點了不會展開，所以不給手指游標 */
+.trigger img.dim {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.trigger .tip.empty {
+  color: #6b7680;
+  cursor: default;
+}
+
 .menu {
   background-color: #00b5b7;
   color: #fff;

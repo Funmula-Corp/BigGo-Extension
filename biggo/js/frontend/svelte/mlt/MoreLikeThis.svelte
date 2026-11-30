@@ -6,7 +6,7 @@
   import { getFilePath } from "../../util"
   import useTranslate from "./useTranslate"
   import Item from "./Item.svelte"
-  import { SHOW_SAME_BADGE, itemKey, pickCheapestKey, promoteCheaperSame, isCheaperThanCurrent } from "./cheapest"
+  import { SHOW_SAME_BADGE, itemKey, pickCheapestKey, promoteCheaperSame, countsAsCheaper } from "./cheapest"
   import { onMount, tick } from "svelte"
 
   let { nindex, id } = $props()
@@ -18,6 +18,9 @@
   let page = $state(1)
   let pageItemCount = 5
   let lock = $state(false)
+  // 跟後端要資料失敗（網路、伺服器錯誤）。跟「真的沒有類似商品」分開，失敗時點一下可以重試
+  let loadError = $state(false)
+  let loading = $state(false)
   let show = $state(false)
   let cheapestImg = $state("https://extension.biggo.com/images/extension/ic_cheapest_en@2x.png")
   let scrolling = $state(false)
@@ -40,14 +43,20 @@
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
   // 哪一筆貼「最低價」圖示。目前關閉（SHOW_SAME_BADGE，原因見 ./cheapest.js），所以永遠是 null
   let cheapestKey = $derived(SHOW_SAME_BADGE ? pickCheapestKey(mlt, current) : null)
-  // 有幾筆比目前商品便宜（只比價格）。收合時用它決定要不要主動顯示提示
-  let cheaperCount = $derived(mlt.filter(item => isCheaperThanCurrent(item, current)).length)
+  // 有幾筆值得標成「更便宜」（第一層比目前便宜的，加上第二層裡的同款；規則在 ./cheapest.js）
+  let cheaperCount = $derived(mlt.filter(item => countsAsCheaper(item, current)).length)
+  // 收合時的提示。一直顯示，不用等滑鼠移上去：使用者看不到就不知道這裡有東西，
+  // 沒結果或失敗時也要說清楚，不然會以為外掛壞了
+  let tipText = $derived.by(() => {
+    const t = translate.text || {}
+    if (loading) return t.mlt_loading || ""
+    if (loadError) return t.mlt_load_failed || ""
+    if (cheaperCount > 0 && t.x_cheaper) return t.x_cheaper.replace("%s", cheaperCount)
+    if (mlt.length > 0) return t.mlt_x_product_total?.replace("%s", mlt.length) || ""
+    return t.no_mlt_result || ""
+  })
   // 收合按鈕給螢幕閱讀器念的說明：跟畫面上的提示同一句
-  let triggerLabel = $derived(
-    cheaperCount > 0 && translate.text?.x_cheaper
-      ? `BigGo ${translate.text.x_cheaper.replace("%s", cheaperCount)}`
-      : `BigGo ${(mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result) || ""}`
-  )
+  let triggerLabel = $derived(`BigGo ${tipText}`)
 
   let turnPageItem = $derived.by(() => {
     if (scrollDirection === "right") {
@@ -98,6 +107,10 @@
   }
 
   function open(e) {
+    if (loadError) {
+      retry()
+      return
+    }
     if (!lock) {
       isClose = false
       send("set_mlt_open")
@@ -180,6 +193,8 @@
   async function getData() {
     const data = await post("get_mlt", { nindex, id })
     return {
+      // 背景頁請求失敗會回 { error: true }；舊的背景頁失敗時不回應，收到的是 undefined
+      error: !data || !!data.error,
       items: data && data.found && data.more || [],
       // 目前商品（後端 opt=current 才有）；沒有類似商品時也可能有值
       current: data && data.current || null,
@@ -189,7 +204,7 @@
   function openPage(item) {
     window.open(item.url)
     // 點了比目前便宜的：BigGo 剛幫上忙，之後可以邀請評分（規則在 core/shared/reviewPrompt.js）
-    if (isCheaperThanCurrent(item, current)) {
+    if (countsAsCheaper(item, current)) {
       send("review_moment", "mlt_cheaper_click")
     }
     // 只記點了哪個店家，不送網址：導購網址裡有商品 id（比照 product_page 等事件不送商品 id 的做法）
@@ -268,6 +283,33 @@
     }
   })
 
+  // 取資料。沒有結果或失敗時鎖住、收合；有結果就解鎖
+  async function load() {
+    const data = await getData()
+    // 便宜的同款提到最前面，其餘維持後端的順序（更便宜的非同款一樣有參考價值，不往後擠）
+    mlt = promoteCheaperSame(data.items, data.current)
+    current = data.current
+    page = 1
+    loadError = data.error && mlt.length === 0
+    lock = mlt.length === 0
+    if (lock) {
+      isClose = true
+    }
+  }
+
+  // 失敗後使用者點了提示或按鈕：再要一次，有結果就直接展開（使用者就是想看）
+  async function retry() {
+    if (loading) return
+    loading = true
+    loadError = false
+    await load()
+    loading = false
+    if (!lock) {
+      isClose = false
+      send("set_mlt_open")
+    }
+  }
+
   function safariLeaveHover() {
     if (!isSafariFlag) return
     setTimeout(() => {
@@ -287,17 +329,9 @@
     formatter = new Intl.NumberFormat([nindexRegion, "us"])
     region = nindexRegion
 
-    const data = await getData()
-    // 便宜的同款提到最前面，其餘維持後端的價格順序（更便宜的非同款一樣有參考價值，不往後擠）
-    promoteCheaperSame(data.items, data.current).forEach(item => mlt.push(item))
-    current = data.current
+    await load()
 
     cheapestImg = await getCheapestImg()
-
-    if (mlt.length === 0) {
-      lock = true
-      isClose = true
-    }
 
     if (await isFold()) {
       isClose = true
@@ -336,15 +370,11 @@
       <div class="trigger" class:menu-open={menuOpen}>
         <button type="button" class="more-btn" aria-label={translate.text?.more_options} title={translate.text?.more_options} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>⋯</button>
         {#if menuOpen}{@render moreMenu(false)}{/if}
-        <img onclick={open} onkeydown={keyClick} role="button" tabindex="0" aria-label={triggerLabel} src={translate.img?.trigger} height="42" alt="">
-        {#if cheaperCount > 0 && translate.text?.x_cheaper}
-          <!-- 有更便宜的才主動顯示（不用 hover），點它也能展開；沒有的時候維持原本 hover 才出現的總筆數 -->
-          <div class="tip show cheaper" onclick={open}>
-            {translate.text.x_cheaper.replace("%s", cheaperCount)}
-          </div>
-        {:else}
-          <div class="tip">
-            {mlt.length > 0 ? translate.text?.mlt_x_product_total?.replace("%s", mlt.length) : translate.text?.no_mlt_result}
+        <img onclick={open} onkeydown={keyClick} role="button" tabindex="0" aria-label={triggerLabel} src={translate.img?.trigger} height="42" alt="" class:dim={lock && !loadError && !loading}>
+        <!-- 提示一直顯示，點它跟點按鈕一樣（展開，失敗時重試）。沒有類似商品時點了沒反應，所以不給手指游標 -->
+        {#if tipText}
+          <div class="tip show" class:cheaper={!loading && !loadError && cheaperCount > 0} class:empty={lock && !loadError && !loading} onclick={open}>
+            {tipText}
           </div>
         {/if}
       </div>
@@ -364,7 +394,7 @@
         <div class="items" data-page={page} data-scrolling={scrolling ? 1 : 0} data-sd={scrollDirection} onmouseleave={safariLeaveHover}>
           {#if pageItem}
             {#each pageItem as item (item)}
-              <Item {item} {region} {cheapestImg} isCheapest={itemKey(item) === cheapestKey} isCheaper={isCheaperThanCurrent(item, current)} cheaperText={translate.text?.cheaper} onopen={openPage} />
+              <Item {item} {region} {cheapestImg} isCheapest={itemKey(item) === cheapestKey} isCheaper={countsAsCheaper(item, current)} cheaperText={translate.text?.cheaper} onopen={openPage} />
             {/each}
           {/if}
           <div class="bloom">&nbsp;</div>

@@ -122,8 +122,16 @@
 		}
 	},
 	"no_mlt_result": {
-		"message": "No result",
-		"description": ""
+		"message": "No similar products yet",
+		"description": "More Like This：收合時的提示，這件商品沒有類似商品"
+	},
+	"mlt_load_failed": {
+		"message": "Couldn't load. Click to retry",
+		"description": "More Like This：收合時的提示，跟後端要類似商品失敗，點了會重試"
+	},
+	"mlt_loading": {
+		"message": "Loading…",
+		"description": "More Like This：重試時的提示"
 	},
 	"mlt_x_product_total": {
 		"message": "$word$ similar products",
