@@ -6,6 +6,12 @@ import storage, { STORAGE_KEY_ACCOUNT_TOKEN, STORAGE_KEY_SITES, STORAGE_KEY_EC_L
 import { getNindexRegion } from "@/util.shared"
 import fallbackSites from "@/sites.json"
 import { isLogin as getIsLogin } from "@/core/shared/user"
+import { isExtStateFresh } from "./extState"
+
+// 伺服器回應有附帶狀態（extState.js）時，清單和登入狀態有變會馬上知道，定期檢查只是保險
+const DAY = 1000 * 60 * 60 * 24
+// 伺服器還沒附帶狀態時，登入狀態維持原本的 30 分鐘：在別台裝置登出、session 過期，只能靠定期確認發現
+const LOGIN_CHECK_WITHOUT_EXT_STATE = 1000 * 60 * 30
 
 // TODO 或許可以把API隔開來當一個庫
 // geoip 只用來選使用者地區/語言，非位置追蹤
@@ -135,8 +141,8 @@ export async function updateSitesMap(sites) {
 
 export async function syncSitesProcess(force=false) {
   try {
-    // 6 hr
-    const CACHE_EXPIRE_TIME = 1000 * 60 * 60 * 6
+    // 6 hr；伺服器會通知版本變動時改成每天保險一次
+    const CACHE_EXPIRE_TIME = await isExtStateFresh() ? DAY : 1000 * 60 * 60 * 6
     // check last get data time
     const lastTime = await storage.getItem("ec_last_time")
     const isFirstTime = !lastTime
@@ -172,7 +178,10 @@ export async function getMemberData(force=false) {
 
 export async function syncLoginProcess(force=false) {
   try {
-    const TIMEOUT = 1000 * 60 * 30
+    // 登入、登出由事件觸發（biggo.js 的導航監聽、extState.js），這裡每天保險確認一次；
+    // 伺服器還沒附帶狀態時維持 30 分鐘。
+    // 不是為了保持登入：extension.biggo.com 的 session 是 30 天滑動續期，打任何 API 都會續
+    const TIMEOUT = await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
     // flag
     const loginStatus = await storage.getItem(STORAGE_KEY_LOGIN)
     const loginLast = await storage.getItem(STORAGE_KEY_LOGIN_LAST_TIME, 0)
@@ -267,7 +276,8 @@ export async function updateECList() {
 }
 
 export async function syncECListProcess(force=false) {
-  const CACHE_EXPIRE_TIME = 1000 * 60 * 60 * 3
+  // 3 hr；伺服器會通知版本變動時改成每天保險一次
+  const CACHE_EXPIRE_TIME = await isExtStateFresh() ? DAY : 1000 * 60 * 60 * 3
 
   const lastUpdate = await storage.getItem("ec_list_update_at", 0)
   const isOverTime = Date.now() - +lastUpdate > CACHE_EXPIRE_TIME
@@ -292,19 +302,30 @@ export async function getLastLoginList() {
   return getJson(`https://${process.env.ACCOUNT_DOMAIN}/api/get_loginlist.php`)
 }
 
+/**
+ * 跟 account.biggo.com 要登入 token；有 token 就拿去 extension.biggo.com 換 session。
+ *
+ * 登入是事件觸發的（force=true）：登入頁的導航、login_list cookie 被改寫、伺服器回應的登入狀態
+ * 跟本機不一樣。沒有 force 時只在從沒查過、或超過間隔時查一次：伺服器有附帶狀態時一天，
+ * 還沒有時維持 30 分鐘（沒有別的方法發現在別台裝置登出）。
+ *
+ * 30 分鐘的間隔：MV3 的背景頁閒置 30 秒就會被關掉，之後一有事件就重新啟動並呼叫這裡，
+ * 所以不論有沒有登入，每個開著瀏覽器的使用者一天最多會打 48 次 get_token.php（已登入還要再加 login.php）。
+ * 這不是為了保持登入：extension.biggo.com 的 session 是 30 天滑動續期，account 的 session 是 180 天。
+ * 查到沒有 token 也算查過。登出時 clearAccountToken 會清掉時間，下次一定重查。
+ */
 export async function syncAccountToken(force=false) {
-  const CACHE_EXPIRE_TIME = 1000 * 60 * 30
-
   const lastUpdate = await storage.getItem("sync_token_update_at", 0)
-  const isOverTime = Date.now() - +lastUpdate > CACHE_EXPIRE_TIME
+  const interval = await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
+  const isOverTime = !lastUpdate || Date.now() - +lastUpdate > interval
   let token = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
 
   console.log("[BigGo login] syncAccountToken force:", force, "isOverTime:", isOverTime, "hasCachedToken:", !!(token && token !== "[]"))
 
-  if(!token || isOverTime || force) {
+  if(isOverTime || force) {
     const url = `https://${process.env.ACCOUNT_DOMAIN}/api/get_token.php`
-    // get_token.php 回傳帶引號的字串（未登入時是 `""`）；去引號/空白正規化後儲存，
-    // 空字串即代表未登入。這樣下方判斷與儲存值一致，不會被引號字元騙過。
+    // get_token.php 回傳 JSON：已登入是帶引號的 token 字串，未登入是 `[]`（account 那邊是 json_encode(array())）。
+    // 去引號／空白後儲存，所以未登入存的是 "[]"，下面都要把 "[]" 當成沒有 token。
     token = (await getText(url) + "").replaceAll(/\"/g, "").trim()
     console.log("[BigGo login] get_token.php => hasToken:", !!(token && token !== "[]"))
     await storage.setObject({
