@@ -1,5 +1,5 @@
 import { base64ToArrayBuffer, isImageSearchSupportFormat, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
-import { getRegion, getRegionDomain } from "@shared/region"
+import { getRegion } from "@shared/region"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 
 /**
@@ -13,6 +13,8 @@ const DETECT_URL = "https://api.biggo.com/openapi/v1/image/mediapipe"
 const SIMILAR_URL = "https://api.biggo.com/api/v1/search/similar_image"
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_ITEMS = 60
+// 以圖搜尋只有台灣站有（見 isSupportImageSearch），結果頁跟上傳端點同一個網域，不跟著使用者的地區走
+const RESULT_ORIGIN = new URL(IMAGE_SEARCH_UPLOAD_URL).origin
 
 async function fetchJson(url, options = {}, timeoutMs = 20000) {
   const controller = new AbortController()
@@ -118,7 +120,7 @@ export async function upload(src) {
     width: size.width,
     height: size.height,
     region,
-    moreUrl: `https://${getRegionDomain(region)}/imgsearch/${res.key}`,
+    moreUrl: `${RESULT_ORIGIN}/imgsearch/${encodeURIComponent(res.key)}`,
   }
 }
 
@@ -169,9 +171,19 @@ export async function similar({ key, xywh, region, exclude } = {}) {
     return null
   }
 
+  // 同一件商品可能因為有好幾張相似的圖而出現不只一次；面板用 nindex + id 當 key，重複會讓清單壞掉
+  const seen = new Set()
   const list = res.list
     .filter(item => item && item.nindex && item.oid && !item.is_offline && !item.is_notfound)
     .filter(item => !(exclude && item.nindex === exclude.nindex && String(item.oid) === String(exclude.id)))
+    .filter(item => {
+      const key = `${item.nindex}\n${item.oid}`
+      if(seen.has(key)) {
+        return false
+      }
+      seen.add(key)
+      return true
+    })
     .slice(0, MAX_ITEMS)
     .map(item => ({
       nindex: item.nindex,
