@@ -39,6 +39,29 @@ npm run bundle         # 將 dist/ 壓成 zip
 npm run bundle:all     # 建置所有變體並各自壓成 zip
 ```
 
+### 下 tag 自動打包
+
+推 `v*` tag 時，[`.github/workflows/release.yml`](../.github/workflows/release.yml) 會建置 Chrome（MV3）和 Firefox（MV2）版。產出的 zip 連同 AMO 審核要附的原始碼 zip，一起放在那次 run 的 artifact：
+
+```bash
+# 先把 package.json 的 version 改成 3.2.13，合併進 main
+git tag v3.2.13
+git push origin v3.2.13
+```
+
+- tag 必須是 `v` 加上 `package.json` 的 version，對不上就會失敗。
+- GA 設定從 repository secret 帶入（Settings → Secrets and variables → Actions）：
+
+| Secret | 必填 | 內容 |
+| --- | --- | --- |
+| `GA_API_SECRET` | 是 | 同下方[環境變數](#環境變數)表 |
+| `GA_MEASUREMENT_ID` | 是 | 同下方[環境變數](#環境變數)表 |
+| `ENV_FILE` | 否 | 整份 `.env` 的內容，給其他建置變數用。跟上面兩個重複時，以上面兩個為準 |
+
+GA 的兩個值可以單獨設，也可以寫在 `ENV_FILE` 裡；缺任何一個，workflow 都會失敗，以免打包出不回報事件的正式版。也可以在 Actions 頁手動執行，先確認 secret 有設好（手動執行不檢查 tag）。
+
+Safari 版要用 Xcode 建置和簽署，不在這個 workflow 裡。
+
 ## 設定
 
 ### 環境變數
@@ -67,7 +90,7 @@ cp .env.example .env
 GA_API_SECRET=xxxxxxxx GA_MEASUREMENT_ID=G-XXXXXXXXXX npm run build
 ```
 
-正式部署時，請透過 CI/CD 的機密儲存注入這些值，**不要** commit 進版本庫。
+正式部署時，請透過 CI/CD 的機密儲存注入這些值，**不要** commit 進版本庫。本 repo 的做法見[下 tag 自動打包](#下-tag-自動打包)。
 
 ### 後端 host
 
