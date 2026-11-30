@@ -1,4 +1,6 @@
 import * as FrontendSender from "../prototype/Sender/frontend"
+import Receiver from "../prototype/Receiver/index"
+import ContentReceiver from "../prototype/Receiver/content"
 import { send } from "./messenger"
 import { ga } from "./util"
 
@@ -85,8 +87,9 @@ function createHoverBtn() {
 
   // 結果直接在這一頁的面板裡顯示（frontend/svelte/imageSearch），不再跳新分頁。
   // 面板自己會顯示「搜尋中」，同一張圖重複點也只會搜尋一次。
-  btn.addEventListener("click", async () => {
-    if (!currentImg) return
+  btn.addEventListener("click", async (e) => {
+    // 按鈕在頁面的 DOM 裡，網頁的腳本也能對它 dispatch 假的 click；只理會使用者真的點的
+    if (!e.isTrusted || !currentImg) return
     const src = getSrcFromImg(currentImg)
     ga("image_search", "page_click")
     if (!(await openPanel(src))) {
@@ -123,6 +126,54 @@ export function setProduct(nindex, id) {
   product = nindex && id ? { nindex, id } : null
 }
 
+/*
+ * 以圖搜尋面板（注入頁面的前端程式）透過 window.postMessage 跟這裡溝通，頁面上任何腳本都能送一模一樣的訊息。
+ * 所以這裡只處理「自己交給面板的圖片」，以及那張圖上傳後拿到的網址與 key；其他的一律不理。
+ * 不擋的話，網頁可以叫背景頁去抓任意網址（例如內網）的圖片、上傳到 BigGo，再從回覆拿到公開的網址。
+ */
+const MAX_REMEMBERED = 20
+const panelSources = new Set()
+const uploadedUrls = new Set()
+const uploadedKeys = new Set()
+
+function remember(set, value) {
+  if (!value) return
+  set.delete(value)
+  set.add(value)
+  while (set.size > MAX_REMEMBERED) {
+    set.delete(set.values().next().value)
+  }
+}
+
+let panelListening = false
+function listenPanel() {
+  if (panelListening) return
+  panelListening = true
+
+  const rev = Receiver.getReceiver(ContentReceiver)
+  rev.onMessage("image_search_start", async (src, reply) => {
+    if (typeof src !== "string" || !panelSources.has(src)) {
+      return reply(null)
+    }
+    const result = await send("api", "image_search_start", src)
+    if (result) {
+      remember(uploadedUrls, result.url)
+      remember(uploadedKeys, result.key)
+    }
+    reply(result)
+  })
+
+  rev.onMessage("image_search_boxes", async (url, reply) => {
+    reply(typeof url === "string" && uploadedUrls.has(url) ? await send("api", "image_search_boxes", url) : [])
+  })
+
+  rev.onMessage("image_search_similar", async (param, reply) => {
+    reply(param && uploadedKeys.has(param.key) ? await send("api", "image_search_similar", param) : null)
+  })
+
+  rev.listen()
+}
+
 /**
  * 在頁面內開以圖搜尋面板。
  * 面板由注入頁面的前端程式負責；有些網站的 CSP 會擋掉那支程式，這時回 false，呼叫端改用開新分頁的舊路。
@@ -137,6 +188,8 @@ export async function openPanel(src) {
   ])
   if (!ready) return false
 
+  listenPanel()
+  remember(panelSources, src)
   FrontendSender.send("open_image_search", { src, product })
   return true
 }
