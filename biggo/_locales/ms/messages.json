@@ -578,5 +578,17 @@
 	"price_watch_notify_is_on": {
 		"message": "You'll get a browser notification when the price is reached.",
 		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "Anda belum masuk Pembantu Beli-belah BigGo!",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "Adakah anda pasti mematikan tetingkap petuah sejarah harga?",
+		"description": ""
+	},
+	"confirm": {
+		"message": "Mengesahkan",
+		"description": ""
 	}
 }

@@ -155,7 +155,8 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `api` | `get_store_desc` | 取得商店描述 |
 | `cashback` | `mark_activity` | 更新返現活動 timestamp |
 | `cashback` | `cancel_cashback` | 取消返現 |
-| `config` | `set_drag_config` | 儲存拖拽位置 |
+| `config` | `close_page_feature` | 關閉頁面功能（價格歷史面板的「關閉歷史價格」），有登入時同步到帳號 |
+| `config` | `set_drag_config` | 儲存價格歷史面板的位置與預設顯示方式（`15sec`／`def-full`／`def-min`） |
 | `config` | `set_config_from_server` | 設定頁（member/account）送來的整份設定，只把有變的開關記到 GA |
 | `pop` | `update_icon` | 更新 icon |
 

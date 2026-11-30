@@ -570,5 +570,17 @@
 	"price_watch_notify_is_on": {
 		"message": "You'll get a browser notification when the price is reached.",
 		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "Todavía no has iniciado sesión en el Asistente de Compras de BigGo.",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "¿Estás seguro de desactivar la ventana emergente del historial de precios?",
+		"description": ""
+	},
+	"confirm": {
+		"message": "Confirmar",
+		"description": ""
 	}
 }

@@ -574,5 +574,17 @@
 	"price_watch_notify_is_on": {
 		"message": "到價時會跳出瀏覽器通知。",
 		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "您目前尚未登入 BigGo 小幫手！未來若要再次開啟此功能，請先登入之後，到個人設定中的功能設定頁，點擊重新開啟設定。",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "確定要關閉歷史價格提醒？",
+		"description": ""
+	},
+	"confirm": {
+		"message": "確定",
+		"description": ""
 	}
 }

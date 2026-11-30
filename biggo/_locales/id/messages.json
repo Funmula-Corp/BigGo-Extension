@@ -570,5 +570,17 @@
 	"price_watch_notify_is_on": {
 		"message": "You'll get a browser notification when the price is reached.",
 		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "Anda belum masuk ke Asisten Belanja BigGo",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "Apakah Anda yakin untuk mematikan pop-up riwayat harga?",
+		"description": ""
+	},
+	"confirm": {
+		"message": "Konfirmasi",
+		"description": ""
 	}
 }

@@ -3,6 +3,7 @@ import * as util from "./libs/util"
 import * as Cashback from "./libs/cashback"
 import * as Sites from "@shared/sites"
 import ImageSearch from "./libs/imageSearch"
+import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { createContext as createReportContext, reportUrl } from "@shared/reportIssue"
 import * as PriceWatch from "./libs/priceWatch"
@@ -271,6 +272,13 @@ receiver.cashback = (() => {
 
 receiver.config = (() => {
   return {
+    // 價格歷史面板設定選單的「關閉歷史價格」（content/dragIframe.js destroyDrag）
+    async close_page_feature(feature) {
+      await Config.setPageFeature({
+        [feature]: false
+      })
+      syncToServer().catch(console.error)
+    },
     set_drag_config(config) {
       Config.setDragConfig(config)
     },

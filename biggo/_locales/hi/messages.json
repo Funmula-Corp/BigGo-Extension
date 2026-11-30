@@ -570,5 +570,17 @@
 	"price_watch_notify_is_on": {
 		"message": "You'll get a browser notification when the price is reached.",
 		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "आपने अभी तक BigGo शॉपिंग असिस्टेंट  में साइन इन नहीं किया है!",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "क्या आप निश्चित रूप से मूल्य इतिहास पॉपअप बंद करना चाहते हैं?",
+		"description": ""
+	},
+	"confirm": {
+		"message": "पुष्टि",
+		"description": ""
 	}
 }

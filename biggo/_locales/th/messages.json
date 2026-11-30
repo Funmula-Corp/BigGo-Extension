@@ -570,5 +570,17 @@
 	"price_watch_notify_is_on": {
 		"message": "You'll get a browser notification when the price is reached.",
 		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "คุณยังไม่ได้เข้าสู่ระบบ BigGo ผู้ช่วยช้อปปิ้ง",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "คุณต้องการปิดหน้าต่างประวัติราคา?",
+		"description": ""
+	},
+	"confirm": {
+		"message": "ยืนยัน",
+		"description": ""
 	}
 }

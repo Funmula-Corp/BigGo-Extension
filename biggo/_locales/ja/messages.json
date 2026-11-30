@@ -570,5 +570,17 @@
 	"price_watch_notify_is_on": {
 		"message": "You'll get a browser notification when the price is reached.",
 		"description": "降價通知"
+	},
+	"close_price_history_desc": {
+		"message": "いまBigGo ヘルパーにログインしていません！この機能を再起動する場合は、アカウントメニューの機能設定へ再起動設定に進んでください。",
+		"description": ""
+	},
+	"close_price_history_tip": {
+		"message": "価格推移履歴のポップアップ通知をオフしますか？",
+		"description": ""
+	},
+	"confirm": {
+		"message": "確認",
+		"description": ""
 	}
 }
