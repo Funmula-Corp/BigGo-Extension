@@ -18,6 +18,7 @@ import "./background.listener"
 import installationTracker from './libs/installationTracker'
 import * as PriceWatch from "./libs/priceWatch"
 import ga from "./libs/ga"
+import { handleExtState } from "./libs/extState"
 
 function cacheCurrentVersion() {
   storage.setItem("version", chrome.runtime.getManifest().version)
@@ -177,6 +178,15 @@ chrome.alarms.onAlarm.addListener(alarm => {
       PriceWatch.check().catch(console.error)
       break
   }
+})
+
+// extension.biggo.com 的回應會附帶商店清單版本和登入狀態，有變才同步（見 libs/extState.js）
+util.setApiResponseObserver(res => {
+  handleExtState(res.headers.get("X-Ext-State"), {
+    syncSites: () => Sync.syncSites(true),
+    syncECList: () => Sync.syncECList(true),
+    reconcileLogin: BigGo.reconcileLogin,
+  }).catch(console.error)
 })
 
 // 降價通知：點通知要回到商品頁（背景頁每次啟動都要重新掛），並確認定時查價的鬧鐘還在

@@ -138,7 +138,14 @@ export async function redirectActiveTab(nindex, lb="") {
   })
 }
 
+// 登出的時間：登出途中（apiLogout 還沒打完）回來的伺服器回應還會說「已登入」，這段時間不要拿來重新登入
+let logoutAt = 0
+const LOGOUT_SETTLE_MS = 60 * 1000
+
 export async function logoutHandle() {
+  logoutAt = Date.now()
+  // 剛登入過也要能馬上換另一個帳號登入
+  loginSyncedAt = 0
   ga("account", "logout")
   User.setLogin(false)
   Sync.clearAccountToken()
@@ -203,8 +210,6 @@ export function bindAccountLoginListener() {
 
   console.log("[BigGo login] register login listener, rule:", JSON.stringify(rule))
 
-  // 節流flag
-  let loginFlag = false
   chrome.webNavigation.onCommitted.addListener(async (info) => {
     // 只印路徑，不印 query（登入回呼網址可能帶 token／code）
     console.log("[BigGo login] onCommitted fired:", info.url.split(/[?#]/)[0])
@@ -222,39 +227,100 @@ export function bindAccountLoginListener() {
       return
     }
 
-    if(loginFlag) {
-      console.log("[BigGo login] skip: throttled (loginFlag)")
+    await syncAfterLogin()
+  }, rule)
+
+  // account.biggo.com 每次登入成功都會改寫 login_list（這台瀏覽器登入過的帳號清單），
+  // 從哪個網站、哪條路徑登入都一樣，補上面導航規則沒涵蓋到的登入方式。
+  // 登出不會清這個 cookie，所以只用來偵測登入；登出靠導航監聽和伺服器回應的登入狀態（extState.js）
+  chrome.cookies?.onChanged?.addListener(({removed, cookie}) => {
+    if(removed || cookie?.name !== "login_list" || `${cookie.domain}`.replace(/^\./, "") !== process.env.ACCOUNT_DOMAIN) {
       return
     }
-    loginFlag = true
+    console.log("[BigGo login] login_list cookie changed")
+    syncAfterLogin().catch(console.error)
+  })
+}
 
-    // 一定要用 finally 把旗標放掉：中間任何一個請求失敗而沒放掉的話，
-    // 之後每一次登入都會被當成「處理中」略過，背景頁不重啟就不會好（MV2 是常駐背景頁，等於要重開瀏覽器）
-    try {
-      await sleep(1000)
-      const token = await Sync.syncAccountToken(true)
-      console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
-      if(token && token !== "[]") {
-        console.log("[BigGo login] token valid -> loginHandle() + send login_success")
-        loginHandle()
+// 剛登入時的同步：拿 token、換 session、更新畫面。導航和 cookie 兩個事件常常一起來，
+// 同時只跑一個，而且剛成功的不重跑。失敗（拿不到 token、請求出錯）不算，下一個事件要能重試
+let loginSyncing = false
+let loginSyncedAt = 0
+const LOGIN_SYNC_DEDUPE_MS = 30 * 1000
 
-        // send to content
-        chrome.tabs.query({currentWindow: true, active: true}, tabs => {
-          if(tabs.length) {
-            setTimeout(() => {
-              chrome.tabs.sendMessage(tabs[0].id, {type: "login_success"})
-            }, 3000)
-          }
-        })
-      } else {
-        console.log("[BigGo login] token empty/invalid -> stay logged out")
-      }
-    } catch(e) {
-      console.error("[BigGo login] sync after login failed:", e)
-    } finally {
-      loginFlag = false
+async function syncAfterLogin() {
+  if(loginSyncing || Date.now() - loginSyncedAt < LOGIN_SYNC_DEDUPE_MS) {
+    console.log("[BigGo login] skip: login sync running or just succeeded")
+    return
+  }
+  loginSyncing = true
+
+  // 一定要用 finally 把旗標放掉：中間任何一個請求失敗而沒放掉的話，
+  // 之後每一次登入都會被當成「處理中」略過，背景頁不重啟就不會好（MV2 是常駐背景頁，等於要重開瀏覽器）
+  try {
+    await sleep(1000)
+    const token = await Sync.syncAccountToken(true)
+    console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
+    if(token && token !== "[]") {
+      console.log("[BigGo login] token valid -> loginHandle() + send login_success")
+      loginSyncedAt = Date.now()
+      loginHandle()
+
+      // send to content
+      chrome.tabs.query({currentWindow: true, active: true}, tabs => {
+        if(tabs.length) {
+          setTimeout(() => {
+            chrome.tabs.sendMessage(tabs[0].id, {type: "login_success"})
+          }, 3000)
+        }
+      })
+    } else {
+      console.log("[BigGo login] token empty/invalid -> stay logged out")
     }
-  }, rule)
+  } catch(e) {
+    console.error("[BigGo login] sync after login failed:", e)
+  } finally {
+    loginSyncing = false
+  }
+}
+
+/**
+ * 伺服器回應的登入狀態跟本機不一樣時（extState.js）：重新跟 account.biggo.com 確認。
+ * - 有 token：重新換 session。本機原本是登出的，就當成剛登入
+ * - 沒有 token：本機原本是登入的，就登出（例如在別台裝置登出、帳號的 session 被清掉）
+ */
+export async function reconcileLogin(serverLogin) {
+  // 剛登出（伺服器那邊可能還沒登出完）、或登入同步正在跑／剛跑完：都不是真的不一致
+  if(Date.now() - logoutAt < LOGOUT_SETTLE_MS || loginSyncing || Date.now() - loginSyncedAt < LOGIN_SYNC_DEDUPE_MS) {
+    console.log("[BigGo login] reconcile: skip, logout or login sync in progress")
+    return
+  }
+
+  const wasLogin = !!(await User.isLogin())
+  const token = await Sync.syncAccountToken(true)
+  const hasToken = !!(token && token !== "[]")
+  console.log("[BigGo login] reconcile: wasLogin:", wasLogin, "hasToken:", hasToken, "serverLogin:", serverLogin)
+
+  if(hasToken) {
+    // syncAccountToken 已經用 token 重新換了 session；再跟伺服器要一次會員資料確認
+    const isLogin = await Sync.syncLogin(true)
+    if(isLogin && !wasLogin) {
+      loginSyncedAt = Date.now()
+      loginHandle()
+    } else if(!isLogin && wasLogin) {
+      logoutHandle()
+    }
+    return
+  }
+
+  if(wasLogin) {
+    logoutHandle()
+  }
+  // account 已經登出，extension.biggo.com 的 session 卻還說已登入（它不會自己去問 account）：
+  // 把它也登出，不然之後每個回應都會說不一致
+  if(serverLogin) {
+    User.apiLogout().catch(console.error)
+  }
 }
 
 export function bindAccountLogoutListener() {

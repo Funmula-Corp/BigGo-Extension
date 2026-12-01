@@ -2,6 +2,25 @@ import { getIdWithRegexp } from "../core/shared/eclist"
 import localStorage from "../core/shared/storage"
 import wrapQueue from "./queue"
 
+// 打 extension.biggo.com 的回應要給誰看一眼（extState.js 讀回應附帶的狀態）。
+// 用註冊的方式，不在這裡 import：extState 要呼叫 sync.js，而 sync.js 又依賴這個檔案
+let apiResponseObserver = null
+
+export function setApiResponseObserver(fn) {
+  apiResponseObserver = fn
+}
+
+function observeApiResponse(url, res) {
+  if (!apiResponseObserver || !`${url}`.startsWith(`https://${process.env.API_DOMAIN}/`)) {
+    return
+  }
+  try {
+    apiResponseObserver(res)
+  } catch (e) {
+    console.error("api response observer failed:", e)
+  }
+}
+
 export function request(url, method="GET", body="", param={}) {
   const HTTP_TIME_OUT = 1000 * 60 * 10
 
@@ -20,7 +39,10 @@ export function request(url, method="GET", body="", param={}) {
       mode: "cors",
       credentials: 'include',
       ...param
-    }).then(resolve, reject).finally(() => clearTimeout(timer))
+    }).then(res => {
+      observeApiResponse(url, res)
+      resolve(res)
+    }, reject).finally(() => clearTimeout(timer))
   })
 }
 
