@@ -76,14 +76,14 @@ async function once(key, minMs, fn) {
     return
   }
   running[key] = true
-  const storageKey = KEY_LAST_RUN + key
-  const lastRun = +(await storage.getItem(storageKey, 0)) || 0
-  if (Date.now() - lastRun < minMs) {
-    running[key] = false
-    return
-  }
-  await storage.setItem(storageKey, Date.now())
+  // storage 也可能出錯：全部包在 try 裡，旗標一定會放掉，不然這個動作要等背景頁重開才會再跑
   try {
+    const storageKey = KEY_LAST_RUN + key
+    const lastRun = +(await storage.getItem(storageKey, 0)) || 0
+    if (Date.now() - lastRun < minMs) {
+      return
+    }
+    await storage.setItem(storageKey, Date.now())
     if (await fn() === false) {
       await storage.setItem(storageKey, lastRun)
     }

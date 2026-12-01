@@ -179,7 +179,8 @@ export async function getMemberData(force=false) {
     return await getJson(url)
   }
 
-  return undefined
+  // 本機是登出、又不是強制查：不用問伺服器，就是登出
+  return false
 }
 
 export async function syncLoginProcess(force=false) {
@@ -197,8 +198,12 @@ export async function syncLoginProcess(force=false) {
     if(isFirstTime || isOverTime || force) {
       const data = await getMemberData(force)
 
-      // 請求失敗不等於登出：回 undefined，讓呼叫的人分得出來（只看真假的呼叫者不受影響）
-      if(!data) {
+      if(data === false) {
+        return false
+      }
+      // 請求失敗、或回應不是會員資料（例如伺服器出錯時回的錯誤 JSON）不等於登出：
+      // 回 undefined 讓呼叫的人分得出來（只看真假的呼叫者不受影響）
+      if(!data || typeof data.is_login === "undefined") {
         return undefined
       }
 

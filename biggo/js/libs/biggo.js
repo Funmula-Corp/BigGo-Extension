@@ -103,6 +103,10 @@ function watchLoginRedirect(tabId, targetUrl) {
     if(timer) {
       clearTimeout(timer)
     }
+    // 導購途中 login_list cookie 的事件可能已經把這次登入同步完了
+    if(loginSyncing || Date.now() - loginSyncedAt < LOGIN_SYNC_DEDUPE_MS) {
+      return
+    }
     const token = await Sync.syncAccountToken(true)
     if(token && token !== "[]") {
       // 同一次登入，login_list cookie 的事件也會來：記下剛同步過，不要再跑一次
@@ -299,34 +303,45 @@ export async function reconcileLogin(serverLogin) {
     return false
   }
 
-  const wasLogin = !!(await User.isLogin())
-  const token = await Sync.syncAccountToken(true)
-  const hasToken = !!(token && token !== "[]")
-  console.log("[BigGo login] reconcile: wasLogin:", wasLogin, "hasToken:", hasToken, "serverLogin:", serverLogin)
+  // 跟登入同步共用旗標：跑到一半時，導航或 cookie 事件來的登入同步要等它跑完
+  loginSyncing = true
+  try {
+    const wasLogin = !!(await User.isLogin())
+    const token = await Sync.syncAccountToken(true)
+    const hasToken = !!(token && token !== "[]")
+    console.log("[BigGo login] reconcile: wasLogin:", wasLogin, "hasToken:", hasToken, "serverLogin:", serverLogin)
 
-  if(hasToken) {
-    // syncAccountToken 已經用 token 重新換了 session；再跟伺服器要一次會員資料確認
-    const isLogin = await Sync.syncLogin(true)
-    // undefined 是 member.php 請求失敗：不知道狀態，什麼都不改，等下一個回應再確認
-    if(isLogin === undefined) {
+    if(hasToken) {
+      // syncAccountToken 已經用 token 重新換了 session（本機也標成登入）；再跟伺服器要一次會員資料確認
+      const isLogin = await Sync.syncLogin(true)
+      if(isLogin === undefined) {
+        // member.php 失敗，不知道伺服器怎麼說。換 session 成功了，原本登出的就照登入處理
+        // （loginHandle 會再查一次會員資料）；原本登入的不動，10 分鐘後的回應再確認
+        if(!wasLogin) {
+          loginSyncedAt = Date.now()
+          loginHandle()
+        }
+        return
+      }
+      if(isLogin && !wasLogin) {
+        loginSyncedAt = Date.now()
+        loginHandle()
+      } else if(!isLogin && wasLogin) {
+        logoutHandle()
+      }
       return
     }
-    if(isLogin && !wasLogin) {
-      loginSyncedAt = Date.now()
-      loginHandle()
-    } else if(!isLogin && wasLogin) {
+
+    if(wasLogin) {
       logoutHandle()
     }
-    return
-  }
-
-  if(wasLogin) {
-    logoutHandle()
-  }
-  // account 已經登出，extension.biggo.com 的 session 卻還說已登入（它不會自己去問 account）：
-  // 把它也登出，不然之後每個回應都會說不一致
-  if(serverLogin) {
-    User.apiLogout().catch(console.error)
+    // account 已經登出，extension.biggo.com 的 session 卻還說已登入（它不會自己去問 account）：
+    // 把它也登出，不然之後每個回應都會說不一致
+    if(serverLogin) {
+      User.apiLogout().catch(console.error)
+    }
+  } finally {
+    loginSyncing = false
   }
 }
 
