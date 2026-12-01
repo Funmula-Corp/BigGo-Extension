@@ -105,6 +105,8 @@ function watchLoginRedirect(tabId, targetUrl) {
     }
     const token = await Sync.syncAccountToken(true)
     if(token && token !== "[]") {
+      // 同一次登入，login_list cookie 的事件也會來：記下剛同步過，不要再跑一次
+      loginSyncedAt = Date.now()
       loginHandle()
     }
   }
@@ -293,7 +295,8 @@ export async function reconcileLogin(serverLogin) {
   // 剛登出（伺服器那邊可能還沒登出完）、或登入同步正在跑／剛跑完：都不是真的不一致
   if(Date.now() - logoutAt < LOGOUT_SETTLE_MS || loginSyncing || Date.now() - loginSyncedAt < LOGIN_SYNC_DEDUPE_MS) {
     console.log("[BigGo login] reconcile: skip, logout or login sync in progress")
-    return
+    // 告訴 extState.js 這次沒做事，不要占掉 10 分鐘的間隔
+    return false
   }
 
   const wasLogin = !!(await User.isLogin())
@@ -304,6 +307,10 @@ export async function reconcileLogin(serverLogin) {
   if(hasToken) {
     // syncAccountToken 已經用 token 重新換了 session；再跟伺服器要一次會員資料確認
     const isLogin = await Sync.syncLogin(true)
+    // undefined 是 member.php 請求失敗：不知道狀態，什麼都不改，等下一個回應再確認
+    if(isLogin === undefined) {
+      return
+    }
     if(isLogin && !wasLogin) {
       loginSyncedAt = Date.now()
       loginHandle()
