@@ -15,7 +15,8 @@ const STORAGE_KEY = "report_contexts"
 export const REPORT_CONTEXT_TTL = 30 * 60 * 1000
 const MAX_CONTEXTS = 10
 
-export const REPORT_FEATURES = ["mlt", "image_search", "price_history", "cashback", "site_broken", "review", "popup", "other"]
+// toolbar：工具列圖示的右鍵選單；popup：工具列圖示的 popup 底部按鈕（或 popup 裡的遠端頁面）
+export const REPORT_FEATURES = ["mlt", "image_search", "price_history", "cashback", "site_broken", "review", "popup", "toolbar", "other"]
 
 /** 只留 origin＋path：query 和 fragment 可能帶著登入狀態或個人資訊 */
 export function cleanPageUrl(url) {

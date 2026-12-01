@@ -84,7 +84,7 @@ body {
   left: 0;
   right: 0;
   z-index: 100;
-  padding: 0 76px;
+  padding: 0 40px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -96,6 +96,38 @@ body {
   cursor: pointer;
   height: 54px;
   width: 50px;
+}
+
+/* 首頁、會員兩個分頁中間的「回報問題」 */
+.footer .report {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #6b7a8c;
+  font-family: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.footer .report svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.footer .report:hover, .footer .report:focus-visible {
+  color: #02c3c3;
+  background-color: #e3f6f6;
+  outline: none;
 }
 
 .nav {

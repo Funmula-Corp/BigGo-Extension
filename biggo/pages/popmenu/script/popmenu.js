@@ -318,4 +318,14 @@ window.addEventListener("load", async (e) => {
   }
   ListenInternal("close", close)
   document.getElementById("close").addEventListener("click", close)
+
+  // 「回報問題」：背景頁記下目前這一頁、開表單新分頁。在賣場上開的 popup 一併帶賣場
+  const report = document.getElementById("report")
+  document.getElementById("report-label").textContent = chrome.i18n.getMessage("report_issue")
+  report.addEventListener("click", () => {
+    const store = nindex && `${nindex}`.includes("_") ? `${nindex}` : ""
+    msg.send("util", "open_report", {feature: "popup", nindex: store})
+    // 新分頁打開後 Chrome 會自己關掉 popup；Safari 不會，這裡自己關
+    setTimeout(close, 100)
+  })
 })
