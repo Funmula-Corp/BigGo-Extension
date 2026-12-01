@@ -1,6 +1,7 @@
 import { base64ToArrayBuffer, isImageSearchSupportFormat, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
 import { getRegion } from "@shared/region"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
+import { fetchAsUser, fetchWithTimeout } from "./siteAuth"
 
 /**
  * 以圖搜尋的三個步驟，都在背景頁做（頁面上的面板透過訊息呼叫）：
@@ -17,16 +18,16 @@ const MAX_ITEMS = 60
 const RESULT_ORIGIN = new URL(IMAGE_SEARCH_UPLOAD_URL).origin
 
 async function fetchJson(url, options = {}, timeoutMs = 20000) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    const res = await fetch(url, { ...options, signal: controller.signal })
-    return res.ok ? await res.json() : null
-  } catch(e) {
-    return null
-  } finally {
-    clearTimeout(timer)
-  }
+  return fetchWithTimeout(url, options, timeoutMs)
+}
+
+/**
+ * 上傳圖片。以圖搜尋紀錄是在上傳時寫進使用者名下的（後端看閘道驗過的 JWT 認人），
+ * 所以用使用者的身分送（見 siteAuth.js）：登出走匿名、登入一定帶有效的 JWT、換不到就匿名、整個流程有總時限
+ */
+async function postUpload(form) {
+  const res = await fetchAsUser(IMAGE_SEARCH_UPLOAD_URL, { method: "POST", body: form }, { auth: "cookie", timeoutMs: 30000 })
+  return res?.data || null
 }
 
 /**
@@ -103,7 +104,7 @@ export async function upload(src) {
   form.append("image", blob, "image.jpg")
 
   const [res, size, region] = await Promise.all([
-    fetchJson(IMAGE_SEARCH_UPLOAD_URL, { method: "POST", body: form }, 30000),
+    postUpload(form),
     measure(blob),
     getRegion(),
   ])
