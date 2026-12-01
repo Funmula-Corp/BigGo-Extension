@@ -6,9 +6,11 @@ import { STORAGE_KEY_LOGIN } from "@shared/storage"
  *
  * 主站的身分是 JWT，存在 biggo.com.tw 的 BG_AT cookie（只有 1 小時；BG_RT 是換新用的）。
  * BigGo 的 API 前面有一層閘道（istio-envoy）會先驗 JWT：過期或無效直接回 401「Jwt is expired」，請求到不了服務；
- * 沒帶 JWT 就當匿名。後端用閘道驗過的 JWT 認人，所以：
- * - 同網域（biggo.com.tw）用 cookie 帶（auth: "cookie"）
- * - 跨網域（例如 api.biggo.com，收不到 BG_AT）用 Authorization: Bearer 帶（auth: "bearer"）
+ * 沒帶 JWT 就當匿名。後端用閘道驗過的 JWT 認人。
+ *
+ * 身分一律用 Authorization: Bearer <BG_AT> 帶（從 cookie API 讀），不靠瀏覽器自己帶 cookie：
+ * BG_AT 是 SameSite=Lax，Safari 把外掛背景頁的請求當成跨站，不會帶這個 cookie（Chrome、Firefox 會帶）。
+ * 讀不到 cookie API 時才退回讓瀏覽器帶 cookie（auth: "cookie"，只適合 biggo.com.tw 本身）。
  * 主站網頁在 JWT 過期時會自己導去 /api/login.php 換新；外掛不會自動換，所以由這裡負責。
  *
  * 三個原則：
@@ -23,8 +25,8 @@ const SITE_ORIGIN = "https://biggo.com.tw"
 const DEFAULT_DEADLINE_MS = 45000
 /** 時限用完時，匿名的退路至少還能用這麼久：不然退路會一送出就逾時，等於沒有退路 */
 const ANONYMOUS_MIN_MS = 15000
-/** 換新一次（get_token.php＋login.php）最多等多久；跟呼叫端的時限無關，多個呼叫端共用同一次 */
-const REFRESH_BUDGET_MS = 16000
+/** 換新一次（get_token.php＋login.php，必要時再開分頁導航）最多等多久；跟呼叫端的時限無關，多個呼叫端共用同一次 */
+const REFRESH_BUDGET_MS = 20000
 /** 換新確定失敗（帳號中心說沒登入、或存不到 cookie）後，這段時間內直接走匿名，不要每個請求都再等一次換新。外掛的登入狀態一變就重來 */
 const REFRESH_FAIL_COOLDOWN_MS = 3 * 60 * 1000
 /** BG_AT 剩不到這麼久就先換新，不要等閘道擋了才換 */
@@ -96,7 +98,12 @@ function readSiteJwt() {
  *   cooldown：再試也不會好（帳號中心說沒登入、或 login.php 回了卻存不到 cookie），先別重試。
  *   連不上、逾時這種一時的失敗不冷卻，下一個請求照樣換新，登入者的紀錄才不會因為一次網路不穩就漏掉
  */
-async function doRefresh() {
+/**
+ * @param {string} [rejected] 剛被閘道擋掉的 JWT。被撤銷的 JWT 看 exp 還沒過期，換新後手上如果還是同一張（Safari 背景請求換不掉 cookie）
+ *   就不算換到，要繼續用分頁導航換
+ */
+async function doRefresh(rejected) {
+  const usable = site => !!site && site.fresh && site.jwt !== rejected
   const deadline = Date.now() + REFRESH_BUDGET_MS
   const text = await fetchWithTimeout(`https://${process.env.ACCOUNT_DOMAIN}/api/get_token.php`,
     { credentials: "include" }, remaining(deadline, 8000), res => res.ok ? res.text() : null)
@@ -115,17 +122,77 @@ async function doRefresh() {
     return { ok: false, cooldown: Array.isArray(parsed) }
   }
 
-  const url = `${SITE_ORIGIN}/api/login.php?token=${encodeURIComponent(token)}&url=${encodeURIComponent(`${SITE_ORIGIN}/`)}`
-  // 只要它寫的 cookie，不跟著導過去（redirect: manual 拿到的是 opaqueredirect）
-  const answered = await fetchWithTimeout(url, { credentials: "include", redirect: "manual" }, remaining(deadline, 8000),
+  const loginUrl = target => `${SITE_ORIGIN}/api/login.php?token=${encodeURIComponent(token)}&url=${encodeURIComponent(target)}`
+  // 先在背景打：只要它寫的 cookie，不跟著導過去（redirect: manual 拿到的是 opaqueredirect）
+  const answered = await fetchWithTimeout(loginUrl(`${SITE_ORIGIN}/`), { credentials: "include", redirect: "manual" }, remaining(deadline, 8000),
     async res => res.type === "opaqueredirect" || res.ok)
-  if(!answered) {
-    return { ok: false, cooldown: false }
-  }
   // 導回去不代表成功（token 無效也可能被導走）：確認真的拿到有效的 BG_AT
-  const site = await readSiteJwt()
-  const ok = site === undefined ? true : site.fresh
-  return { ok, cooldown: !ok }
+  let site = await readSiteJwt()
+  if(site === undefined) {
+    return { ok: !!answered, cooldown: false }
+  }
+  if(usable(site)) {
+    return { ok: true, cooldown: false }
+  }
+  // Safari 不存背景請求寫回來的 cookie：改成開一個不切過去的分頁真的導航過去（跟主站網頁一樣是第一方），拿到就關掉
+  if(await refreshInTab(loginUrl(`${SITE_ORIGIN}/robots.txt`), deadline, usable)) {
+    return { ok: true, cooldown: false }
+  }
+  site = await readSiteJwt()
+  const ok = usable(site)
+  return { ok, cooldown: !ok && !!answered }
+}
+
+/**
+ * 開一個背景分頁（不切過去）導航到 url，等到拿到能用的 BG_AT（usable 判斷）或時限到就關掉。
+ * @returns {Promise<boolean>} 有沒有拿到有效的 BG_AT
+ */
+function refreshInTab(url, deadline, usable) {
+  return new Promise(resolve => {
+    let tabId = null
+    let done = false
+    let poll = null
+    let timer = null
+    const closeTab = id => {
+      try {
+        chrome.tabs.remove(id, () => void chrome.runtime.lastError)
+      } catch(e) {}
+    }
+    const finish = ok => {
+      if(done) {
+        return
+      }
+      done = true
+      clearInterval(poll)
+      clearTimeout(timer)
+      if(tabId !== null) {
+        closeTab(tabId)
+      }
+      resolve(ok)
+    }
+    timer = setTimeout(() => finish(false), remaining(deadline, 8000))
+    poll = setInterval(async () => {
+      if(usable(await readSiteJwt())) {
+        finish(true)
+      }
+    }, 300)
+    try {
+      chrome.tabs.create({ url, active: false }, tab => {
+        if(chrome.runtime.lastError || !tab) {
+          finish(false)
+          return
+        }
+        // 已經結束（例如逾時）才建好的分頁，直接關掉
+        if(done) {
+          closeTab(tab.id)
+        } else {
+          tabId = tab.id
+        }
+      })
+    } catch(e) {
+      finish(false)
+    }
+  })
 }
 
 // 同時好幾個請求都需要換新時（多個分頁、右鍵選單和面板同時用），共用同一次。
@@ -140,12 +207,12 @@ try {
   })
 } catch(e) {}
 
-async function refresh(deadline) {
+async function refresh(deadline, rejected) {
   if(Date.now() - refreshFailedAt < REFRESH_FAIL_COOLDOWN_MS) {
     return false
   }
   if(!refreshing) {
-    refreshing = doRefresh().then(({ ok, cooldown }) => {
+    refreshing = doRefresh(rejected).then(({ ok, cooldown }) => {
       refreshFailedAt = cooldown ? Date.now() : 0
       return ok
     }, () => false).finally(() => {
@@ -161,7 +228,7 @@ async function refresh(deadline) {
  * @returns {Promise<{ok: boolean, jwt?: string, refreshed: boolean}>}
  *   ok：可以用使用者的身分送；jwt：有效的 BG_AT（讀不到 cookie API 時沒有，只能靠瀏覽器自己帶 cookie）；refreshed：這次有沒有換新過
  */
-async function ensureLogin(deadline, force = false) {
+async function ensureLogin(deadline, force = false, rejected) {
   if(!await isLogin()) {
     return { ok: false, refreshed: false }
   }
@@ -175,14 +242,14 @@ async function ensureLogin(deadline, force = false) {
       return { ok: true, jwt: site.jwt, refreshed: false }
     }
   }
-  if(!await refresh(deadline)) {
+  if(!await refresh(deadline, rejected)) {
     return { ok: false, refreshed: true }
   }
   site = await readSiteJwt()
   if(site === undefined) {
     return { ok: true, refreshed: true }
   }
-  return site.fresh ? { ok: true, jwt: site.jwt, refreshed: true } : { ok: false, refreshed: true }
+  return site.fresh && site.jwt !== rejected ? { ok: true, jwt: site.jwt, refreshed: true } : { ok: false, refreshed: true }
 }
 
 /**
@@ -190,7 +257,8 @@ async function ensureLogin(deadline, force = false) {
  * @param {string} url
  * @param {RequestInit} options 不要自己放 credentials 和 Authorization，這裡會依登入狀態決定
  * @param {{auth?: "cookie"|"bearer", timeoutMs?: number, deadlineMs?: number, read?: (res: Response) => Promise<any>}} opt
- *   auth：同網域（biggo.com.tw）用 cookie，跨網域用 bearer。timeoutMs 是單一請求的上限，
+ *   auth："cookie" 表示讀不到 cookie API 時可以退回讓瀏覽器帶 cookie（只適合 biggo.com.tw 本身）；"bearer" 則改走匿名。
+ *   讀得到 BG_AT 時兩種都用 Authorization: Bearer。timeoutMs 是單一請求的上限，
  *   deadlineMs 是用使用者身分嘗試（含換新）的上限；時限用完時，匿名的退路另外至少還有 15 秒
  * @returns {Promise<{status: number, data: any, asUser: boolean}|null>}
  *   data 是 read 的結果（預設：2xx 的 JSON，其他為 null）；asUser 表示這次是不是用使用者的身分送出。連線失敗或逾時回 null
@@ -200,11 +268,12 @@ export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutM
   const readBody = read || (res => res.ok ? res.json().catch(() => null) : null)
   // login 是 ensureLogin 的結果；沒給或不能用就匿名
   const send = login => {
-    const asUser = !!login?.ok && (auth === "cookie" || !!login.jwt)
+    const asUser = !!login?.ok && (!!login.jwt || auth === "cookie")
     const opts = { ...options, credentials: "omit" }
-    if(asUser && auth === "bearer") {
+    if(asUser && login.jwt) {
       opts.headers = { ...options.headers, Authorization: `Bearer ${login.jwt}` }
     } else if(asUser) {
+      // 讀不到 cookie API：只能讓瀏覽器自己帶 cookie
       opts.credentials = "include"
     }
     const budget = asUser ? remaining(deadline, timeoutMs) : Math.min(timeoutMs, Math.max(ANONYMOUS_MIN_MS, deadline - Date.now()))
@@ -221,7 +290,7 @@ export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutM
     }
     // 看起來沒過期卻是 401（例如被撤銷）：這次還沒換新過就換一次再試
     if(res.status === 401 && !login.refreshed) {
-      login = await ensureLogin(deadline, true)
+      login = await ensureLogin(deadline, true, login.jwt)
       if(login.ok) {
         const again = await send(login)
         if(!rejected(again)) {
