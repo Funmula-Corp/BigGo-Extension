@@ -1,0 +1,235 @@
+import { isLogin } from "@shared/user"
+import { STORAGE_KEY_LOGIN } from "@shared/storage"
+
+/**
+ * 用使用者在 BigGo 主站的身分打 API。以圖搜尋的上傳、之後的 AI Agent 等，要記到使用者名下的請求都走這裡。
+ *
+ * 主站的身分是 JWT，存在 biggo.com.tw 的 BG_AT cookie（只有 1 小時；BG_RT 是換新用的）。
+ * BigGo 的 API 前面有一層閘道（istio-envoy）會先驗 JWT：過期或無效直接回 401「Jwt is expired」，請求到不了服務；
+ * 沒帶 JWT 就當匿名。後端用閘道驗過的 JWT 認人，所以：
+ * - 同網域（biggo.com.tw）用 cookie 帶（auth: "cookie"）
+ * - 跨網域（例如 api.biggo.com，收不到 BG_AT）用 Authorization: Bearer 帶（auth: "bearer"）
+ * 主站網頁在 JWT 過期時會自己導去 /api/login.php 換新；外掛不會自動換，所以由這裡負責。
+ *
+ * 三個原則：
+ * 1. 外掛是登出的：直接走匿名。瀏覽器可能還留著過期的 BG_AT，帶了只會被閘道擋
+ * 2. 外掛是登入的：一定帶有效的 JWT，記到使用者名下的東西（例如以圖搜尋紀錄）才不會漏。
+ *    BG_AT 沒有（沒開過主站）或快過期就先換新；帶了還是 401（例如被撤銷）就再換一次
+ * 3. 不能卡住：換不到有效的 JWT 就改成匿名；整個流程有總時限，連線失敗或逾時直接放棄、不再重試
+ */
+
+const SITE_ORIGIN = "https://biggo.com.tw"
+/** 一次請求（含換新、重試）預設最多等多久 */
+const DEFAULT_DEADLINE_MS = 45000
+/** 時限用完時，匿名的退路至少還能用這麼久：不然退路會一送出就逾時，等於沒有退路 */
+const ANONYMOUS_MIN_MS = 15000
+/** 換新一次（get_token.php＋login.php）最多等多久；跟呼叫端的時限無關，多個呼叫端共用同一次 */
+const REFRESH_BUDGET_MS = 16000
+/** 換新確定失敗（帳號中心說沒登入、或存不到 cookie）後，這段時間內直接走匿名，不要每個請求都再等一次換新。外掛的登入狀態一變就重來 */
+const REFRESH_FAIL_COOLDOWN_MS = 3 * 60 * 1000
+/** BG_AT 剩不到這麼久就先換新，不要等閘道擋了才換 */
+const JWT_MIN_LEFT_MS = 60 * 1000
+
+/** 離期限還剩多少，但不超過 max；已經過了也給 1ms，讓請求馬上逾時結束 */
+const remaining = (deadline, max) => Math.max(1, Math.min(max, deadline - Date.now()))
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+/**
+ * 有逾時的 fetch。讀回應內容也算在逾時裡：伺服器回了 header 之後卡住，也不能讓畫面一直轉圈。
+ * @param {(res: Response) => Promise<any>} read 讀回應的方式，預設讀成 JSON（不是 2xx 回 null）
+ * @returns {Promise<any>} read 的結果；連線失敗、逾時、讀不出來都回 null
+ */
+export async function fetchWithTimeout(url, options = {}, timeoutMs = 20000, read = res => res.ok ? res.json() : null) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal })
+    return await read(res)
+  } catch(e) {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** JWT 的到期時間（毫秒）；解不開回 0 */
+function jwtExpiresAt(jwt) {
+  try {
+    const part = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")
+    const { exp } = JSON.parse(atob(part + "=".repeat((4 - part.length % 4) % 4)))
+    return +exp * 1000 || 0
+  } catch(e) {
+    return 0
+  }
+}
+
+/**
+ * 瀏覽器送到 biggo.com.tw 時會帶的 BG_AT。可能同時有好幾個（例如 biggo.com.tw 和 .biggo.com.tw 各一個），
+ * 閘道讀到哪個不一定，所以全部都要還有效才算有效。
+ * @returns {Promise<{jwt: string|null, fresh: boolean}|undefined>}
+ *   jwt 是最晚到期的那個（給 bearer 用）；沒有任何 BG_AT 時 jwt 是 null。讀不到 cookie API 回 undefined
+ */
+function readSiteJwt() {
+  return new Promise(resolve => {
+    try {
+      chrome.cookies.getAll({ url: `${SITE_ORIGIN}/`, name: "BG_AT" }, cookies => {
+        if(chrome.runtime.lastError || !Array.isArray(cookies)) {
+          resolve(undefined)
+          return
+        }
+        const list = cookies.map(c => ({ jwt: c.value, exp: jwtExpiresAt(c.value) })).sort((a, b) => b.exp - a.exp)
+        resolve({
+          jwt: list.length ? list[0].jwt : null,
+          fresh: list.length > 0 && list.every(c => c.exp - Date.now() > JWT_MIN_LEFT_MS),
+        })
+      })
+    } catch(e) {
+      resolve(undefined)
+    }
+  })
+}
+
+/**
+ * 換新主站登入：用帳號中心的 token 打 biggo.com.tw/api/login.php（主站網頁自己換新時導去的同一支），
+ * 成功會 307 導回首頁並寫回新的 BG_AT／BG_RT cookie。沒開過主站的人也會在這裡登入主站。
+ * @returns {Promise<{ok: boolean, cooldown: boolean}>} ok：換到有效的 BG_AT（讀不到 cookie API 時，login.php 有回應就算）；
+ *   cooldown：再試也不會好（帳號中心說沒登入、或 login.php 回了卻存不到 cookie），先別重試。
+ *   連不上、逾時這種一時的失敗不冷卻，下一個請求照樣換新，登入者的紀錄才不會因為一次網路不穩就漏掉
+ */
+async function doRefresh() {
+  const deadline = Date.now() + REFRESH_BUDGET_MS
+  const text = await fetchWithTimeout(`https://${process.env.ACCOUNT_DOMAIN}/api/get_token.php`,
+    { credentials: "include" }, remaining(deadline, 8000), res => res.ok ? res.text() : null)
+  if(text === null) {
+    return { ok: false, cooldown: false }
+  }
+  // 已登入是 JSON 字串（帶引號的 token），沒登入是 `[]`；其他內容（錯誤頁之類）都不當成 token
+  let parsed
+  try {
+    parsed = JSON.parse(text)
+  } catch(e) {
+    return { ok: false, cooldown: false }
+  }
+  const token = typeof parsed === "string" ? parsed.trim() : ""
+  if(!token) {
+    return { ok: false, cooldown: Array.isArray(parsed) }
+  }
+
+  const url = `${SITE_ORIGIN}/api/login.php?token=${encodeURIComponent(token)}&url=${encodeURIComponent(`${SITE_ORIGIN}/`)}`
+  // 只要它寫的 cookie，不跟著導過去（redirect: manual 拿到的是 opaqueredirect）
+  const answered = await fetchWithTimeout(url, { credentials: "include", redirect: "manual" }, remaining(deadline, 8000),
+    async res => res.type === "opaqueredirect" || res.ok)
+  if(!answered) {
+    return { ok: false, cooldown: false }
+  }
+  // 導回去不代表成功（token 無效也可能被導走）：確認真的拿到有效的 BG_AT
+  const site = await readSiteJwt()
+  const ok = site === undefined ? true : site.fresh
+  return { ok, cooldown: !ok }
+}
+
+// 同時好幾個請求都需要換新時（多個分頁、右鍵選單和面板同時用），共用同一次。
+// 換新用自己的時限跑，各呼叫端只等到自己的時限為止，不會被別人剩沒多少時間的時限拖累
+let refreshing = null
+let refreshFailedAt = 0
+try {
+  chrome.storage.onChanged.addListener(changes => {
+    if(STORAGE_KEY_LOGIN in changes) {
+      refreshFailedAt = 0
+    }
+  })
+} catch(e) {}
+
+async function refresh(deadline) {
+  if(Date.now() - refreshFailedAt < REFRESH_FAIL_COOLDOWN_MS) {
+    return false
+  }
+  if(!refreshing) {
+    refreshing = doRefresh().then(({ ok, cooldown }) => {
+      refreshFailedAt = cooldown ? Date.now() : 0
+      return ok
+    }, () => false).finally(() => {
+      refreshing = null
+    })
+  }
+  return Promise.race([refreshing, sleep(Math.max(0, deadline - Date.now())).then(() => false)])
+}
+
+/**
+ * 確保手上有能用的主站登入。
+ * @param {boolean} force 不管 BG_AT 看起來有沒有效，一律換新（帶了還是被擋的時候）
+ * @returns {Promise<{ok: boolean, jwt?: string, refreshed: boolean}>}
+ *   ok：可以用使用者的身分送；jwt：有效的 BG_AT（讀不到 cookie API 時沒有，只能靠瀏覽器自己帶 cookie）；refreshed：這次有沒有換新過
+ */
+async function ensureLogin(deadline, force = false) {
+  if(!await isLogin()) {
+    return { ok: false, refreshed: false }
+  }
+  let site = await readSiteJwt()
+  if(!force) {
+    if(site === undefined) {
+      // 讀不到 cookie 不知道有沒有過期：照樣讓瀏覽器帶 cookie 送，被擋了再換新
+      return { ok: true, refreshed: false }
+    }
+    if(site.fresh) {
+      return { ok: true, jwt: site.jwt, refreshed: false }
+    }
+  }
+  if(!await refresh(deadline)) {
+    return { ok: false, refreshed: true }
+  }
+  site = await readSiteJwt()
+  if(site === undefined) {
+    return { ok: true, refreshed: true }
+  }
+  return site.fresh ? { ok: true, jwt: site.jwt, refreshed: true } : { ok: false, refreshed: true }
+}
+
+/**
+ * 用使用者的身分打 BigGo 的 API（三個原則見檔案開頭）。
+ * @param {string} url
+ * @param {RequestInit} options 不要自己放 credentials 和 Authorization，這裡會依登入狀態決定
+ * @param {{auth?: "cookie"|"bearer", timeoutMs?: number, deadlineMs?: number, read?: (res: Response) => Promise<any>}} opt
+ *   auth：同網域（biggo.com.tw）用 cookie，跨網域用 bearer。timeoutMs 是單一請求的上限，
+ *   deadlineMs 是用使用者身分嘗試（含換新）的上限；時限用完時，匿名的退路另外至少還有 15 秒
+ * @returns {Promise<{status: number, data: any, asUser: boolean}|null>}
+ *   data 是 read 的結果（預設：2xx 的 JSON，其他為 null）；asUser 表示這次是不是用使用者的身分送出。連線失敗或逾時回 null
+ */
+export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutMs = 30000, deadlineMs = DEFAULT_DEADLINE_MS, read } = {}) {
+  const deadline = Date.now() + deadlineMs
+  const readBody = read || (res => res.ok ? res.json().catch(() => null) : null)
+  // login 是 ensureLogin 的結果；沒給或不能用就匿名
+  const send = login => {
+    const asUser = !!login?.ok && (auth === "cookie" || !!login.jwt)
+    const opts = { ...options, credentials: "omit" }
+    if(asUser && auth === "bearer") {
+      opts.headers = { ...options.headers, Authorization: `Bearer ${login.jwt}` }
+    } else if(asUser) {
+      opts.credentials = "include"
+    }
+    const budget = asUser ? remaining(deadline, timeoutMs) : Math.min(timeoutMs, Math.max(ANONYMOUS_MIN_MS, deadline - Date.now()))
+    return fetchWithTimeout(url, opts, budget, async res => ({ status: res.status, data: await readBody(res), asUser }))
+  }
+  // 閘道擋掉使用者的身分：401 是 JWT 有問題（可以換新），403 是不讓這個身分用（換新也沒用）
+  const rejected = res => res?.status === 401 || res?.status === 403
+
+  let login = await ensureLogin(deadline)
+  if(login.ok) {
+    const res = await send(login)
+    if(!rejected(res)) {
+      return res
+    }
+    // 看起來沒過期卻是 401（例如被撤銷）：這次還沒換新過就換一次再試
+    if(res.status === 401 && !login.refreshed) {
+      login = await ensureLogin(deadline, true)
+      if(login.ok) {
+        const again = await send(login)
+        if(!rejected(again)) {
+          return again
+        }
+      }
+    }
+  }
+  // 外掛是登出的、或換不到能用的登入：匿名
+  return send(null)
+}
