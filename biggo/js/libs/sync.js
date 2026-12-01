@@ -57,7 +57,8 @@ export function getSiteData(region="") {
   region = region === 'th' ? 'thai' : region
   const param = region && `region=${region}` || ""
   const url = `https://${process.env.API_DOMAIN}/api/sites_v3.php?${param}`
-  return getJson(url)
+  // 一定跟伺服器確認（沒變回 304）：extState.js 收到新版本才來抓，不能拿到瀏覽器快取裡的舊內容
+  return getJson(url, {cache: "no-cache"})
 }
 
 export function buildDomainMap(sites) {
@@ -178,7 +179,8 @@ export async function getMemberData(force=false) {
     return await getJson(url)
   }
 
-  return undefined
+  // 本機是登出、又不是強制查：不用問伺服器，就是登出
+  return false
 }
 
 export async function syncLoginProcess(force=false) {
@@ -196,8 +198,13 @@ export async function syncLoginProcess(force=false) {
     if(isFirstTime || isOverTime || force) {
       const data = await getMemberData(force)
 
-      if(!data) {
+      if(data === false) {
         return false
+      }
+      // 請求失敗、或回應不是會員資料（例如伺服器出錯時回的錯誤 JSON）不等於登出：
+      // 回 undefined 讓呼叫的人分得出來（只看真假的呼叫者不受影響）
+      if(!data || typeof data.is_login === "undefined") {
+        return undefined
       }
 
       const isLogin = !!data.is_login
@@ -218,7 +225,7 @@ export async function syncLoginProcess(force=false) {
     console.error("sync login error: ", error)
   }
 
-  return false
+  return undefined
 }
 
 export async function syncLogin(force=false) {
@@ -260,7 +267,8 @@ export function transformECList(object) {
 export async function updateECList() {
   try {
     const url = `https://${process.env.API_DOMAIN}/api/eclist.php`
-    const obj = await getJson(url)
+    // 同 getSiteData：一定跟伺服器確認，沒變回 304
+    const obj = await getJson(url, {cache: "no-cache"})
 
     let list = {}
     if(obj.result) {

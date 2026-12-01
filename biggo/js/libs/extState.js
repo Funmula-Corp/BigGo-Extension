@@ -17,7 +17,8 @@ import { isLogin } from "@shared/user"
 const KEY_SEEN_AT = "ext_state_seen_at"
 const KEY_SITES = "ext_state_sites"
 const KEY_ECLIST = "ext_state_eclist"
-const KEY_LAST_RUN = "ext_state_last_run"
+// 後面接動作名稱（sites、eclist、login），各自一個 key：sites、eclist 常常同時跑，共用一個物件會互相蓋掉
+const KEY_LAST_RUN = "ext_state_last_run_"
 
 /** 這段時間內收到過 header，就相信它會通知變動，清單改成每天保險檢查一次 */
 export const EXT_STATE_FRESH_MS = 1000 * 60 * 60 * 24
@@ -66,21 +67,26 @@ const running = {}
 
 /**
  * 同一個 key 同時只跑一個，而且離上次至少 minMs。
- * 上次的時間記在 storage：MV3 的背景頁常被關掉重開，只記在記憶體的話每次重開都會歸零
+ * 上次的時間記在 storage：MV3 的背景頁常被關掉重開，只記在記憶體的話每次重開都會歸零。
+ * 開始前就記時間，失敗也算一次，伺服器出問題時不會每個回應都重打；
+ * fn 回 false 表示這次略過、沒做事，就還原成原本的時間
  */
 async function once(key, minMs, fn) {
   if (running[key]) {
     return
   }
   running[key] = true
-  const lastRun = await storage.getItem(KEY_LAST_RUN, {})
-  if (Date.now() - (lastRun[key] || 0) < minMs) {
-    running[key] = false
-    return
-  }
-  await storage.setItem(KEY_LAST_RUN, { ...lastRun, [key]: Date.now() })
+  // storage 也可能出錯：全部包在 try 裡，旗標一定會放掉，不然這個動作要等背景頁重開才會再跑
   try {
-    await fn()
+    const storageKey = KEY_LAST_RUN + key
+    const lastRun = +(await storage.getItem(storageKey, 0)) || 0
+    if (Date.now() - lastRun < minMs) {
+      return
+    }
+    await storage.setItem(storageKey, Date.now())
+    if (await fn() === false) {
+      await storage.setItem(storageKey, lastRun)
+    }
   } catch (e) {
     console.error(`ext state ${key} failed:`, e)
   } finally {

@@ -46,8 +46,8 @@ export function request(url, method="GET", body="", param={}) {
   })
 }
 
-export function get(url) {
-  return request(url)
+export function get(url, param={}) {
+  return request(url, "GET", "", param)
 }
 
 export function post(url, data={}) {
@@ -62,8 +62,8 @@ export function post(url, data={}) {
   )
 }
 
-export function getJson(url) {
-  return get(url).then(res => res.json())
+export function getJson(url, param={}) {
+  return get(url, param).then(res => res.json())
 }
 
 export function getText(url) {
