@@ -1,0 +1,107 @@
+name: Release
+
+# 推 v* tag（例如 v3.2.13）時建置並打包 Chrome、Firefox 版，zip 放在這次 run 的 artifact。
+# 也可以在 Actions 頁手動執行，用來先確認 secret 設定正確（手動執行不檢查 tag 版本）。
+#
+# 需要的 repository secret（Settings → Secrets and variables → Actions）：
+#   GA_API_SECRET       GA Measurement Protocol API secret
+#   GA_MEASUREMENT_ID   GA measurement ID（G-XXXXXXXXXX）
+#   ENV_FILE            選填。整份 .env 的內容，給其他建置變數用；
+#                       跟上面兩個重複的變數以上面兩個為準
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches package.json version
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME 跟 package.json 的版本 $version 對不上，先改 package.json 再下 tag"
+            exit 1
+          fi
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Write build env from secrets
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+          GA_API_SECRET: ${{ secrets.GA_API_SECRET }}
+          GA_MEASUREMENT_ID: ${{ secrets.GA_MEASUREMENT_ID }}
+        run: |
+          umask 077
+          printf '%s\n' "$ENV_FILE" > .env
+          # 有設才匯出：建置用 dotenv 讀 .env，但不會蓋掉已經存在的環境變數（空字串也算），
+          # 沒設的 secret 如果也匯出成空值，會把 ENV_FILE 裡的同名變數吃掉
+          for key in GA_API_SECRET GA_MEASUREMENT_ID; do
+            if [ -n "${!key}" ]; then
+              echo "$key=${!key}" >> "$GITHUB_ENV"
+            fi
+          done
+
+      - name: Check GA settings
+        env:
+          DOTENV_CONFIG_QUIET: "true"
+        run: |
+          node --input-type=module -e '
+            import "dotenv/config"
+            const missing = ["GA_API_SECRET", "GA_MEASUREMENT_ID"].filter(key => !process.env[key])
+            if (missing.length) {
+              console.error(`::error::沒有設定 ${missing.join("、")}。沒有 GA 的版本不會回報任何事件，請到 Settings → Secrets and variables → Actions 加上 secret`)
+              process.exit(1)
+            }
+          '
+
+      - name: Build and package
+        id: pack
+        run: |
+          mkdir -p release
+          # 手動在 feat/xxx 這類分支執行時，名稱裡的 / 不能用在檔名和 artifact 名稱
+          label="${GITHUB_REF_NAME//\//-}"
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+
+          pack() {
+            local browser="$1" script="$2" version
+            pnpm run "$script"
+            pnpm run bundle
+            version="$(node -p 'require("./dist/manifest.json").version')"
+            mv "pack/BigGo_extension_v$version.zip" "release/BigGo_extension_${browser}_v$version.zip"
+          }
+
+          pack chrome build      # MV3，版本號同 package.json
+          pack firefox build:v2  # MV2，版本號是 2.x（見 util/build.js）
+
+          # AMO 審核打包壓縮過的程式碼時要附原始碼
+          git archive --format=zip -o "release/BigGo_extension_source_$label.zip" HEAD
+
+          ls -l release
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: BigGo_extension_${{ steps.pack.outputs.label }}
+          path: release/*.zip
+          if-no-files-found: error
