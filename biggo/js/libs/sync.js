@@ -48,10 +48,15 @@ export function syncRegion() {
   })
 }
 
+/**
+ * sites_v3 只留外掛會讀的欄位（domain、item.name、item.checkout_done_url、detail.image／desc／rate_desc），
+ * 結構跟 v2 一樣。伺服器有 ETag，內容沒變回 304；回應的 X-Ext-State 帶的 sites 版本就是這個 ETag。
+ * v2 留給還沒更新的舊版外掛
+ */
 export function getSiteData(region="") {
   region = region === 'th' ? 'thai' : region
   const param = region && `region=${region}` || ""
-  const url = `https://${process.env.API_DOMAIN}/api/sites_v2.php?${param}`
+  const url = `https://${process.env.API_DOMAIN}/api/sites_v3.php?${param}`
   return getJson(url)
 }
 
@@ -64,7 +69,7 @@ export function buildDomainMap(sites) {
     }
 
     const site = sites[nindex]
-    // sites_v2 API 回傳的 domain 是字串，內建 sites.json 是陣列，兩種都要支援
+    // sites API（v2）回傳的 domain 是字串，v3 和內建 sites.json 是陣列，都要支援
     const domains = Array.isArray(site?.domain) ? site.domain : (typeof site?.domain === "string" && site.domain ? [site.domain] : [])
     if (domains.length > 0) {
       for (const domain of domains) {
@@ -90,7 +95,7 @@ export function buildDomainMap(sites) {
 }
 
 /**
- * sites_v2 API 回傳的 domain 是字串，但下游（buildDomainMap、getNindexFromSitelist、popup 等）
+ * sites_v2 API 回傳的 domain 是字串（v3 已經是陣列，存著舊資料時也要能轉），但下游（buildDomainMap、getNindexFromSitelist、popup 等）
  * 都預期陣列，統一在存入 storage 前轉成陣列
  */
 export function normalizeSites(sites) {
