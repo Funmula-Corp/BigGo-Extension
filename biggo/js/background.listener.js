@@ -351,7 +351,12 @@ receiver.api = (() => {
       //   current 多回傳目前商品（算價差用）、match 每筆標示是否同款。
       // 後端不認得的值會略過，所以先帶上還沒上線的 match，上線後不用再發版。
       const url = `https://${process.env.API_DOMAIN}/api/mlt.php?online&i=${nindex}&id=${id}&opt=exclude_self,dedupe,current,match`
-      return util.getJson(url)
+      // 失敗要明確回 error：這裡 reject 的話訊息不會有回應，Chrome 會當成 undefined（畫面顯示成
+      // 「沒有類似商品」），Firefox 可能一直等不到回應。分開才能讓使用者重試。
+      // util.getJson 不看 HTTP 狀態碼，5xx 帶 JSON 內容也會當成功，所以這裡自己檢查
+      return util.get(url)
+        .then(res => res.ok ? res.json() : { error: true })
+        .catch(() => ({ error: true }))
     },
     async subscribe({nindex, id, type}) {
       const url = `https://${process.env.API_DOMAIN}/api/subscribe.php?method=${type?"add":"remove"}&nindex=${nindex}&oid=${id}`

@@ -65,6 +65,28 @@ export function isCheaperThanCurrent(item, current) {
 }
 
 /**
+ * 畫面上要不要把這一筆算成「更便宜」（收合時的「N 個更便宜」、卡片上的標籤）。
+ *
+ * 後端（BigGo3 v4.9.229 起，帶 exclude_self 時）把結果分兩層：tier 1 是原本最相關的結果，
+ * tier 2 是第一層不夠時補上的低相關結果，大多已經是不同商品（例如找 Dyson 收納夾補到的是
+ * Dyson 的其他配件）。不同的東西比較便宜不值得特別標出來，所以第二層只有後端判為同款的才算。
+ *
+ * 沒有 tier（舊後端、或轉發的 extension.biggo.com 還沒放行這個欄位）時當作第一層，
+ * 維持原本只比價格的行為。
+ *
+ * @param {{price: number|string, tier?: number, match?: string}|null|undefined} item
+ * @param {{price: number|string}|null|undefined} current 目前商品（後端回傳的 current）
+ * @returns {boolean}
+ */
+export function countsAsCheaper(item, current) {
+  if(!isCheaperThanCurrent(item, current)) {
+    return false
+  }
+
+  return item?.tier !== 2 || item?.match === "same"
+}
+
+/**
  * 把「同款而且比目前商品便宜」的項目提到最前面，其餘維持後端給的順序（價格由低到高）。
  *
  * 後端純粹照價格排，比較便宜的同款常被更便宜的福利品、舊款、小容量擠到後面幾頁
