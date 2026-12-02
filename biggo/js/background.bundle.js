@@ -24,6 +24,13 @@ function cacheCurrentVersion() {
   storage.setItem("version", chrome.runtime.getManifest().version)
 }
 
+async function syncAccount(forceMemberCheck=false) {
+  const token = await Sync.syncAccountToken()
+  if(token !== undefined) {
+    await Sync.syncLogin(forceMemberCheck)
+  }
+}
+
 async function firstStart() {
   await installationTracker.recordInstall().catch(console.error)
   const url = isFirefox()
@@ -31,8 +38,7 @@ async function firstStart() {
     : `https://${process.env.API_DOMAIN}/welcome.php?is_install=true`
 
   cacheCurrentVersion()
-  await Sync.syncAccountToken()
-  await Sync.syncLogin(true)
+  await syncAccount(true)
   chrome.tabs.create({url})
 }
 
@@ -204,8 +210,7 @@ PriceWatch.ensureAlarm().catch(console.error)
   // 同步地區設定
   Sync.syncRegion().catch(console.error)
   // 每次開都檢查登入狀態
-  Sync.syncAccountToken()
-    .then(() => Sync.syncLogin())
+  syncAccount()
     // 確認登入狀態後更新右鍵選單項目
     .then(() => installContextMenu())
     .catch(console.error)
