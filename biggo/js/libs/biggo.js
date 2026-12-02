@@ -308,6 +308,10 @@ export async function reconcileLogin(serverLogin) {
   try {
     const wasLogin = !!(await User.isLogin())
     const token = await Sync.syncAccountToken(true)
+    // 查詢或交換失敗時無法判斷登入狀態，保留兩邊的 session。
+    if(token === undefined) {
+      return
+    }
     const hasToken = !!(token && token !== "[]")
     console.log("[BigGo login] reconcile: wasLogin:", wasLogin, "hasToken:", hasToken, "serverLogin:", serverLogin)
 
