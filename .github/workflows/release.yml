@@ -1,7 +1,8 @@
 name: Release
 
-# 推 v* tag（例如 v3.2.13）時建置並打包 Chrome、Firefox 版，zip 放在這次 run 的 artifact。
-# 也可以在 Actions 頁手動執行，用來先確認 secret 設定正確（手動執行不檢查 tag 版本）。
+# 推 v* tag（例如 v3.2.13）時建置並打包 Chrome（MV3）、Firefox（MV2）版，zip 放在這次 run 的 artifact，
+# 並建立同名的 GitHub Release，把這兩個 zip 傳上去（tag 已經有 Release 的話就覆蓋同名檔案）。
+# 也可以在 Actions 頁手動執行，用來先確認 secret 設定正確（手動執行不檢查 tag 版本，也不建立 Release）。
 #
 # 需要的 repository secret（Settings → Secrets and variables → Actions）：
 #   GA_API_SECRET       GA Measurement Protocol API secret
@@ -20,6 +21,8 @@ jobs:
   package:
     name: Package
     runs-on: ubuntu-latest
+    outputs:
+      label: ${{ steps.pack.outputs.label }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +43,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: lts/*
           cache: pnpm
 
       - name: Install dependencies
@@ -105,3 +108,39 @@ jobs:
           name: BigGo_extension_${{ steps.pack.outputs.label }}
           path: release/*.zip
           if-no-files-found: error
+
+  # 分成獨立的 job：需要寫入權限的 token 只給這一步，建置（會跑套件的 install script）那邊維持唯讀
+  release:
+    name: GitHub Release
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          name: BigGo_extension_${{ needs.package.outputs.label }}
+          path: release
+
+      - name: Create release and upload packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          # 只傳 Chrome（MV3）跟 Firefox（MV2）的套件；原始碼 GitHub 會自動附在 Release 上
+          files=(release/BigGo_extension_chrome_v*.zip release/BigGo_extension_firefox_v*.zip)
+          if [ "${#files[@]}" -ne 2 ]; then
+            echo "::error::預期 chrome、firefox 各一個 zip，實際找到：${files[*]}"
+            exit 1
+          fi
+
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # 同一個 tag 重推（例如移動 tag 後重跑）時，換掉舊的同名檔案
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+              --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi
