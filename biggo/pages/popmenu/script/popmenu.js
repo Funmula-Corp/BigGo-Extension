@@ -244,9 +244,13 @@ function listenBackground() {
 }
 
 const {tabId, purl, nindex, itemId, cbi} = getParameter()
+// Safari 可能沿用上一個分頁的 popup，查出目前賣場前先省略賣場編號。
+let reportNindex = isSafari() ? "" : nindex
 async function checkPage() {
+  reportNindex = ""
   const tab = await msg.post("util", "get_current_tab")
   const pageNindex = await msg.post("util", "get_nindex_from_url", tab.url)
+  reportNindex = pageNindex
   const url = new URL(location.href)
 
   const reload = (href) => {
@@ -272,8 +276,23 @@ async function checkPage() {
   needReload && reload(url.href)
 }
 
+function closePopup() {
+  window.open('', '_parent', '')
+  window.close()
+  msg.send("pop", "close")
+}
+
 window.addEventListener("load", async (e) => {
   listenBackground()
+
+  const report = document.getElementById("report")
+  document.getElementById("report-label").textContent = chrome.i18n.getMessage("report_issue")
+  report.addEventListener("click", () => {
+    const store = reportNindex && `${reportNindex}`.includes("_") ? `${reportNindex}` : ""
+    msg.send("util", "open_report", {feature: "popup", nindex: store})
+    // 新分頁打開後 Chrome 會自己關掉 popup；Safari 不會，這裡自己關
+    setTimeout(closePopup, 100)
+  })
 
   if(isSafari()) {
     // 監聽cashback變化
@@ -311,21 +330,6 @@ window.addEventListener("load", async (e) => {
     navbar.to(tab)
   })
 
-  const close = () => {
-    window.open('', '_parent', '')
-    window.close()
-    msg.send("pop", "close")
-  }
-  ListenInternal("close", close)
-  document.getElementById("close").addEventListener("click", close)
-
-  // 「回報問題」：背景頁記下目前這一頁、開表單新分頁。在賣場上開的 popup 一併帶賣場
-  const report = document.getElementById("report")
-  document.getElementById("report-label").textContent = chrome.i18n.getMessage("report_issue")
-  report.addEventListener("click", () => {
-    const store = nindex && `${nindex}`.includes("_") ? `${nindex}` : ""
-    msg.send("util", "open_report", {feature: "popup", nindex: store})
-    // 新分頁打開後 Chrome 會自己關掉 popup；Safari 不會，這裡自己關
-    setTimeout(close, 100)
-  })
+  ListenInternal("close", closePopup)
+  document.getElementById("close").addEventListener("click", closePopup)
 })

@@ -85,7 +85,7 @@ async function onImageSearch (info, tab, domain) {
 async function onClicked (info, tab) {
   if(info.menuItemId === REPORT_MENU_ID) {
     // 點的是工具列圖示：tab 是當下正在看的那一頁
-    openReport({ feature: "toolbar" }, tab?.url).catch(console.error)
+    openReport({ feature: "toolbar" }, tab).catch(console.error)
     return
   }
 
@@ -93,6 +93,9 @@ async function onClicked (info, tab) {
   const handle = info.selectionText ? onSelection : onImageSearch
   handle(info, tab, domain).catch(console.error)
 }
+
+// 首次點擊可能正好喚醒 MV3 背景程式，必須在任何非同步初始化之前註冊。
+chrome.contextMenus?.onClicked?.addListener(onClicked)
 
 export async function installContextMenu() {
   const region = await Region.getRegion()
@@ -129,7 +132,5 @@ export async function installContextMenu() {
     }
   }
 
-  chrome.contextMenus.removeAll(createContextMenus)
-  chrome.contextMenus.onClicked.removeListener(onClicked)
-  chrome.contextMenus.onClicked.addListener(onClicked)
+  chrome.contextMenus?.removeAll(createContextMenus)
 }

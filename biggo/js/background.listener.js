@@ -163,7 +163,7 @@ receiver.util = (() => {
     // 「回報問題」：記下情境、開表單頁。頁面網址由這裡自己取，不採信呼叫端傳來的
     // popup 不是分頁（沒有 sender.tab）：openReport 會改用目前正在看的那一頁
     open_report({feature, nindex, product_id} = {}, sender) {
-      return openReport({feature, nindex, product_id}, sender?.tab?.url)
+      return openReport({feature, nindex, product_id}, sender?.tab)
     },
     set_cookie({key, value, url}, sender) {
       url = url || sender.url || sender?.tab?.url

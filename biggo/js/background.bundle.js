@@ -206,7 +206,7 @@ PriceWatch.ensureAlarm().catch(console.error)
   // 每次開都檢查登入狀態
   Sync.syncAccountToken()
     .then(() => Sync.syncLogin())
-    // 確認登入狀態後綁定右鍵選單事件
+    // 確認登入狀態後更新右鍵選單項目
     .then(() => installContextMenu())
     .catch(console.error)
   // 開始一段時間更新ec列表

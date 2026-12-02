@@ -4,24 +4,15 @@
  */
 import ga from "./ga"
 import { createContext, reportUrl } from "@shared/reportIssue"
-
-/** 目前視窗正在看的分頁網址；popup、工具列圖示的選單都不是分頁，使用者要回報的是正在看的那一頁 */
-function activeTabUrl() {
-  return new Promise(resolve => {
-    chrome.tabs.query({active: true, lastFocusedWindow: true}, tabs => {
-      void chrome.runtime.lastError
-      resolve(tabs?.[0]?.url || "")
-    })
-  })
-}
+import { getCurrentTab } from "./util"
 
 /**
  * @param {{feature?: string, nindex?: string, product_id?: string}} input
- * @param {string} [pageUrl] 由背景頁從瀏覽器取得的網址（發送訊息的分頁、被點的分頁）；不採信網頁傳來的。沒有就用目前分頁
+ * @param {chrome.tabs.Tab} [sourceTab] 瀏覽器提供的來源分頁。從 popup 開啟時改查目前分頁。
  */
-export async function openReport({feature, nindex, product_id} = {}, pageUrl) {
-  const url = pageUrl || await activeTabUrl()
-  const ctx = await createContext({feature, nindex, product_id, page_url: url})
+export async function openReport({feature, nindex, product_id} = {}, sourceTab) {
+  const tab = sourceTab || await getCurrentTab()
+  const ctx = await createContext({feature, nindex, product_id, page_url: tab?.url || ""})
   ga("report_issue", "open", ctx.feature)
-  chrome.tabs.create({url: reportUrl(ctx.feature, ctx.id), active: true})
+  await chrome.tabs.create({url: reportUrl(ctx.feature, ctx.id), active: true, windowId: tab?.windowId})
 }

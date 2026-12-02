@@ -108,7 +108,7 @@ body {
   border: 0;
   border-radius: 8px;
   background: none;
-  color: #6b7a8c;
+  color: #596879;
   font-family: inherit;
   font-size: 12.5px;
   white-space: nowrap;
@@ -125,9 +125,13 @@ body {
 }
 
 .footer .report:hover, .footer .report:focus-visible {
-  color: #02c3c3;
+  color: #006b6b;
   background-color: #e3f6f6;
-  outline: none;
+}
+
+.footer .report:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .nav {
