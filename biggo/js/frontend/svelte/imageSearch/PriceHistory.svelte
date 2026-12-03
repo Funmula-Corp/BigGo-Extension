@@ -1,32 +1,14 @@
-<script module>
-  import { post } from "@/prototype/Sender/content"
-
-  const TIMEOUT_MS = 15000
-  let queue = Promise.resolve()
-
-  /**
-   * 跟內容腳本要一件商品的歷史價格。
-   * 同一種訊息同時只能有一個在等回覆（Sender/browser.js 的 post 用 `${type}_reply` 當 key，後來的會蓋掉前面的），
-   * 所以一個接一個送：例如讀取中關掉視窗、馬上開另一件，不能拿到前一件的回覆。
-   * 沒有回覆（內容腳本失效、背景頁卡住）時逾時回 null，畫面才能顯示錯誤讓使用者重試
-   */
-  function requestHistory(nindex, id) {
-    const run = queue.then(() => Promise.race([
-      post("image_search_history", { nindex, id }),
-      new Promise(resolve => setTimeout(() => resolve(null), TIMEOUT_MS)),
-    ]))
-    queue = run.catch(() => null)
-    return run
-  }
-</script>
-
 <script>
   /**
    * 以圖搜尋結果的歷史價格：點卡片圖片左下的按鈕開，蓋在面板上。
    * 資料由背景頁查（libs/imageSearch.js 的 history），一次拿兩年，切換期間只在這裡篩。
    */
   import { onMount, tick } from "svelte"
+  import { post } from "@/prototype/Sender/content"
   import { toPrice } from "../mlt/cheapest"
+
+  // 沒有回覆（內容腳本失效、背景頁卡住）時 post 不會結束：逾時當成失敗，畫面才能顯示錯誤讓使用者重試
+  const TIMEOUT_MS = 15000
 
   /** @type {{item: object, text: object, onclose: () => void}} */
   let { item, text, onclose } = $props()
@@ -157,10 +139,13 @@
 
   async function load() {
     phase = "loading"
-    const result = await requestHistory(item.nindex, item.id)
+    // 每個 post 的回覆 key 都帶自己的 hash（Bridge.js 的 wrapData），不會收到別件商品的回覆
+    const result = await Promise.race([
+      post("image_search_history", { nindex: item.nindex, id: item.id }),
+      new Promise(resolve => setTimeout(() => resolve(null), TIMEOUT_MS)),
+    ])
     if (destroyed) return
-    // 逾時之後才到的舊回覆可能被下一個請求收到：不是這一件的就當成失敗，讓使用者重試
-    if (!result || result.key !== `${item.nindex}-${item.id}`) {
+    if (!result) {
       phase = "error"
       return
     }

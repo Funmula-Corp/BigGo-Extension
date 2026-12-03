@@ -216,7 +216,7 @@ const HISTORY_DAYS = 730
  * 搜尋結果裡另外有帶規格的 history_id，但 2026-12-04 實測它查到的價格常常跟結果顯示的價格對不上。
  * @param {{nindex: string, id: string}} param
  * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[]}|null>}
- *   查不到回 null；查得到但沒有價格紀錄時 points 是空陣列
+ *   讀取失敗回 null；沒有價格紀錄時 points 是空陣列
  */
 export async function history({ nindex, id } = {}) {
   if(!nindex || !id) {
@@ -224,17 +224,30 @@ export async function history({ nindex, id } = {}) {
   }
 
   const key = `${nindex}-${id}`
+  const empty = { current: 0, symbol: "", points: [] }
   const data = await getPriceHistory([key], HISTORY_DAYS).catch(() => null)
-  // 整包失敗時是 {result: false}（或請求出錯）：讀取失敗，面板讓使用者重試
-  if(!data || typeof data !== "object" || Array.isArray(data) || data.result === false) {
+  // 請求出錯、或回應不是以商品為 key 的物件（例如伺服器出錯時的 JSON）：讀取失敗，面板讓使用者重試
+  if(!data || typeof data !== "object" || Array.isArray(data)) {
     return null
   }
-  const isDoc = v => !!v && typeof v === "object" && !Array.isArray(v)
-  // 回應以 doc id 為 key，跟請求的寫法不一定一樣（同商品頁的 getHistoryInfo）；只查一件，所以拿第一筆 doc
-  const row = isDoc(data[key]) ? data[key] : Object.values(data).find(isDoc)
+  const isHistory = v => !!v && typeof v === "object" && !Array.isArray(v) && Array.isArray(v.price_history)
   // 查無資料時值是空陣列：不是失敗，是這件商品還沒有價格紀錄
-  if(!row) {
-    return { key, current: 0, symbol: "", points: [] }
+  if(Array.isArray(data[key])) {
+    return empty
+  }
+  let row = data[key]
+  if(!isHistory(row)) {
+    // 回應以 doc id 為 key，跟請求的寫法不一定一樣（同商品頁的 getHistoryInfo）。只查了一件，
+    // 所以只在剛好一筆歷史資料時採用；全部都是空陣列也是沒有紀錄，其他情況當成失敗
+    const values = Object.values(data)
+    const docs = values.filter(isHistory)
+    if(docs.length === 1) {
+      row = docs[0]
+    } else if(docs.length === 0 && values.length > 0 && values.every(Array.isArray)) {
+      return empty
+    } else {
+      return null
+    }
   }
 
   const points = (Array.isArray(row.price_history) ? row.price_history : [])
@@ -243,7 +256,6 @@ export async function history({ nindex, id } = {}) {
     .sort((a, b) => a.x - b.x)
 
   return {
-    key,
     current: +row.current_price > 0 ? +row.current_price : 0,
     symbol: typeof row.symbol === "string" ? row.symbol : "",
     points,

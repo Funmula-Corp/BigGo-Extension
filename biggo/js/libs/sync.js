@@ -356,9 +356,7 @@ async function requestAccountToken(signal) {
  * @param {string} cached 上次查到的 token
  */
 async function tokenCheckInterval(cached) {
-  // 舊版可能存成字串，"false" 也要當成登出
-  const login = await getIsLogin()
-  if(login !== true && login !== "true" && cached === "[]") {
+  if(!(await getIsLogin()) && cached === "[]") {
     return DAY
   }
   return await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
