@@ -136,3 +136,41 @@ test("logging out during an exchange cancels it and clears the cached state", as
   assert.equal(await syncing, undefined)
   assert.deepEqual(data, {login_status: false})
 })
+
+// 未登入的外掛平常只打 sites_v3.php／eclist.php，以前這兩支不帶 X-Ext-State，
+// 裝好 24 小時後「最近收到狀態」過期，就一直退回每 30 分鐘打一次 get_token.php
+const MIN = 60 * 1000
+const HOUR = 60 * MIN
+
+test("logged out with a stale server state still checks the token only once a day", async () => {
+  Object.assign(data, {login_status: false, account_token: "[]", ext_state_seen_at: Date.now() - 25 * HOUR})
+  for(const age of [31 * MIN, 6 * HOUR, 23 * HOUR]) {
+    data.sync_token_update_at = Date.now() - age
+    assert.equal(await sync.syncAccountToken(), "[]")
+  }
+  assert.equal(requests.length, 0)
+
+  data.sync_token_update_at = Date.now() - 25 * HOUR
+  responses.push(Response.json([]))
+  assert.equal(await sync.syncAccountToken(), "[]")
+  assert.deepEqual(requests.map(u => u.pathname), ["/api/get_token.php"])
+})
+
+test("logged out stored as the legacy string \"false\" is treated as logged out", async () => {
+  Object.assign(data, {login_status: "false", account_token: "[]", ext_state_seen_at: 0, sync_token_update_at: Date.now() - 31 * MIN})
+  assert.equal(await sync.syncAccountToken(), "[]")
+  assert.equal(requests.length, 0)
+})
+
+test("logged in without a recent server state keeps the 30-minute check", async () => {
+  Object.assign(data, {login_status: true, account_token: "token", ext_state_seen_at: Date.now() - 25 * HOUR, sync_token_update_at: Date.now() - 31 * MIN})
+  responses.push(Response.json("token"), exchanged())
+  assert.equal(await sync.syncAccountToken(), "token")
+  assert.deepEqual(requests.map(u => u.pathname), ["/api/get_token.php", "/api/login.php"])
+})
+
+test("logged in with a recent server state checks once a day", async () => {
+  Object.assign(data, {login_status: true, account_token: "token", ext_state_seen_at: Date.now() - HOUR, sync_token_update_at: Date.now() - 23 * HOUR})
+  assert.equal(await sync.syncAccountToken(), "token")
+  assert.equal(requests.length, 0)
+})

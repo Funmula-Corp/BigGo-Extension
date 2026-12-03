@@ -346,14 +346,29 @@ async function requestAccountToken(signal) {
 }
 
 /**
+ * 沒有事件時，多久跟 account.biggo.com 確認一次 token。
+ * - 本機是登出：一天一次。登入一定會有事件（登入頁的導航、login_list cookie 被改寫），不用靠定期查詢發現。
+ *   以前跟已登入一樣看「最近有沒有收到 X-Ext-State」，但未登入的外掛平常只打 sites_v3.php、eclist.php，
+ *   這兩支當時不帶 header，裝好 24 小時後就一直退回 30 分鐘一次
+ * - 本機是登入：伺服器的回應會附帶登入狀態時一天一次；還沒收到時 30 分鐘，用來發現在別台裝置登出
+ */
+async function tokenCheckInterval() {
+  // 舊版可能存成字串，"false" 也要當成登出
+  const login = await getIsLogin()
+  if(login !== true && login !== "true") {
+    return DAY
+  }
+  return await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
+}
+
+/**
  * 跟 account.biggo.com 要登入 token；有 token 就拿去 extension.biggo.com 換 session。
  *
  * 登入是事件觸發的（force=true）：登入頁的導航、login_list cookie 被改寫、伺服器回應的登入狀態
- * 跟本機不一樣。沒有 force 時只在從沒查過、或超過間隔時查一次：伺服器有附帶狀態時一天，
- * 還沒有時維持 30 分鐘（沒有別的方法發現在別台裝置登出）。
+ * 跟本機不一樣。沒有 force 時只在從沒查過、或超過間隔時查一次（間隔見 tokenCheckInterval）。
  *
- * 30 分鐘的間隔：MV3 的背景頁閒置 30 秒就會被關掉，之後一有事件就重新啟動並呼叫這裡，
- * 所以不論有沒有登入，每個開著瀏覽器的使用者一天最多會打 48 次 get_token.php（已登入還要再加 login.php）。
+ * 30 分鐘的間隔（只剩已登入、又還沒收到伺服器狀態時）：MV3 的背景頁閒置 30 秒就會被關掉，
+ * 之後一有事件就重新啟動並呼叫這裡，所以這種使用者一天最多會打 48 次 get_token.php 加 login.php。
  * 這不是為了保持登入：extension.biggo.com 的 session 是 30 天滑動續期，account 的 session 是 180 天。
  * 回傳 token、已確認未登入的 "[]"，或無法確認時的 undefined。
  */
@@ -367,7 +382,7 @@ export function syncAccountToken(force=false) {
         return undefined
       }
       const lastUpdate = await storage.getItem("sync_token_update_at", 0)
-      const interval = await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
+      const interval = await tokenCheckInterval()
       if(!retryAt && Date.now() - lastUpdate <= interval) {
         const cached = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
         if(cached === "[]" || isAccountToken(cached)) {
