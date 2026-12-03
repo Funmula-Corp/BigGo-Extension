@@ -780,7 +780,8 @@ a.row:hover {
 .tag.good { background-color: #e0f4e6; color: #1b6537; }
 .tag.promo { background-color: #fff1cc; color: #6e4a00; }
 .tag.info { background-color: #e3eeff; color: #1d4b9e; }
-.tag.cashback { background-color: var(--teal-soft); color: var(--teal-strong); }
+/* 回饋：金色字配深底（#f0c161 在淺底上看不清楚），對比約 8.4:1 */
+.tag.cashback { background-color: var(--ink); color: #f0c161; font-weight: bold; }
 
 .row-title {
   color: var(--ink-2);
