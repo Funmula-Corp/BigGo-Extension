@@ -2,6 +2,7 @@ import { base64ToArrayBuffer, isImageSearchSupportFormat, IMAGE_SEARCH_UPLOAD_UR
 import { getRegion } from "@shared/region"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { fetchAsUser, fetchWithTimeout } from "./siteAuth"
+import { getPriceHistory } from "./sync"
 
 /**
  * 以圖搜尋的三個步驟，都在背景頁做（頁面上的面板透過訊息呼叫）：
@@ -207,4 +208,39 @@ export async function similar({ key, xywh, region, exclude } = {}) {
   return { total: Math.max(+res.total || 0, list.length), list }
 }
 
-export default { upload, detect, similar }
+// 歷史價格一次抓兩年，面板上切換期間只在畫面上篩，不再發請求
+const HISTORY_DAYS = 730
+
+/**
+ * 某一筆結果的歷史價格。用 nindex-id 查，跟商品頁的歷史價格面板同一份資料：
+ * 搜尋結果裡另外有帶規格的 history_id，但 2026-12-04 實測它查到的價格常常跟結果顯示的價格對不上。
+ * @param {{nindex: string, id: string}} param
+ * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[]}|null>}
+ *   查不到回 null；查得到但沒有價格紀錄時 points 是空陣列
+ */
+export async function history({ nindex, id } = {}) {
+  if(!nindex || !id) {
+    return null
+  }
+
+  const key = `${nindex}-${id}`
+  const data = await getPriceHistory([key], HISTORY_DAYS).catch(() => null)
+  const row = data && data[key]
+  // 查無資料時值是空陣列，整包失敗時是 {result: false}
+  if(!row || typeof row !== "object" || Array.isArray(row)) {
+    return null
+  }
+
+  const points = (Array.isArray(row.price_history) ? row.price_history : [])
+    .map(p => ({ x: +p?.x, y: +p?.y }))
+    .filter(p => Number.isFinite(p.x) && p.x > 0 && Number.isFinite(p.y) && p.y > 0)
+    .sort((a, b) => a.x - b.x)
+
+  return {
+    current: +row.current_price > 0 ? +row.current_price : 0,
+    symbol: typeof row.symbol === "string" ? row.symbol : "",
+    points,
+  }
+}
+
+export default { upload, detect, similar, history }
