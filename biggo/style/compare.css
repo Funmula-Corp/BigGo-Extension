@@ -1,0 +1,1038 @@
+/* 一鍵比價面板（AI 比價助理，frontend/svelte/compare）。掛在 shadow DOM 裡，不受網站樣式影響 */
+:host {
+  all: initial;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.panel {
+  --teal: #00857f;
+  /* 淺綠底上的字用深一點的綠，對比才夠 */
+  --teal-strong: #006b66;
+  --teal-soft: #e1f4f2;
+  --teal-line: #6cc5bf;
+  --ink: #1f2d3a;
+  --ink-2: #54657a;
+  --ink-3: #8b97a8;
+  --line: #e3e8f0;
+  --line-strong: #d3dbe6;
+  --wash: #f6f8fc;
+
+  width: min(920px, 100vw);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #ffffff;
+  border-left: solid 1px var(--line-strong);
+  box-shadow: -8px 0 24px 0 rgba(31, 45, 58, 0.16);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  animation: slide-in 0.22s ease-out;
+  /* 開啟時焦點放在面板本身（方便按 Esc 和 Tab），不需要畫框 */
+  outline: none;
+}
+
+@keyframes slide-in {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: var(--teal);
+  text-decoration: none;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+.spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: solid 2px currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef1f6 0%, #f7f9fc 50%, #eef1f6 100%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* ---------- 標題列 ---------- */
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: solid 1px var(--line);
+}
+
+.logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.title {
+  flex: none;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.head-actions {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  column-gap: 4px;
+}
+
+.open-link {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.open-link:hover, .close:hover {
+  background-color: #f1f4f7;
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #3c4a56;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ---------- 左邊：跟 AI 的對話 ---------- */
+.chat {
+  flex: none;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--wash);
+  border-right: solid 1px var(--line);
+}
+
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  row-gap: 14px;
+}
+
+.source {
+  align-self: center;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  padding: 4px 12px;
+  border: solid 1px var(--line);
+  /* 商店名稱長的時候會折成兩行，圓角不能用膠囊形 */
+  border-radius: 14px;
+  background-color: #ffffff;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.source svg {
+  flex: none;
+  color: var(--teal);
+}
+
+.source span {
+  text-align: center;
+  /* 中文在空白處換行（「從 PChome 24h購物」／「商品頁發起「一鍵比價」」），不要從「一鍵比價」中間斷開 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.msg {
+  display: flex;
+  align-items: flex-start;
+  column-gap: 8px;
+}
+
+.avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--teal-soft);
+  color: var(--teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bubble {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  border: solid 1px var(--line);
+  border-radius: 4px 12px 12px 12px;
+  background-color: #ffffff;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.status.ok svg {
+  color: var(--teal);
+}
+
+.status.warn {
+  color: #a4470f;
+}
+
+.intro {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.status + .presets {
+  margin-top: 12px;
+}
+
+.presets {
+  display: flex;
+  flex-direction: column;
+  row-gap: 8px;
+}
+
+.preset-skeleton {
+  height: 52px;
+  border-radius: 8px;
+}
+
+.preset {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  column-gap: 8px;
+  padding: 8px 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  background-color: #ffffff;
+  text-align: left;
+}
+
+.preset:hover {
+  border-color: var(--teal-line);
+}
+
+.preset.on {
+  background-color: var(--teal-soft);
+  border-color: var(--teal);
+}
+
+.preset-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preset-top {
+  display: flex;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.preset-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset.on .preset-label {
+  color: var(--teal-strong);
+}
+
+.preset-price {
+  flex: none;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.preset-sub {
+  display: flex;
+  column-gap: 4px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+
+.preset-desc {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-count {
+  flex: none;
+}
+
+.presets-note {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.preset-mark {
+  flex: none;
+  display: flex;
+  color: var(--ink-3);
+}
+
+.preset.on .preset-mark {
+  color: var(--teal);
+}
+
+/* 輸入框：之後轉接公司的 LLM 服務，現在停用 */
+.composer {
+  flex: none;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-top: solid 1px var(--line);
+}
+
+.composer-box {
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  padding: 4px 4px 4px 14px;
+  border: solid 1px var(--line-strong);
+  border-radius: 999px;
+  background-color: #ffffff;
+}
+
+.composer-box:focus-within {
+  border-color: var(--teal);
+}
+
+.composer input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.composer input::placeholder {
+  color: var(--ink-2);
+}
+
+.composer input:disabled {
+  cursor: not-allowed;
+}
+
+.send {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--teal);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.send:disabled {
+  background-color: #b7cbca;
+  cursor: not-allowed;
+}
+
+/* ---------- 右邊：比價結果 ---------- */
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.main-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  row-gap: 10px;
+  padding: 14px 20px 12px;
+  border-bottom: solid 1px var(--line);
+}
+
+.main-title-row {
+  display: flex;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.main-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.main-h {
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.main-sub {
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill {
+  flex: none;
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background-color: var(--teal-soft);
+  color: var(--teal-strong);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.seg {
+  flex: none;
+  display: flex;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background-color: #ffffff;
+  font-size: 12.5px;
+}
+
+.seg button + button {
+  border-left: solid 1px var(--line-strong);
+}
+
+.seg button.on {
+  background-color: var(--teal);
+  color: #ffffff;
+  font-weight: bold;
+}
+
+/* 條件列：這一組用的條件（chip）＋加條件的輸入框 */
+.refine {
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 5px 5px 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 10px;
+  background-color: #ffffff;
+}
+
+.refine:focus-within {
+  border-color: var(--teal);
+}
+
+.refine.busy {
+  background-color: var(--wash);
+}
+
+.refine-icon {
+  flex: none;
+  display: flex;
+  color: var(--ink-2);
+}
+
+.cond {
+  flex: none;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  column-gap: 2px;
+  padding: 3px 3px 3px 9px;
+  border-radius: 6px;
+  background-color: var(--teal-soft);
+  color: var(--teal-strong);
+  font-size: 12.5px;
+}
+
+.cond-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cond-remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--teal-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cond-remove:hover {
+  background-color: rgba(0, 107, 102, 0.12);
+}
+
+.refine input {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 2px;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.refine input::placeholder {
+  color: var(--ink-2);
+}
+
+.refine-reset {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background-color: #eceff4;
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.refine-submit {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--teal);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.refine-reset:disabled, .refine-submit:disabled, .cond-remove:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.refine-msg {
+  color: #a4470f;
+  font-size: 12px;
+}
+
+.filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.report-top {
+  flex: none;
+  margin-left: auto;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--teal-strong);
+  font-size: 12.5px;
+  font-weight: bold;
+}
+
+.report-top:hover {
+  text-decoration: underline;
+}
+
+.filter {
+  display: flex;
+  align-items: center;
+  column-gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.filter svg {
+  display: none;
+}
+
+.filter.on {
+  border-color: var(--teal-line);
+  color: var(--teal-strong);
+}
+
+.filter.on svg {
+  display: block;
+}
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 20px 20px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  row-gap: 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: solid 1px var(--line);
+  border-radius: 12px;
+  background-color: #ffffff;
+  color: inherit;
+}
+
+a.row:hover {
+  border-color: var(--teal-line);
+  box-shadow: 0 2px 8px 0 rgba(31, 45, 58, 0.06);
+}
+
+/* 使用者正在看的這一件 */
+.row.current {
+  border-color: var(--teal-line);
+  box-shadow: 0 0 0 1px var(--teal-line);
+}
+
+/* AI 標成規格不同（例如記憶體不一樣）：列出來僅供參考 */
+.row.variant {
+  background-color: #f4f6fb;
+}
+
+.badge {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  overflow: hidden;
+}
+
+.badge img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  object-fit: contain;
+  background-color: #ffffff;
+  border: solid 1px var(--line);
+  border-radius: 8px;
+}
+
+.tone-0 { background-color: #fde6ed; color: #a3123c; }
+.tone-1 { background-color: #ffecd9; color: #8f4300; }
+.tone-2 { background-color: #e8ecf2; color: #3b4a5c; }
+.tone-3 { background-color: #ffe6dc; color: #9c3510; }
+.tone-4 { background-color: #e2edff; color: #1d4b9e; }
+.tone-5 { background-color: #def2e8; color: #1b6542; }
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  row-gap: 2px;
+}
+
+/* 店名＋標籤放不下時標籤換行，不要把店名和標籤都截掉 */
+.row-head {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 3px;
+}
+
+.store {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  flex: none;
+  max-width: 160px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag.muted { background-color: #eceff4; color: var(--ink-2); }
+.tag.good { background-color: #e0f4e6; color: #1b6537; }
+.tag.promo { background-color: #fff1cc; color: #6e4a00; }
+.tag.info { background-color: #e3eeff; color: #1d4b9e; }
+.tag.cashback { background-color: var(--teal-soft); color: var(--teal-strong); }
+
+.row-title {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note {
+  display: flex;
+  column-gap: 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.row.current .note {
+  color: var(--teal-strong);
+}
+
+.note svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--teal);
+}
+
+.note span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.row-price {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.amount {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.diff {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.diff.cheaper {
+  color: var(--teal-strong);
+  font-weight: bold;
+}
+
+.go {
+  flex: none;
+  min-width: 80px;
+  min-height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+a.row:hover .go, button.go:hover {
+  border-color: var(--teal);
+  color: var(--teal-strong);
+}
+
+.row-skeleton .sk-badge {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.row-skeleton .row-main {
+  row-gap: 6px;
+}
+
+.sk-line {
+  height: 10px;
+  width: 90%;
+}
+
+.sk-line.short {
+  width: 35%;
+  height: 12px;
+}
+
+.sk-line.mid {
+  width: 60%;
+}
+
+.sk-price {
+  flex: none;
+  width: 90px;
+  height: 24px;
+}
+
+.filtered-empty {
+  padding: 24px 0 0;
+  text-align: center;
+}
+
+.report-link {
+  all: unset;
+  display: block;
+  margin: 12px auto 0;
+  min-height: 44px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  line-height: 44px;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.report-link:hover {
+  color: var(--ink);
+}
+
+.report-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---------- 沒結果、出錯、要登入 ---------- */
+.state-message {
+  min-height: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  row-gap: 12px;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.state-message .warn-icon {
+  color: #b4541a;
+}
+
+.message-title {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.primary, .secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 220px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-weight: bold;
+}
+
+.primary {
+  border: 0;
+  background-color: var(--teal);
+  color: #ffffff;
+}
+
+.secondary {
+  border: solid 1px var(--line-strong);
+}
+
+/*
+ * 系統關掉動畫時（例如 GNOME 的「動畫」關掉，Chrome 會當成 prefers-reduced-motion: reduce）停掉滑入和骨架的閃光。
+ * 轉圈不停：它是在告訴使用者「還在等」（後端要跑十幾秒），停住看起來像當掉，只是轉慢一點
+ */
+@media (prefers-reduced-motion: reduce) {
+  .panel, .skeleton { animation: none; }
+  .spinner { animation-duration: 1.6s; }
+}
+
+/* ---------- 視窗不夠寬：對話縮成上面一排 preset，輸入框先收起來 ---------- */
+@media (max-width: 719px) {
+  .panel {
+    border-left: 0;
+  }
+
+  .body {
+    flex-direction: column;
+  }
+
+  .chat {
+    width: auto;
+    border-right: 0;
+    border-bottom: solid 1px var(--line);
+  }
+
+  .chat-scroll {
+    flex: none;
+    padding: 10px 12px;
+    overflow: visible;
+  }
+
+  .source, .avatar, .intro, .presets-note, .composer {
+    display: none;
+  }
+
+  .bubble {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .presets {
+    flex-direction: row;
+    overflow-x: auto;
+    column-gap: 8px;
+  }
+
+  .status + .presets, .intro + .presets {
+    margin-top: 8px;
+  }
+
+  .preset, .preset-skeleton {
+    flex: none;
+    width: 200px;
+  }
+
+  .row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .row-main {
+    flex-basis: calc(100% - 48px);
+  }
+
+  .row-price {
+    margin-left: 48px;
+    margin-right: auto;
+    align-items: flex-start;
+  }
+}

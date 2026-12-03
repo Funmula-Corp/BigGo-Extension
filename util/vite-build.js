@@ -19,6 +19,7 @@ const fileList = [
   "js/frontend/loader/mlt",
   "js/frontend/loader/idleCashback",
   "js/frontend/loader/imageSearch",
+  "js/frontend/loader/compare",
   "js/injection/SPA",
   "pages/popmenu/script/popmenu",
   "pages/privacy/page",
@@ -63,6 +64,11 @@ async function buildEntry(name) {
       "process.env.MANIFEST_VERSION": JSON.stringify(process.env.MANIFEST_VERSION || ""),
       "process.env.GA_API_SECRET": JSON.stringify(process.env.GA_API_SECRET || ""),
       "process.env.GA_MEASUREMENT_ID": JSON.stringify(process.env.GA_MEASUREMENT_ID || ""),
+      // 歷史價格面板（drag.php）和它用到的 API（歷史價格、規格、收藏）打哪個網域。預設跟其他 API 一樣是正式站，
+      // 測 dev 時設成 dev 的網域；外掛的登入、看相似、popup 等不受影響（Safari 的中轉頁 pages/price_history/relay.js 寫死正式站）
+      "process.env.PRICE_HISTORY_DOMAIN": JSON.stringify(process.env.PRICE_HISTORY_DOMAIN || "extension.biggo.com"),
+      // 一鍵比價服務的網址（libs/comparePresets.js）。沒給的話面板用看相似的結果模擬
+      "process.env.COMPARE_API": JSON.stringify(process.env.COMPARE_API || ""),
     },
     build: {
       outDir,

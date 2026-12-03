@@ -306,7 +306,7 @@ export async function syncECList(force=false) {
 }
 
 export async function getPriceHistory(item, days) {
-  const url = `https://${process.env.API_DOMAIN}/api/product_price_history.php`
+  const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/product_price_history.php`
   const body = {item, days}
   return postJson(url, body)
 }

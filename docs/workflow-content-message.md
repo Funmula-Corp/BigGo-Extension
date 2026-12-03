@@ -72,8 +72,9 @@ getNindex(currentUrl)
        └─ 商品頁面功能
             ├─ getProductId() → 取得商品 ID
             ├─ getProduct() → 驗證是否為商品頁
+            ├─ comparePanel.setProduct() → 記下目前商品，價格歷史面板底部的「一鍵比價」用
             ├─ mltIframe.build() → FrontendSender.send("open_mlt")
-            └─ dragIframe.build() → 建立價格歷史 iframe + 拖拽功能
+            └─ dragIframe.build() → 建立價格歷史 iframe + 拖拽功能（面板底部是「一鍵比價」和「降價通知我」）
 ```
 
 ---
@@ -152,6 +153,8 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `util` | `ga` | 發送 GA 事件 |
 | `util` | `create_tab` | 開新分頁 |
 | `api` | `get_mlt` | 取得 MLT 推薦 |
+| `api` | `get_compare_presets` | 一鍵比價面板的搜尋 preset（格式見 `libs/comparePresets.js`；build 時沒給 `COMPARE_API` 就用 MLT 結果模擬） |
+| `api` | `refine_compare_preset` | 一鍵比價面板的條件列：照使用者拿掉的條件和打的字重搜一組（`{COMPARE_API}/refine`） |
 | `api` | `get_store_desc` | 取得商店描述 |
 | `cashback` | `mark_activity` | 更新返現活動 timestamp |
 | `cashback` | `cancel_cashback` | 取消返現 |
@@ -171,7 +174,10 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `open_mlt` | 開啟 MLT 推薦元件 |
 | `open_store_desc` | 開啟商店資訊 |
 | `open_store_detail` | 開啟商店詳情 |
-| `is_ready` | 問前端程式是否已載入（以圖搜尋面板，`FrontendSender.post`） |
+| `is_ready` | 問前端程式是否已載入（以圖搜尋、一鍵比價面板，`FrontendSender.post`） |
+| `open_compare` | 開一鍵比價面板（價格歷史面板底部的「一鍵比價」，`content/comparePanel.js`） |
+| `close_compare` | 關一鍵比價面板（SPA 換商品時） |
+| `compare_login_done` | 登入完成（`login_success`）：比價面板停在「需要登入」時重新比價 |
 
 ### Frontend → Content（content.listener.js）
 
@@ -186,6 +192,9 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `set_mlt_close` / `set_mlt_open` | 設定 MLT 摺疊 |
 | `ga` | GA 事件 |
 | `mlt_ready` | MLT 元件就緒 |
+| `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`） |
+| `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度 |
+| `compare_login` | 比價服務回 401 時面板上的「登入 BigGo」：開登入視窗（只在服務回過要登入之後，幾秒內只開一次） |
 
 ---
 

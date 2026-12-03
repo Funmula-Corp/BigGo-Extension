@@ -3,6 +3,7 @@ import * as StoreDescPopup from "./frontend/storeDescPopup"
 import * as StoreDescDialog from "./frontend/storeDescDialog"
 import * as FN_KEY from "./frontend/loader/global"
 import { getFilePath } from "./frontend/util"
+import { requestClose, requestRetry } from "./frontend/panelBus"
 
 const rev = Receiver.getReceiver(Receiver)
 
@@ -48,6 +49,31 @@ rev.onMessage("open_image_search", async ({src, product}) => {
   }else{
     postMessage(FN_KEY.IMAGE_SEARCH_GLOBAL_VAR_NAME, "*")
   }
+})
+
+// 一鍵比價面板（價格歷史面板底部的「一鍵比價」）。第一次才載入程式，之後只送通知
+rev.onMessage("open_compare", async ({product, page, store}) => {
+  window[FN_KEY.COMPARE_GLOBAL_VAR_NAME] = {product, page, store}
+  const scriptSrc = await getFilePath("js/frontend/loader/compare.rollup.js")
+
+  if(!document.querySelector(`script[src="${scriptSrc}"]`)) {
+    const script = document.createElement("script")
+    script.charset = "utf-8"
+    script.src = scriptSrc
+    document.body.appendChild(script)
+  }else{
+    postMessage(FN_KEY.COMPARE_GLOBAL_VAR_NAME, "*")
+  }
+})
+
+// SPA 換商品：面板上是上一件商品的結果，關掉（面板還沒載入時沒有人聽，不會怎樣）
+rev.onMessage("close_compare", () => {
+  requestClose("compare")
+})
+
+// 使用者從比價面板的「登入 BigGo」登入完成：面板停在「需要登入」的話重新比價
+rev.onMessage("compare_login_done", () => {
+  requestRetry("compare")
 })
 
 rev.onMessage("open_idle_cb", async ({nindex}) => {

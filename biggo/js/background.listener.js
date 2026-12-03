@@ -7,6 +7,7 @@ import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { createContext as createReportContext, reportUrl } from "@shared/reportIssue"
 import * as PriceWatch from "./libs/priceWatch"
+import { mockPresetsFromMlt, fetchComparePresets, refineUrl } from "./libs/comparePresets"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
 import * as BigGo from "./libs/biggo"
@@ -161,7 +162,7 @@ receiver.util = (() => {
       })
     },
     // 「回報問題」：記下情境、開表單頁。頁面網址由這裡自己取，不採信呼叫端傳來的
-    async open_report({feature, nindex, product_id} = {}, sender) {
+    async open_report({feature, nindex, product_id, request_id, preset_id} = {}, sender) {
       let pageUrl = sender?.tab?.url
       if(!pageUrl) {
         // popup 不是分頁：使用者要回報的是目前正在看的那一頁
@@ -169,7 +170,7 @@ receiver.util = (() => {
         pageUrl = tab?.url
       }
 
-      const ctx = await createReportContext({feature, nindex, product_id, page_url: pageUrl || ""})
+      const ctx = await createReportContext({feature, nindex, product_id, request_id, preset_id, page_url: pageUrl || ""})
       ga("report_issue", "open", ctx.feature)
       chrome.tabs.create({url: reportUrl(ctx.feature, ctx.id), active: true})
     },
@@ -308,7 +309,7 @@ receiver.api = (() => {
       return util.getJson(url)
     },
     get_product_model_list({nindex, id}) {
-      const url = `https://${process.env.API_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
+      const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
       return util.getJson(url)
     },
     // 降價通知（libs/priceWatch.js）。price_watch_set 會在這裡要求通知權限，
@@ -358,12 +359,31 @@ receiver.api = (() => {
         .then(res => res.ok ? res.json() : { error: true })
         .catch(() => ({ error: true }))
     },
+    // 一鍵比價面板（frontend/svelte/compare）：幾組搜尋 preset，格式見 libs/comparePresets.js。
+    // 一鍵比價服務還沒上線：build 時沒給 COMPARE_API 就先拿看相似的結果拆成幾組假的
+    async get_compare_presets({nindex, id, page}) {
+      const lang = chrome.i18n.getUILanguage()
+      if(process.env.COMPARE_API) {
+        return fetchComparePresets(process.env.COMPARE_API, {nindex, id, lang, page})
+      }
+      const data = await receiver.api.get_mlt({nindex, id})
+      return mockPresetsFromMlt(data, lang)
+    },
+    // 一鍵比價面板的條件列：使用者拿掉條件或打字之後重搜這一組。內容腳本已經用 refineRequest 整理過欄位
+    async refine_compare_preset({nindex, id, page, refine}) {
+      if(!process.env.COMPARE_API || !refine) {
+        return {error: true, current: null, presets: [], preset: null}
+      }
+      const lang = chrome.i18n.getUILanguage()
+      return fetchComparePresets(refineUrl(process.env.COMPARE_API), {nindex, id, lang, page, ...refine})
+    },
     async subscribe({nindex, id, type}) {
-      const url = `https://${process.env.API_DOMAIN}/api/subscribe.php?method=${type?"add":"remove"}&nindex=${nindex}&oid=${id}`
+      // 收藏跟歷史價格面板（drag.php 的收藏按鈕）要打同一個網域，兩邊的狀態才對得起來
+      const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/subscribe.php?method=${type?"add":"remove"}&nindex=${nindex}&oid=${id}`
       return util.getJson(url).then(() => true).catch(e => false)
     },
     async is_subscribe({nindex, id}) {
-      const url = `https://${process.env.API_DOMAIN}/api/subscribe.php?method=found&nindex=${nindex}&oid=${id}`
+      const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/subscribe.php?method=found&nindex=${nindex}&oid=${id}`
       const { is_subscribe=false } = await util.getJson(url).catch(e => ({is_subscribe: false}))
       return is_subscribe
     }
