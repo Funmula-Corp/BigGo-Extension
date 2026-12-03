@@ -174,3 +174,10 @@ test("logged in with a recent server state checks once a day", async () => {
   assert.equal(await sync.syncAccountToken(), "token")
   assert.equal(requests.length, 0)
 })
+
+test("logged out locally but still holding a token keeps the 30-minute check", async () => {
+  Object.assign(data, {login_status: false, account_token: "token", ext_state_seen_at: Date.now() - 25 * HOUR, sync_token_update_at: Date.now() - 31 * MIN})
+  responses.push(Response.json("token"), exchanged())
+  assert.equal(await sync.syncAccountToken(), "token")
+  assert.deepEqual(requests.map(u => u.pathname), ["/api/get_token.php", "/api/login.php"])
+})

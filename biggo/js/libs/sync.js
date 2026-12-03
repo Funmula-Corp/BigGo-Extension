@@ -347,15 +347,18 @@ async function requestAccountToken(signal) {
 
 /**
  * 沒有事件時，多久跟 account.biggo.com 確認一次 token。
- * - 本機是登出：一天一次。登入一定會有事件（登入頁的導航、login_list cookie 被改寫），不用靠定期查詢發現。
- *   以前跟已登入一樣看「最近有沒有收到 X-Ext-State」，但未登入的外掛平常只打 sites_v3.php、eclist.php，
- *   這兩支當時不帶 header，裝好 24 小時後就一直退回 30 分鐘一次
- * - 本機是登入：伺服器的回應會附帶登入狀態時一天一次；還沒收到時 30 分鐘，用來發現在別台裝置登出
+ * - 確認是登出（本機登出、上次查到的是 "[]"）：一天一次。登入一定會有事件（登入頁的導航、login_list cookie 被改寫），
+ *   不用靠定期查詢發現。以前跟已登入一樣看「最近有沒有收到 X-Ext-State」，但未登入的外掛平常只打
+ *   sites_v3.php、eclist.php，這兩支當時不帶 header，裝好 24 小時後就一直退回 30 分鐘一次
+ * - 其他情況：伺服器的回應會附帶登入狀態時一天一次，還沒收到時 30 分鐘。
+ *   包括本機登入（用來發現在別台裝置登出），以及本機被標成登出、手上卻還有 token
+ *   （例如 extension.biggo.com 的 session 過期但 account 還登入著）：30 分鐘內會重新換 session
+ * @param {string} cached 上次查到的 token
  */
-async function tokenCheckInterval() {
+async function tokenCheckInterval(cached) {
   // 舊版可能存成字串，"false" 也要當成登出
   const login = await getIsLogin()
-  if(login !== true && login !== "true") {
+  if(login !== true && login !== "true" && cached === "[]") {
     return DAY
   }
   return await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
@@ -382,9 +385,9 @@ export function syncAccountToken(force=false) {
         return undefined
       }
       const lastUpdate = await storage.getItem("sync_token_update_at", 0)
-      const interval = await tokenCheckInterval()
+      const cached = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
+      const interval = await tokenCheckInterval(cached)
       if(!retryAt && Date.now() - lastUpdate <= interval) {
-        const cached = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
         if(cached === "[]" || isAccountToken(cached)) {
           return signal.aborted ? undefined : cached
         }

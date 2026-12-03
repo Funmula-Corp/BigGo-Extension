@@ -225,10 +225,16 @@ export async function history({ nindex, id } = {}) {
 
   const key = `${nindex}-${id}`
   const data = await getPriceHistory([key], HISTORY_DAYS).catch(() => null)
-  const row = data && data[key]
-  // 查無資料時值是空陣列，整包失敗時是 {result: false}
-  if(!row || typeof row !== "object" || Array.isArray(row)) {
+  // 整包失敗時是 {result: false}（或請求出錯）：讀取失敗，面板讓使用者重試
+  if(!data || typeof data !== "object" || Array.isArray(data) || data.result === false) {
     return null
+  }
+  const isDoc = v => !!v && typeof v === "object" && !Array.isArray(v)
+  // 回應以 doc id 為 key，跟請求的寫法不一定一樣（同商品頁的 getHistoryInfo）；只查一件，所以拿第一筆 doc
+  const row = isDoc(data[key]) ? data[key] : Object.values(data).find(isDoc)
+  // 查無資料時值是空陣列：不是失敗，是這件商品還沒有價格紀錄
+  if(!row) {
+    return { key, current: 0, symbol: "", points: [] }
   }
 
   const points = (Array.isArray(row.price_history) ? row.price_history : [])
@@ -237,6 +243,7 @@ export async function history({ nindex, id } = {}) {
     .sort((a, b) => a.x - b.x)
 
   return {
+    key,
     current: +row.current_price > 0 ? +row.current_price : 0,
     symbol: typeof row.symbol === "string" ? row.symbol : "",
     points,

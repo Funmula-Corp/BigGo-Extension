@@ -255,6 +255,12 @@ let loginSyncing = false
 let loginSyncedAt = 0
 const LOGIN_SYNC_DEDUPE_MS = 30 * 1000
 
+/** 本機是不是登入。舊版可能把登入狀態存成字串，"false" 要當成登出 */
+async function isLocalLogin() {
+  const login = await User.isLogin()
+  return login === true || login === "true"
+}
+
 async function syncAfterLogin() {
   if(loginSyncing || Date.now() - loginSyncedAt < LOGIN_SYNC_DEDUPE_MS) {
     console.log("[BigGo login] skip: login sync running or just succeeded")
@@ -265,10 +271,12 @@ async function syncAfterLogin() {
   // 一定要用 finally 把旗標放掉：中間任何一個請求失敗而沒放掉的話，
   // 之後每一次登入都會被當成「處理中」略過，背景頁不重啟就不會好（MV2 是常駐背景頁，等於要重開瀏覽器）
   try {
-    await sleep(1000)
-    // 先記下同步前的狀態（syncAccountToken 拿到 token 會直接把本機標成登入）
-    const wasLogin = !!(await User.isLogin())
+    // 事件一進來就記下同步前的狀態，不能等到 sleep 之後：syncAccountToken 拿到 token 會直接把本機標成登入，
+    // 而 MV3 背景頁被這個登入事件喚醒時，啟動流程的 syncAccount() 也可能在這一秒內先換好新 token，
+    // 那樣會把真正的登入誤判成「原本就登入」，不跳提示、不記 GA、不重建右鍵選單
+    const wasLogin = await isLocalLogin()
     const prevToken = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
+    await sleep(1000)
     const token = await Sync.syncAccountToken(true)
     console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
     if(token && token !== "[]") {
@@ -319,7 +327,7 @@ export async function reconcileLogin(serverLogin) {
   // 跟登入同步共用旗標：跑到一半時，導航或 cookie 事件來的登入同步要等它跑完
   loginSyncing = true
   try {
-    const wasLogin = !!(await User.isLogin())
+    const wasLogin = await isLocalLogin()
     const token = await Sync.syncAccountToken(true)
     // 查詢或交換失敗時無法判斷登入狀態，保留兩邊的 session。
     if(token === undefined) {

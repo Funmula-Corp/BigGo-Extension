@@ -1,10 +1,31 @@
+<script module>
+  import { post } from "@/prototype/Sender/content"
+
+  const TIMEOUT_MS = 15000
+  let queue = Promise.resolve()
+
+  /**
+   * 跟內容腳本要一件商品的歷史價格。
+   * 同一種訊息同時只能有一個在等回覆（Sender/browser.js 的 post 用 `${type}_reply` 當 key，後來的會蓋掉前面的），
+   * 所以一個接一個送：例如讀取中關掉視窗、馬上開另一件，不能拿到前一件的回覆。
+   * 沒有回覆（內容腳本失效、背景頁卡住）時逾時回 null，畫面才能顯示錯誤讓使用者重試
+   */
+  function requestHistory(nindex, id) {
+    const run = queue.then(() => Promise.race([
+      post("image_search_history", { nindex, id }),
+      new Promise(resolve => setTimeout(() => resolve(null), TIMEOUT_MS)),
+    ]))
+    queue = run.catch(() => null)
+    return run
+  }
+</script>
+
 <script>
   /**
    * 以圖搜尋結果的歷史價格：點卡片圖片左下的按鈕開，蓋在面板上。
    * 資料由背景頁查（libs/imageSearch.js 的 history），一次拿兩年，切換期間只在這裡篩。
    */
   import { onMount, tick } from "svelte"
-  import { post } from "@/prototype/Sender/content"
   import { toPrice } from "../mlt/cheapest"
 
   /** @type {{item: object, text: object, onclose: () => void}} */
@@ -103,10 +124,13 @@
     const step = niceStep(span > 0 ? span : Math.max(high * 0.1, 1), 3)
     const yMin = Math.max(0, Math.floor(low / step) * step - (span > 0 ? 0 : step))
     const yMax = Math.ceil(high / step) * step + (span > 0 ? 0 : step)
-    const sy = y => PAD.top + (yMax - y) / Math.max(yMax - yMin, 1) * (H - PAD.top - PAD.bottom)
+    const sy = y => PAD.top + (yMax - y) / Math.max(yMax - yMin, step) * (H - PAD.top - PAD.bottom)
+    // 有小數的價格（例如美金）刻度可能是 0.2、0.5：標籤保留到刻度的位數，不能一律四捨五入成整數
+    const decimals = step < 1 ? Math.ceil(-Math.log10(step)) : 0
     const yTicks = []
-    for (let v = yMin; v <= yMax + step / 2; v += step) {
-      yTicks.push({ y: sy(v), label: money(Math.round(v)) })
+    for (let i = 0; yMin + i * step <= yMax + step / 2; i++) {
+      const v = +(yMin + i * step).toFixed(decimals)
+      yTicks.push({ y: sy(v), label: money(v) })
     }
     // 11px 的數字大約 6.5px 寬
     const left = Math.max(...yTicks.map(t => t.label.length)) * 6.5 + 10
@@ -129,10 +153,14 @@
     return { line, area, yTicks, xTicks, bottom, left }
   })
 
+  let destroyed = false
+
   async function load() {
     phase = "loading"
-    const result = await post("image_search_history", { nindex: item.nindex, id: item.id })
-    if (!result) {
+    const result = await requestHistory(item.nindex, item.id)
+    if (destroyed) return
+    // 逾時之後才到的舊回覆可能被下一個請求收到：不是這一件的就當成失敗，讓使用者重試
+    if (!result || result.key !== `${item.nindex}-${item.id}`) {
       phase = "error"
       return
     }
@@ -159,10 +187,10 @@
     }
   }
 
-  onMount(async () => {
+  onMount(() => {
     load()
-    await tick()
-    dialogEl?.focus()
+    tick().then(() => dialogEl?.focus())
+    return () => { destroyed = true }
   })
 </script>
 
