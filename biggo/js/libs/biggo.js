@@ -5,6 +5,7 @@ import { getProductId } from "@shared/eclist"
 import { isNotMainFrame, getShopeePid } from "./util"
 import Sync from "./sync"
 import User from "./user"
+import storage, { STORAGE_KEY_ACCOUNT_TOKEN } from "@shared/storage"
 import { sleep } from "../util.shared"
 import Cashback from "./cashback"
 import { updateAllPopMenu } from "./popup"
@@ -248,6 +249,17 @@ export function bindAccountLoginListener() {
   })
 }
 
+/**
+ * 這次同步是不是「剛登入」，要不要跳「您已登入」的提示。
+ * 登入訊號裡有一個是「載入帳號設定頁」（account.biggo.com/setting…），已登入的人重新整理、
+ * 在帳號中心裡換頁也會觸發；只看拿不拿得到 token 的話，每載入一次就會再提示一次。
+ * - 外掛原本是登出的：剛登入
+ * - 原本就登入：token 換了才算（account 每次登入都發新的 token，同一次登入重新載入頁面拿到的是同一個）
+ */
+export function isNewLogin(wasLogin, previousToken, token) {
+  return !wasLogin || token !== previousToken
+}
+
 // 剛登入時的同步：拿 token、換 session、更新畫面。導航和 cookie 兩個事件常常一起來，
 // 同時只跑一個，而且剛成功的不重跑。失敗（拿不到 token、請求出錯）不算，下一個事件要能重試
 let loginSyncing = false
@@ -264,22 +276,28 @@ async function syncAfterLogin() {
   // 一定要用 finally 把旗標放掉：中間任何一個請求失敗而沒放掉的話，
   // 之後每一次登入都會被當成「處理中」略過，背景頁不重啟就不會好（MV2 是常駐背景頁，等於要重開瀏覽器）
   try {
+    // 同步前先記下原本的狀態：同步成功會把本機標成登入、換掉存著的 token
+    const wasLogin = !!(await User.isLogin())
+    const previousToken = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
     await sleep(1000)
     const token = await Sync.syncAccountToken(true)
     console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
     if(token && token !== "[]") {
-      console.log("[BigGo login] token valid -> loginHandle() + send login_success")
+      const newLogin = isNewLogin(wasLogin, previousToken, token)
+      console.log("[BigGo login] token valid -> loginHandle()" + (newLogin ? " + send login_success" : ", already logged in: no hint"))
       loginSyncedAt = Date.now()
       loginHandle()
 
-      // send to content
-      chrome.tabs.query({currentWindow: true, active: true}, tabs => {
-        if(tabs.length) {
-          setTimeout(() => {
-            chrome.tabs.sendMessage(tabs[0].id, {type: "login_success"})
-          }, 3000)
-        }
-      })
+      // send to content：只有剛登入才提示
+      if(newLogin) {
+        chrome.tabs.query({currentWindow: true, active: true}, tabs => {
+          if(tabs.length) {
+            setTimeout(() => {
+              chrome.tabs.sendMessage(tabs[0].id, {type: "login_success"})
+            }, 3000)
+          }
+        })
+      }
     } else {
       console.log("[BigGo login] token empty/invalid -> stay logged out")
     }
