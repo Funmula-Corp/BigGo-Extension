@@ -6,6 +6,7 @@ import { isNotMainFrame, getShopeePid } from "./util"
 import Sync from "./sync"
 import User from "./user"
 import { sleep } from "../util.shared"
+import storage, { STORAGE_KEY_ACCOUNT_TOKEN } from "@shared/storage"
 import Cashback from "./cashback"
 import { updateAllPopMenu } from "./popup"
 import { send as sendPopup } from "../prototype/Sender/popup.js"
@@ -265,11 +266,23 @@ async function syncAfterLogin() {
   // 之後每一次登入都會被當成「處理中」略過，背景頁不重啟就不會好（MV2 是常駐背景頁，等於要重開瀏覽器）
   try {
     await sleep(1000)
+    // 先記下同步前的狀態（syncAccountToken 拿到 token 會直接把本機標成登入）
+    const wasLogin = !!(await User.isLogin())
+    const prevToken = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
     const token = await Sync.syncAccountToken(true)
     console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
     if(token && token !== "[]") {
-      console.log("[BigGo login] token valid -> loginHandle() + send login_success")
       loginSyncedAt = Date.now()
+      // 已登入時重新載入 account.biggo.com/setting… 也會走到這裡：
+      // account 每次登入都發新 token，同一個 session 拿到的是同一個。
+      // 原本就登入、token 也沒變，只更新會員資料，不當成剛登入（不記 GA、不跳提示）
+      if(wasLogin && token === prevToken) {
+        console.log("[BigGo login] already logged in with same token -> refresh only")
+        await Sync.syncLogin(true)
+        updateAllPopMenu()
+        return
+      }
+      console.log("[BigGo login] token valid -> loginHandle() + send login_success")
       loginHandle()
 
       // send to content
