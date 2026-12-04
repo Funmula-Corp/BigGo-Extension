@@ -16,32 +16,27 @@ let currentImg = null
 let hoverTarget = null
 let _nindex = null
 
-function markImage(img, nindex) {
-  if (img.hasAttribute(MARKER_ATTR)) {
-    return
-  }
-
+/** 夠大、像是商品圖的圖片：「找相似」按鈕只出現在這種圖上，右鍵以圖搜尋也只會換成這種圖 */
+function isCandidate(img, nindex) {
   const overMinSize = limit => img.naturalWidth >= limit && img.naturalHeight >= limit
   const overLayoutSize = limit => img.height >= limit && img.width >= limit
 
-  let mark = false
   switch (nindex) {
     case "tw_pec_momoshop":
     case "tw_ec_carrefour":
-      mark = overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE) && img.role != "presentation"
-      break
+      return overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE) && img.role != "presentation"
     case "tw_mall_shopeemall":
     case "tw_bid_shopee":
       // 蝦皮的商品圖本身是 pointer-events: none，上面還疊著免運、優惠的標籤，滑鼠事件到不了圖片。
       // 以前是直接改蝦皮元素的 pointer-events；現在不動網站的元素，改由 imageUnder() 從滑鼠位置找圖。
-      mark = overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE)
-      break
+      return overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE)
     default:
-      mark = overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE)
-      break
+      return overMinSize(MIN_SIZE) && overLayoutSize(MIN_LAYOUT_SIZE)
   }
+}
 
-  if (mark) {
+function markImage(img, nindex) {
+  if (!img.hasAttribute(MARKER_ATTR) && isCandidate(img, nindex)) {
     img.setAttribute(MARKER_ATTR, "")
   }
 }
@@ -219,41 +214,36 @@ function getSrcFromImg(img) {
   return
 }
 
-function showBtn(img) {
-  const def = () => {
-    if (img.tagName != "IMG") {
-      currentImg = img.querySelector("img")
-    } else {
-      currentImg = img
+/**
+ * 滑鼠（或右鍵）底下的那張圖，換成真正要搜的商品圖。各網站的特例：
+ *  - 樂天：放大鏡疊了兩張 magnifier-image，第二張才是商品圖
+ *  - 蝦皮：商品圖上疊著外框圖（alt="custom-overlay"）或沒有 alt 的標籤圖，商品圖在旁邊（picture 裡）
+ */
+function productImage(img, nindex) {
+  const def = () => img.tagName != "IMG" ? img.querySelector("img") : img
+
+  switch (nindex) {
+    case "tw_pmall_rakuten": {
+      const magnifier = img?.parentElement?.parentElement?.parentElement?.querySelectorAll("img.magnifier-image")
+      return magnifier?.length == 2 ? magnifier[1] : def()
     }
-  }
-
-  switch (_nindex) {
-    case "tw_pmall_rakuten":
-      if (img?.parentElement?.parentElement?.parentElement?.querySelectorAll("img.magnifier-image")?.length == 2) {
-        currentImg = img.parentElement.parentElement.parentElement.querySelectorAll("img.magnifier-image")[1]
-        break
-      }
-
-      def()
-      break
     case "tw_mall_shopeemall":
     case "tw_bid_shopee":
       // 找不到就用滑鼠底下這一張，不要讓按鈕點了沒反應
       if (img.alt == "custom-overlay") {
-        currentImg = img.parentElement?.parentElement?.querySelector("img") || img
-        break
-      } else if (!img.alt) {
-        currentImg = img.parentElement?.parentElement?.querySelector("picture img") || img
-        break
+        return img.parentElement?.parentElement?.querySelector("img") || img
       }
-
-      def()
-      break
+      if (!img.alt) {
+        return img.parentElement?.parentElement?.querySelector("picture img") || img
+      }
+      return def()
     default:
-      def()
+      return def()
   }
+}
 
+function showBtn(img) {
+  currentImg = productImage(img, _nindex)
   hoverTarget = img
   positionBtn()
   if (hoverTarget) {
@@ -367,10 +357,13 @@ function isShown(img) {
  *  2. el 是圖片的祖先：瀏覽器把事件給了祖先，表示圖片自己不收滑鼠事件，而且沒有別的東西蓋在上面
  *  3. el 蓋在圖片上：必須跟圖片在同一個小區塊裡（往上兩層內），而且範圍不超出圖片。
  *     這兩個條件是為了排除蓋住整頁的東西（彈出視窗的背景、選單），它們底下的圖不該出現按鈕
+ * @param {(img: HTMLImageElement) => boolean} [accept] 哪些圖算數。沒給就只認標記過的；
+ *   右鍵以圖搜尋時圖片不一定標記過（沒開「找相似」按鈕），改用這個直接判斷
  */
-function imageUnder(el, point) {
+function imageUnder(el, point, accept = null) {
   if (!el || el.nodeType !== 1 || !point) return null
-  if (isMarked(el)) return el
+  const ok = accept ? img => img?.tagName === "IMG" && accept(img) : isMarked
+  if (ok(el)) return el
   if (el === hoverBtn || hoverBtn?.contains(el)) return null
 
   const elRect = el.getBoundingClientRect()
@@ -383,12 +376,13 @@ function imageUnder(el, point) {
     // 往上找到 body 就等於整頁都算「同一個區塊」，不找
     if (level > 0 && (scope === document.body || scope === document.documentElement)) break
 
-    const imgs = scope.querySelectorAll(`img[${MARKER_ATTR}]`)
+    const imgs = scope.querySelectorAll(accept ? "img" : `img[${MARKER_ATTR}]`)
     if (imgs.length > MAX_CANDIDATES) break
 
     for (const img of imgs) {
       if (seen.has(img)) continue
       seen.add(img)
+      if (accept && !ok(img)) continue
 
       const rect = img.getBoundingClientRect()
       if (!hasPoint(rect, point)) continue
@@ -610,6 +604,52 @@ function startObserver() {
   observer.observe(document.body, { childList: true, subtree: true })
 }
 
+/* ---------- 右鍵選單「用 BigGo 以圖搜尋」 ----------
+ * 瀏覽器給背景頁的是右鍵點到的那張 <img>（srcUrl），常常是蓋在商品圖上的優惠標籤或外框圖。
+ * 右鍵當下就用跟「找相似」按鈕一樣的規則找出底下的商品圖記起來（等到點選單，輪播可能已經換張）；
+ * 選單點下去時，瀏覽器給的還是右鍵那張圖，就改搜記下來的商品圖。只記圖片網址，不讀頁面內容
+ */
+const IMAGE_URL = /^(https?:|data:image\/)/
+let pageNindex = null
+// { srcs: 右鍵點到的那張圖的網址, pick: 要改搜的商品圖 }
+let contextPick = null
+
+/** 這一頁是哪個電商（各網站的特例要用）；不是電商頁就是 null */
+export function setNindex(nindex) {
+  pageNindex = nindex || null
+}
+
+function onContextMenu(e) {
+  contextPick = null
+  // 圖在 shadow DOM 裡時 e.target 是 shadow host
+  const target = (e.composedPath && e.composedPath()[0]) || e.target
+  if (target?.tagName !== "IMG") return
+
+  try {
+    const under = imageUnder(target, { x: e.clientX, y: e.clientY }, img => isMarked(img) || isCandidate(img, pageNindex))
+    const img = under && productImage(under, pageNindex)
+    if (!img || img === target) return
+    const pick = img.currentSrc || getSrcFromImg(img)
+    if (pick && IMAGE_URL.test(pick)) {
+      contextPick = { srcs: [target.currentSrc, target.src].filter(Boolean), pick }
+    }
+  } catch (err) {
+    contextPick = null
+  }
+}
+
+let contextMenuListening = false
+export function listenContextMenu() {
+  if (contextMenuListening) return
+  contextMenuListening = true
+  window.addEventListener("contextmenu", onContextMenu, { capture: true, passive: true })
+}
+
+/** 右鍵選單要搜哪張圖：右鍵點到的是蓋在商品圖上的東西時換成商品圖，否則照瀏覽器給的 */
+export function contextMenuSrc(srcUrl) {
+  return contextPick && contextPick.srcs.includes(srcUrl) ? contextPick.pick : srcUrl
+}
+
 // 全站 MutationObserver + mouseover 只用來標記大圖、提供「以圖搜尋」hover 按鈕，不讀取頁面內容/表單
 export function init(nindex) {
   _nindex = nindex
@@ -666,4 +706,4 @@ export function remove() {
   })
 }
 
-export default { init, remove, setProduct, openPanel }
+export default { init, remove, setProduct, openPanel, setNindex, listenContextMenu, contextMenuSrc }
