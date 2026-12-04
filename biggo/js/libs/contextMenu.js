@@ -4,6 +4,11 @@ import { i18n } from "../util.shared"
 import ImageSearch from "./imageSearch"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { getConfig } from "@core/shared/config"
+import { openReport } from "./reportEntry"
+
+const REPORT_MENU_ID = "biggoreport"
+// 工具列圖示的右鍵選單：MV3 叫 action，MV2（Firefox、Safari）叫 browser_action
+const ACTION_CONTEXT = chrome.runtime.getManifest().manifest_version === 3 ? "action" : "browser_action"
 
 /**
  * 請分頁裡的內容腳本在頁面內開以圖搜尋面板。
@@ -78,22 +83,40 @@ async function onImageSearch (info, tab, domain) {
  * @param {chrome.tabs.Tab} tab
  */
 async function onClicked (info, tab) {
+  if(info.menuItemId === REPORT_MENU_ID) {
+    // 點的是工具列圖示：tab 是當下正在看的那一頁
+    openReport({ feature: "toolbar" }, tab).catch(console.error)
+    return
+  }
+
   const domain = await Region.getCurrentRegionDomain()
   const handle = info.selectionText ? onSelection : onImageSearch
   handle(info, tab, domain).catch(console.error)
 }
 
+// 首次點擊可能正好喚醒 MV3 背景程式，必須在任何非同步初始化之前註冊。
+chrome.contextMenus?.onClicked?.addListener(onClicked)
+
 export async function installContextMenu() {
   const region = await Region.getRegion()
   const isSupport = Region.isSupportSearchRegion(region)
-
-  if(!isSupport) {
-    return
-  }
-
-  const config = await getConfig()
+  const config = isSupport ? await getConfig() : null
 
   const createContextMenus = () => {
+    // 「回報問題」每個地區都要有。瀏覽器不支援工具列圖示的選單時會建不起來，不要因此影響其他項目
+    try {
+      chrome.contextMenus.create({
+        id: REPORT_MENU_ID,
+        title: i18n("report_issue"),
+        contexts: [ACTION_CONTEXT]
+      }, () => void chrome.runtime.lastError)
+    } catch(e) {}
+
+    // 搜尋、以圖搜尋只在支援搜尋的地區
+    if(!isSupport) {
+      return
+    }
+
     chrome.contextMenus.create({
       id: "biggosearch",
       title: i18n("@SEARCH_WITH_BIGGO"),
@@ -109,7 +132,5 @@ export async function installContextMenu() {
     }
   }
 
-  chrome.contextMenus.removeAll(createContextMenus)
-  chrome.contextMenus.onClicked.removeListener(onClicked)
-  chrome.contextMenus.onClicked.addListener(onClicked)
+  chrome.contextMenus?.removeAll(createContextMenus)
 }

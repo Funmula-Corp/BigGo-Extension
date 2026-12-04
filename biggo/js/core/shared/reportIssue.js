@@ -15,8 +15,9 @@ const STORAGE_KEY = "report_contexts"
 export const REPORT_CONTEXT_TTL = 30 * 60 * 1000
 const MAX_CONTEXTS = 10
 
-// 回報表單（extension.biggo.com 的 ReportValidator::FEATURES）不認得的 feature 會連 ctx 一起丟掉，新增前要先確定表單那邊上線了
-export const REPORT_FEATURES = ["mlt", "image_search", "price_history", "price_compare", "cashback", "site_broken", "review", "popup", "other"]
+// 回報表單（extension.biggo.com 的 ReportValidator::FEATURES）不認得的 feature 會連 ctx 一起丟掉，新增前要先確定表單那邊上線了。
+// toolbar：工具列圖示的右鍵選單；popup：工具列圖示的 popup 底部按鈕（或 popup 裡的遠端頁面）
+export const REPORT_FEATURES = ["mlt", "image_search", "price_history", "price_compare", "cashback", "site_broken", "review", "popup", "toolbar", "other"]
 
 // 一鍵比價的這次請求（服務回的 requestId）和使用者當時看的那一組。格式跟回報表單的檢查一樣，不合的不送
 const REQUEST_ID = /^[0-9a-f]{8,64}$/

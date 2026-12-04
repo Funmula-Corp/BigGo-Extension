@@ -1,4 +1,4 @@
-import { getJson, getText, postJson } from "./util"
+import { get, getJson, getText, postJson } from "./util"
 import User from "./user"
 import { setConfigFromServer } from "@shared/config"
 import wrapQueue from "./queue"
@@ -315,52 +315,112 @@ export async function getLastLoginList() {
   return getJson(`https://${process.env.ACCOUNT_DOMAIN}/api/get_loginlist.php`)
 }
 
+// 舊版可能把 HTML 或去掉引號的錯誤 JSON 存進 account_token，這些值需要重新查詢。
+function isAccountToken(value) {
+  return typeof value === "string" && value.length > 0 && !/[\s{}<>\[\]"]/.test(value)
+}
+
+// 登出時一併取消未完成的查詢與交換，避免前一個帳號的請求寫回狀態。
+let accountTokenRequests = new AbortController()
+
+async function requestAccountToken(signal) {
+  const response = await get(`https://${process.env.ACCOUNT_DOMAIN}/api/get_token.php`, {signal})
+  if(!response.ok) {
+    throw new Error(`get_token.php HTTP ${response.status}`)
+  }
+  const token = await response.json()
+  if(Array.isArray(token) && token.length === 0) {
+    return "[]"
+  }
+  if(!isAccountToken(token)) {
+    throw new Error("Unexpected account token response")
+  }
+
+  const origin = `https://${process.env.API_DOMAIN}`
+  const exchange = await get(`${origin}/api/login.php?src=extension&token=${encodeURIComponent(token)}`, {signal})
+  // 交換成功會導回外掛站；失敗時可能導到帳號站的登入頁，最後也是 HTTP 200。
+  if(!exchange.ok || !exchange.redirected || new URL(exchange.url).origin !== origin) {
+    throw new Error("Account token exchange failed")
+  }
+  return token
+}
+
+/**
+ * 沒有事件時，多久跟 account.biggo.com 確認一次 token。
+ * - 確認是登出（本機登出、上次查到的是 "[]"）：一天一次。登入一定會有事件（登入頁的導航、login_list cookie 被改寫），
+ *   不用靠定期查詢發現。以前跟已登入一樣看「最近有沒有收到 X-Ext-State」，但未登入的外掛平常只打
+ *   sites_v3.php、eclist.php，這兩支當時不帶 header，裝好 24 小時後就一直退回 30 分鐘一次
+ * - 其他情況：伺服器的回應會附帶登入狀態時一天一次，還沒收到時 30 分鐘。
+ *   包括本機登入（用來發現在別台裝置登出），以及本機被標成登出、手上卻還有 token
+ *   （例如 extension.biggo.com 的 session 過期但 account 還登入著）：30 分鐘內會重新換 session
+ * @param {string} cached 上次查到的 token
+ */
+async function tokenCheckInterval(cached) {
+  if(!(await getIsLogin()) && cached === "[]") {
+    return DAY
+  }
+  return await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
+}
+
 /**
  * 跟 account.biggo.com 要登入 token；有 token 就拿去 extension.biggo.com 換 session。
  *
  * 登入是事件觸發的（force=true）：登入頁的導航、login_list cookie 被改寫、伺服器回應的登入狀態
- * 跟本機不一樣。沒有 force 時只在從沒查過、或超過間隔時查一次：伺服器有附帶狀態時一天，
- * 還沒有時維持 30 分鐘（沒有別的方法發現在別台裝置登出）。
+ * 跟本機不一樣。沒有 force 時只在從沒查過、或超過間隔時查一次（間隔見 tokenCheckInterval）。
  *
- * 30 分鐘的間隔：MV3 的背景頁閒置 30 秒就會被關掉，之後一有事件就重新啟動並呼叫這裡，
- * 所以不論有沒有登入，每個開著瀏覽器的使用者一天最多會打 48 次 get_token.php（已登入還要再加 login.php）。
+ * 30 分鐘的間隔（只剩已登入、又還沒收到伺服器狀態時）：MV3 的背景頁閒置 30 秒就會被關掉，
+ * 之後一有事件就重新啟動並呼叫這裡，所以這種使用者一天最多會打 48 次 get_token.php 加 login.php。
  * 這不是為了保持登入：extension.biggo.com 的 session 是 30 天滑動續期，account 的 session 是 180 天。
- * 查到沒有 token 也算查過。登出時 clearAccountToken 會清掉時間，下次一定重查。
+ * 回傳 token、已確認未登入的 "[]"，或無法確認時的 undefined。
  */
-export async function syncAccountToken(force=false) {
-  const lastUpdate = await storage.getItem("sync_token_update_at", 0)
-  const interval = await isExtStateFresh() ? DAY : LOGIN_CHECK_WITHOUT_EXT_STATE
-  const isOverTime = !lastUpdate || Date.now() - +lastUpdate > interval
-  let token = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
+export function syncAccountToken(force=false) {
+  const {signal} = accountTokenRequests
+  return wrapQueue("sync:accountToken", async () => {
+    if(signal.aborted) return undefined
+    if(!force) {
+      const retryAt = await storage.getItem("sync_token_retry_at", 0)
+      if(Date.now() < retryAt) {
+        return undefined
+      }
+      const lastUpdate = await storage.getItem("sync_token_update_at", 0)
+      const cached = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
+      const interval = await tokenCheckInterval(cached)
+      if(!retryAt && Date.now() - lastUpdate <= interval) {
+        if(cached === "[]" || isAccountToken(cached)) {
+          return signal.aborted ? undefined : cached
+        }
+      }
+    }
 
-  console.log("[BigGo login] syncAccountToken force:", force, "isOverTime:", isOverTime, "hasCachedToken:", !!(token && token !== "[]"))
+    let token
+    try {
+      token = await requestAccountToken(signal)
+    } catch {
+      // 背景程式可能頻繁被喚醒。失敗時保留上次成功的資料，登入事件仍可立即重試。
+      if(!signal.aborted) {
+        await storage.setItem("sync_token_retry_at", Date.now() + LOGIN_CHECK_WITHOUT_EXT_STATE)
+      }
+      return undefined
+    }
 
-  if(isOverTime || force) {
-    const url = `https://${process.env.ACCOUNT_DOMAIN}/api/get_token.php`
-    // get_token.php 回傳 JSON：已登入是帶引號的 token 字串，未登入是 `[]`（account 那邊是 json_encode(array())）。
-    // 去引號／空白後儲存，所以未登入存的是 "[]"，下面都要把 "[]" 當成沒有 token。
-    token = (await getText(url) + "").replaceAll(/\"/g, "").trim()
-    console.log("[BigGo login] get_token.php => hasToken:", !!(token && token !== "[]"))
+    if(signal.aborted) return undefined
     await storage.setObject({
       [STORAGE_KEY_ACCOUNT_TOKEN]: token,
-      sync_token_update_at: Date.now()
+      sync_token_update_at: Date.now(),
+      sync_token_retry_at: 0
     })
-  }
-
-  if (token && token !== "[]" && (force || isOverTime)) {
-    console.log("[BigGo login] token valid -> call login.php?src=extension + setLogin(true)")
-    await getText(`https://${process.env.API_DOMAIN}/api/login.php?src=extension&token=${token}`)
-    User.setLogin(true)
-  } else {
-    console.log("[BigGo login] setLogin NOT called (token empty/invalid or not force/overtime)")
-  }
-
-  return token
+    if(signal.aborted) return undefined
+    if(token !== "[]") {
+      User.setLogin(true)
+    }
+    return token
+  })
 }
 
 export async function clearAccountToken() {
-  // 登出時清掉快取 token（含更新時間戳），讓下次 syncAccountToken 一定重抓 get_token.php
-  return storage.removeItem([STORAGE_KEY_ACCOUNT_TOKEN, "sync_token_update_at"])
+  accountTokenRequests.abort()
+  accountTokenRequests = new AbortController()
+  return storage.removeItem([STORAGE_KEY_ACCOUNT_TOKEN, "sync_token_update_at", "sync_token_retry_at"])
 }
 
 export default {

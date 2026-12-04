@@ -6,6 +6,7 @@ import { isNotMainFrame, getShopeePid } from "./util"
 import Sync from "./sync"
 import User from "./user"
 import { sleep } from "../util.shared"
+import storage, { STORAGE_KEY_ACCOUNT_TOKEN } from "@shared/storage"
 import Cashback from "./cashback"
 import { updateAllPopMenu } from "./popup"
 import { send as sendPopup } from "../prototype/Sender/popup.js"
@@ -264,12 +265,26 @@ async function syncAfterLogin() {
   // 一定要用 finally 把旗標放掉：中間任何一個請求失敗而沒放掉的話，
   // 之後每一次登入都會被當成「處理中」略過，背景頁不重啟就不會好（MV2 是常駐背景頁，等於要重開瀏覽器）
   try {
+    // 事件一進來就記下同步前的狀態，不能等到 sleep 之後：syncAccountToken 拿到 token 會直接把本機標成登入，
+    // 而 MV3 背景頁被這個登入事件喚醒時，啟動流程的 syncAccount() 也可能在這一秒內先換好新 token，
+    // 那樣會把真正的登入誤判成「原本就登入」，不跳提示、不記 GA、不重建右鍵選單
+    const wasLogin = await User.isLogin()
+    const prevToken = await storage.getItem(STORAGE_KEY_ACCOUNT_TOKEN)
     await sleep(1000)
     const token = await Sync.syncAccountToken(true)
     console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
     if(token && token !== "[]") {
-      console.log("[BigGo login] token valid -> loginHandle() + send login_success")
       loginSyncedAt = Date.now()
+      // 已登入時重新載入 account.biggo.com/setting… 也會走到這裡：
+      // account 每次登入都發新 token，同一個 session 拿到的是同一個。
+      // 原本就登入、token 也沒變，只更新會員資料，不當成剛登入（不記 GA、不跳提示）
+      if(wasLogin && token === prevToken) {
+        console.log("[BigGo login] already logged in with same token -> refresh only")
+        await Sync.syncLogin(true)
+        updateAllPopMenu()
+        return
+      }
+      console.log("[BigGo login] token valid -> loginHandle() + send login_success")
       loginHandle()
 
       // send to content
@@ -306,8 +321,12 @@ export async function reconcileLogin(serverLogin) {
   // 跟登入同步共用旗標：跑到一半時，導航或 cookie 事件來的登入同步要等它跑完
   loginSyncing = true
   try {
-    const wasLogin = !!(await User.isLogin())
+    const wasLogin = await User.isLogin()
     const token = await Sync.syncAccountToken(true)
+    // 查詢或交換失敗時無法判斷登入狀態，保留兩邊的 session。
+    if(token === undefined) {
+      return
+    }
     const hasToken = !!(token && token !== "[]")
     console.log("[BigGo login] reconcile: wasLogin:", wasLogin, "hasToken:", hasToken, "serverLogin:", serverLogin)
 
