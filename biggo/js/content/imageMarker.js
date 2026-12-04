@@ -369,7 +369,12 @@ function imageUnder(el, point, accept = null) {
   if (el === hoverBtn || hoverBtn?.contains(el)) return null
 
   const elRect = el.getBoundingClientRect()
-  const scopes = [el, el.parentElement, el.parentElement?.parentElement]
+  // 右鍵時 <picture> 只是包 <img> 的外殼，不算一層：蝦皮列表卡片的外框圖是 img → picture → 外框容器 → 圖片區
+  const up = node => {
+    const parent = node?.parentElement
+    return accept && parent?.tagName === "PICTURE" ? parent.parentElement : parent
+  }
+  const scopes = [el, up(el), up(up(el))]
   const seen = new Set()
 
   for (let level = 0; level < scopes.length; level++) {
@@ -631,12 +636,28 @@ export function setNindex(nindex) {
   pageNindex = nindex || null
 }
 
-/** img 比右鍵點到的圖明顯大：列表頁的小卡片商品圖不到「找相似」的門檻，但上面的標籤更小 */
-function clearlyBigger(img, target) {
-  if (!(img.naturalWidth > 0)) return false
+/** 網站明確標成覆蓋圖的（蝦皮的 alt="custom-overlay" 外框）：底下的商品圖常常跟它一樣大 */
+function isKnownOverlay(img, nindex) {
+  switch (nindex) {
+    case "tw_mall_shopeemall":
+    case "tw_bid_shopee":
+      return img.alt == "custom-overlay"
+    default:
+      return false
+  }
+}
+
+/**
+ * 右鍵點到的圖底下可能是商品圖的 img。列表頁的小卡片商品圖不到「找相似」的門檻，
+ * 所以只要每邊夠大，而且比點到的標籤明顯大；點到的是網站標明的覆蓋圖時一樣大也算
+ */
+function looksLikeProductUnder(img, target, knownOverlay) {
+  if (img === target || !(img.naturalWidth > 0)) return false
   const a = img.getBoundingClientRect()
+  if (a.width < CONTEXT_MIN_SIDE || a.height < CONTEXT_MIN_SIDE) return false
+  if (knownOverlay) return true
   const b = target.getBoundingClientRect()
-  return a.width >= CONTEXT_MIN_SIDE && a.height >= CONTEXT_MIN_SIDE && a.width * a.height >= b.width * b.height * CONTEXT_AREA_RATIO
+  return a.width * a.height >= b.width * b.height * CONTEXT_AREA_RATIO
 }
 
 /** 換到的圖必須就在右鍵的位置底下、而且看得到（各網站的特例是照 DOM 結構找的，可能找到別處的圖） */
@@ -655,7 +676,8 @@ function onContextMenu(e) {
 
   try {
     const point = { x: e.clientX, y: e.clientY }
-    const accept = img => isMarked(img) || isCandidate(img, pageNindex) || clearlyBigger(img, target)
+    const knownOverlay = isKnownOverlay(target, pageNindex)
+    const accept = img => isMarked(img) || isCandidate(img, pageNindex) || looksLikeProductUnder(img, target, knownOverlay)
     const under = imageUnder(target, point, accept)
     const img = under && productImage(under, pageNindex)
     if (!img || img === target || !isUnderPoint(img, point)) return
