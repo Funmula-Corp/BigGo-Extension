@@ -47,3 +47,25 @@ export function listenRetry(name, onRetry) {
     }
   })
 }
+
+/**
+ * 把資料交給某個面板（例如比價面板 AI 助理的串流事件）。
+ * 頁面上的腳本也看得到、也能送，面板收到的東西一律當成不可信的資料處理
+ */
+export function deliver(name, data) {
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: { deliver: name, data } }))
+}
+
+/**
+ * 監聽交給自己的資料
+ * @param {string} name 自己的名稱
+ * @param {(data: any) => void} onData
+ */
+export function listenDeliver(name, onData) {
+  window.addEventListener(EVENT, e => {
+    const detail = e.detail || {}
+    if (detail.deliver === name) {
+      onData(detail.data)
+    }
+  })
+}

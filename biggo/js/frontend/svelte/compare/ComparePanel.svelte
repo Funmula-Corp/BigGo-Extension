@@ -3,7 +3,11 @@
    * 一鍵比價面板（AI 比價助理）：從右側滑出。
    *
    * 左邊是跟 AI 的對話：外掛幫使用者發起這一次比價，AI 回「辨識完成」和幾組 preset（點了切換右邊的列表）。
-   * 最下面的輸入框之後要轉接公司原本的 LLM 服務（使用者對結果不滿意、想繼續問的時候才轉過去），還沒接，先停用（CHAT_READY）。
+   * 最下面的輸入框是 AI 助理（公司的 sparrowhawk）：使用者對結果有疑問時繼續問，每則都帶著右邊當下的列表。
+   * 回覆是串流（內容腳本 → 背景頁，格式見 libs/compareChat.js），回覆裡的 item: 連結可以指回右邊列表的某一筆；
+   * AI 重新搜尋的結果（products 事件）在回覆裡變成一張跟 preset 一樣的卡片，點了右邊列表就切到這一組。
+   * 這一組的條件列一樣能用：本來只有搜尋的關鍵字，就把關鍵字當成一個 chip；改過可以還原成 AI 原本搜到的。
+   * 認不出商品地區的話輸入框停用（內容腳本說了算，見 libs/compareChat.js 的 chatUrl）。
    * 右邊是選中那一組的各家價格；第一列固定是使用者正在看的這一件，當作基準價格。
    * 列表上面的條件列顯示這一組用的條件（規格、價格區間），使用者可以拿掉，或打字加條件（例如「排除福利品」），
    * 送出後服務照新條件重搜這一組（POST {COMPARE_API}/refine）。按 × 還原成 AI 原本的條件，不用再打服務。
@@ -17,13 +21,17 @@
   import useI18n from "../../hook/useI18n"
   import useImagePath from "../../hook/useImagePath"
   import { toPrice } from "../mlt/cheapest"
-  import { announceOpen, listenPanel, listenRetry } from "../../panelBus"
+  import { announceOpen, listenPanel, listenRetry, listenDeliver } from "../../panelBus"
+  import { parseMarkdown } from "./chatMarkdown"
+  import { itemKey, MAX_MESSAGE } from "@/libs/compareChat"
 
   const PANEL = "compare"
   // 等後端回應的上限。post() 本身不會逾時（原因見 mlt/MoreLikeThis.svelte 的 LOAD_TIMEOUT_MS）
   const LOAD_TIMEOUT_MS = 15000
-  // 左下角的輸入框：之後轉接公司的 LLM 服務，接好之前停用
-  const CHAT_READY = false
+  // AI 助理：內容腳本多久沒回「收到了」就當成失敗（post() 本身不會逾時）
+  const CHAT_ACK_TIMEOUT_MS = 5000
+  // 點了回覆裡的商品連結，右邊那一列亮多久
+  const HIGHLIGHT_MS = 2200
   // 調整條件最多等多久（服務要重搜、重新判斷，跟第一次一樣）
   const REFINE_TIMEOUT_MS = 15000
   // 使用者打的條件最多幾個字（內容腳本也會再截一次）
@@ -60,6 +68,24 @@
   // 每一組 AI 原本給的樣子（按 × 還原用），和哪幾組被使用者調整過
   let original = {}
   let modified = $state({})
+  // AI 助理：build 時有沒有設定、輸入框的字、對話、sparrowhawk 的 session、正在跑的這一輪、送不出去的原因
+  let chatAvailable = $state(false)
+  let chatText = $state("")
+  // {id, role: "user"|"assistant", text, status: thinking|searching|compressing|streaming|done|error, error, sets}
+  // sets 是這則回覆裡 AI 重新搜尋的結果（aiSets 的位置）
+  let messages = $state([])
+  // AI 重新搜尋的結果，每次搜尋一組（格式跟 preset 一樣，多了 ai: true）。右邊選中的是 AI 的哪一組；-1 表示選的是 preset
+  // 用條件列改過的那一組多了 modified: true 和 base（AI 原本搜到的，還原用）
+  let aiSets = $state([])
+  let activeAi = $state(-1)
+  let sessionId = ""
+  let chatTurn = $state("")
+  // {kind: login|busy|budget|failed}
+  let chatError = $state(null)
+  let chatScrollEl = $state(null)
+  // 從回覆裡的連結指過去、正在亮的那一列（data-key）
+  let highlightKey = $state("")
+  let highlightTimer = null
   let text = $state({})
   let logo = $state("")
   let panelEl = $state(null)
@@ -74,7 +100,7 @@
   // 每次調整條件加一，同上
   let refineRun = 0
 
-  let active = $derived(presets[activeIndex] || null)
+  let active = $derived(activeAi >= 0 ? aiSets[activeAi] || null : presets[activeIndex] || null)
   let model = $derived(plain(current?.model))
   let spec = $derived(plain(current?.spec))
   // 後端給的商品名稱比較乾淨（頁面的 og:title 常常帶著「- 商店名稱」）；還沒回來或沒給時先用頁面的
@@ -87,9 +113,13 @@
     if (sort !== "price") return items
     return [...items].sort((a, b) => priceOrInf(a) - priceOrInf(b))
   })
-  let headMoreUrl = $derived(safeUrl(active?.moreUrl) || moreUrl)
-  let conditions = $derived(active ? conditionChips(active) : [])
+  let headMoreUrl = $derived(safeUrl(active?.moreUrl) || (active?.ai ? "" : moreUrl))
+  let conditions = $derived(active ? setConditions(active) : [])
   let refining = $derived(!!refiningId)
+  // 有比價結果（或確定找不到）才能問：AI 要看著右邊的列表回答
+  let chatEnabled = $derived(chatAvailable && (phase === "results" || phase === "empty"))
+  // 右邊顯示列表：有比價結果時，或選了 AI 的一組（比價找不到東西，AI 重新搜尋到了也要能看）
+  let showList = $derived(!!active && (phase === "results" || !!active.ai))
 
   const numberFormat = new Intl.NumberFormat("en-US")
   function price(value) {
@@ -179,6 +209,24 @@
     return out.slice(0, MAX_CONDITIONS)
   }
 
+  /** 條件列的 chip。AI 重新搜尋的那一組本來只有關鍵字：沒有其他條件時把關鍵字當成一個拿不掉的 chip */
+  function setConditions(preset) {
+    const chips = conditionChips(preset)
+    const query = plain(preset.query)
+    if (preset.ai && chips.length === 0 && query) return [{ id: "query", text: query, fixed: true }]
+    return chips
+  }
+
+  /** 條件列重搜中的是哪一組（preset 和 AI 的那幾組 id 可能撞到，分開記） */
+  function refineKey(preset) {
+    return preset ? `${preset.ai ? "ai" : "preset"}:${preset.id}` : ""
+  }
+
+  /** 這一組用條件列改過了嗎（左邊的 preset 記在 modified，AI 的那幾組記在自己身上） */
+  function isModified(preset) {
+    return !!preset && (preset.ai ? !!preset.modified : !!modified[preset.id])
+  }
+
   function tagsOf(item) {
     const out = []
     for (const tag of Array.isArray(item.tags) ? item.tags : []) {
@@ -233,6 +281,10 @@
       failed: ["compare_failed"], fail_title: ["imgs_fail_title"], retry: ["imgs_retry"],
       login_status: ["compare_login_status"], login_title: ["compare_login_title"], login_btn: ["price_watch_login_btn"],
       report: ["compare_report"],
+      chat_thinking: ["compare_chat_thinking"], chat_searching: ["compare_chat_searching"], chat_compressing: ["compare_chat_compressing"],
+      chat_failed: ["compare_chat_failed"], chat_interrupted: ["compare_chat_interrupted"], chat_busy: ["compare_chat_busy"],
+      chat_budget: ["compare_chat_budget"], chat_login: ["compare_chat_login"],
+      chat_set: ["compare_chat_set"], chat_disclaimer: ["compare_chat_disclaimer"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -251,6 +303,7 @@
    * @param {{product: {nindex: string, id: string}, page?: {title?: string}, store?: {name?: string, image?: string}}} param
    */
   export async function open(param) {
+    chatAvailable = !!param.chat
     const next = param.product
     const key = productKey(next)
     const same = !!key && key === productKey(product)
@@ -302,7 +355,9 @@
     const key = productKey(product)
     if (!key || (phase !== "results" && phase !== "empty")) return
     cache.delete(key)
-    cache.set(key, $state.snapshot({ phase, presets, activeIndex, current, moreUrl, requestId, original, modified }))
+    // 還在回的這一輪換商品時會被內容腳本停掉，記成「中斷了」
+    const chat = $state.snapshot(messages).map(m => m.id === chatTurn && m.status !== "done" ? { ...m, status: "error", error: "interrupted" } : m)
+    cache.set(key, { ...$state.snapshot({ phase, presets, activeIndex, current, moreUrl, requestId, original, modified, aiSets, activeAi }), messages: chat, sessionId })
     while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value)
   }
 
@@ -323,6 +378,7 @@
     refineText = ""
     refiningId = ""
     refineError = ""
+    resetChat(saved.messages, saved.sessionId, saved.aiSets, saved.activeAi)
     return true
   }
 
@@ -330,10 +386,13 @@
     if (isOpen) close()
   })
 
-  // 使用者在登入視窗登入完成：停在「需要登入」的話直接重新比價
+  // 使用者在登入視窗登入完成：停在「需要登入」的話直接重新比價；AI 助理說要登入的提示也拿掉（再送一次就好）
   listenRetry(PANEL, () => {
+    if (chatError?.kind === "login") chatError = null
     if (isOpen && phase === "login") load()
   })
+
+  listenDeliver(PANEL, onChatEvent)
 
   async function load() {
     const run = ++runId
@@ -349,6 +408,7 @@
     refineError = ""
     original = {}
     modified = {}
+    resetChat([], "")
 
     let timer
     const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), LOAD_TIMEOUT_MS) })
@@ -399,10 +459,11 @@
   async function refine({ remove = [], instruction = "" }) {
     const preset = active
     const index = activeIndex
+    const aiIndex = activeAi
     if (!preset || refiningId) return
     const run = ++refineRun
     const loadRun = runId
-    refiningId = preset.id
+    refiningId = refineKey(preset)
     refineError = ""
     ga("price_compare", "refine", remove.length ? `remove:${remove.join(",")}` : "text")
 
@@ -435,9 +496,15 @@
       return
     }
     if (typeof data.requestId === "string") requestId = data.requestId
-    // id 沿用原本的：左邊卡片、還原、回報都靠它
-    presets[index] = { ...next, id: preset.id }
-    modified = { ...modified, [preset.id]: true }
+    if (preset.ai) {
+      // AI 的那一組：名稱不變，卡片上的說明換成新的關鍵字；第一次改的時候把 AI 原本搜到的留起來還原用
+      const base = preset.base || $state.snapshot(preset)
+      aiSets[aiIndex] = { ...next, id: preset.id, ai: true, label: preset.label, desc: plain(next.query) || preset.desc, base, modified: true }
+    } else {
+      // id 沿用原本的：左邊卡片、還原、回報都靠它
+      presets[index] = { ...next, id: preset.id }
+      modified = { ...modified, [preset.id]: true }
+    }
     refineText = ""
     if (scrollEl) scrollEl.scrollTop = 0
     ga("price_compare", "refine_result", String(next.items.length))
@@ -453,16 +520,24 @@
     if (instruction) refine({ instruction })
   }
 
-  /** 還原成 AI 原本給的這一組（還在第一次的回應裡，不用再打服務） */
+  /** 還原成 AI 原本給的這一組（還在第一次的回應、或 AI 搜尋的結果裡，不用再打服務） */
   function resetRefine() {
     const preset = active
     refineText = ""
     refineError = ""
-    if (!preset || !modified[preset.id] || !original[preset.id]) return
-    refineRun++
-    refiningId = ""
-    presets[activeIndex] = original[preset.id]
-    modified = { ...modified, [preset.id]: false }
+    if (!isModified(preset)) return
+    if (preset.ai) {
+      if (!preset.base) return
+      refineRun++
+      refiningId = ""
+      aiSets[activeAi] = $state.snapshot(preset.base)
+    } else {
+      if (!original[preset.id]) return
+      refineRun++
+      refiningId = ""
+      presets[activeIndex] = original[preset.id]
+      modified = { ...modified, [preset.id]: false }
+    }
     ga("price_compare", "refine_reset", preset.id)
   }
 
@@ -471,13 +546,212 @@
     e.stopPropagation()
   }
 
+  function resetChat(list, session, sets, activeSet) {
+    messages = list || []
+    sessionId = session || ""
+    aiSets = sets || []
+    activeAi = Number.isInteger(activeSet) && activeSet < aiSets.length ? activeSet : -1
+    chatTurn = ""
+    chatError = null
+    chatText = ""
+  }
+
+  /** 這一輪的代號：內容腳本只收 [a-z0-9]{6,32} */
+  function newTurn() {
+    return (Math.random().toString(36).slice(2, 10) + Date.now().toString(36)).replace(/[^a-z0-9]/g, "").slice(0, 32)
+  }
+
+  /** 送給 AI 的畫面狀態：目前這件和右邊正在看的這一組（套用篩選、排序之後的樣子）。內容腳本會再整理、限制長度 */
+  function chatContext() {
+    const slim = item => ({
+      nindex: item.nindex, id: item.id, title: item.title, price: item.price, symbol: item.symbol,
+      store: { name: plain(item.store?.name) }, match: item.match, note: item.note, cashback: item.cashback || undefined,
+    })
+    const context = {}
+    if (requestId) context.request_id = requestId
+    context.current = current
+      ? { title: plain(current.title) || pageTitle, price: current.price, symbol: current.symbol, model: current.model, spec: current.spec }
+      : { title: pageTitle }
+    if (showList) {
+      context.preset = {
+        id: active.id, label: active.label, desc: active.desc, query: active.query,
+        min_price: active.minPrice, max_price: active.maxPrice, conditions: active.conditions,
+        items: shown.slice(0, 20).map(slim),
+      }
+    }
+    return context
+  }
+
+  async function scrollChat(force = false) {
+    const el = chatScrollEl
+    const near = el && el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    await tick()
+    if (chatScrollEl && (force || near)) chatScrollEl.scrollTop = chatScrollEl.scrollHeight
+  }
+
+  async function sendChat(e) {
+    e.preventDefault()
+    const message = chatText.trim().slice(0, MAX_MESSAGE)
+    if (!message || chatTurn || !chatEnabled) return
+    const turn = newTurn()
+    chatError = null
+    messages.push({ id: `${turn}-q`, role: "user", text: message })
+    messages.push({ id: turn, role: "assistant", text: "", status: "thinking", error: "", sets: [] })
+    chatText = ""
+    chatTurn = turn
+    ga("price_compare", "chat_send", sessionId ? "follow" : "first")
+    scrollChat(true)
+
+    const body = $state.snapshot({ turn, message, session_id: sessionId || undefined, context: chatContext() })
+    let timer
+    const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), CHAT_ACK_TIMEOUT_MS) })
+    const ack = await Promise.race([post("compare_chat", body).catch(() => null), timeout])
+    clearTimeout(timer)
+    if (chatTurn !== turn) return
+    if (!ack || !ack.ok) failTurn(turn, ack && ack.error === "busy" ? "busy" : "failed")
+  }
+
+  /** 沒送出去、或還沒開始回就被拒絕：拿掉這一輪，字放回輸入框，在輸入框上面說原因 */
+  function failTurn(turn, kind) {
+    const asked = messages.find(m => m.id === `${turn}-q`)
+    messages = messages.filter(m => m.id !== turn && m.id !== `${turn}-q`)
+    if (asked && !chatText) chatText = asked.text
+    chatTurn = ""
+    chatError = { kind }
+    ga("price_compare", "chat_error", kind)
+  }
+
+  function chatErrorText(kind) {
+    if (kind === "login") return text.chat_login
+    if (kind === "busy") return text.chat_busy
+    if (kind === "budget") return text.chat_budget
+    return text.chat_failed
+  }
+
+  /** 開串流之前就被 sparrowhawk 拒絕 */
+  function httpErrorKind(event) {
+    if (event.status === 401) return "login"
+    if (event.status === 429) return event.error === "token_budget_exhausted" ? "budget" : "busy"
+    return "failed"
+  }
+
+  /** 內容腳本轉來的事件（panelBus）。頁面上的腳本也能送，所以只認目前這一輪、每個欄位都檢查 */
+  function onChatEvent(data) {
+    const turn = data && data.turn
+    const event = data && data.event
+    if (!turn || turn !== chatTurn || !event || typeof event.type !== "string") return
+    const msg = messages.find(m => m.id === turn)
+    if (!msg) return
+    switch (event.type) {
+      case "start":
+        if (typeof event.session_id === "string" && /^[0-9a-zA-Z-]{8,64}$/.test(event.session_id)) sessionId = event.session_id
+        break
+      case "delta":
+        if (typeof event.content === "string") {
+          msg.text += event.content
+          msg.status = "streaming"
+        }
+        break
+      case "tool_calls":
+        msg.status = "searching"
+        break
+      case "tool_result":
+        if (msg.status === "searching") msg.status = msg.text ? "streaming" : "thinking"
+        break
+      case "compressing":
+        msg.status = "compressing"
+        break
+      case "products":
+        addProducts(msg, event)
+        break
+      case "done":
+        msg.status = "done"
+        chatTurn = ""
+        ga("price_compare", "chat_done", msg.sets.length ? "products" : "text")
+        break
+      case "error":
+        msg.status = "error"
+        msg.error = event.error === "interrupted" ? "interrupted" : "failed"
+        chatTurn = ""
+        ga("price_compare", "chat_error", msg.error)
+        break
+      case "no_login":
+        failTurn(turn, "login")
+        break
+      case "http_error":
+        failTurn(turn, httpErrorKind(event))
+        break
+    }
+    scrollChat()
+  }
+
+  /**
+   * AI 重新搜尋的結果變成一組（跟 preset 一樣畫在右邊）。商品格式跟比價的一樣（url 是帶 purl 的導購連結）。
+   * 比價什麼都沒找到時右邊是空的，直接切過去；有比價結果時等使用者點卡片
+   */
+  function addProducts(msg, event) {
+    const items = (Array.isArray(event.items) ? event.items : [])
+      .filter(item => item && typeof item === "object" && plain(item.title))
+      .slice(0, 20)
+    if (!items.length) return
+    const query = plain(event.query).slice(0, 200)
+    aiSets.push({ id: `ai_${aiSets.length + 1}`, ai: true, label: text.chat_set, desc: query, query, items })
+    const index = aiSets.length - 1
+    msg.sets.push(index)
+    if (phase === "empty" && activeAi < 0) selectAi(index)
+  }
+
+  /** 回覆裡的 item: 連結指的是哪一筆：目前這件、比價的某一組、還是 AI 重新搜尋的某一組（後搜的優先） */
+  function resolveItem(nindex, id) {
+    if (product && nindex === product.nindex && id === String(product.id)) return { where: "current" }
+    const match = i => i.nindex === nindex && String(i.id) === id
+    for (let index = aiSets.length - 1; index >= 0; index--) {
+      const item = aiSets[index].items.find(match)
+      if (item) return { where: "set", index, item }
+    }
+    for (const [index, preset] of presets.entries()) {
+      const item = preset.items.find(match)
+      if (item) return { where: "list", index, item }
+    }
+    return null
+  }
+
+  /** 右邊列表捲到那一列、亮一下。被篩選藏起來的先把篩選關掉 */
+  async function showInList(found, nindex, id) {
+    ga("price_compare", "assistant_item_link", found.where)
+    if (found.where === "set") selectAi(found.index)
+    if (found.where === "list") select(found.index)
+    if (found.item) {
+      if (found.item.match === "unrelated") hideUnrelated = false
+      if (found.item.inStock === false) hideOutOfStock = false
+    }
+    const key = found.where === "current" ? "current" : itemKey(nindex, id)
+    await tick()
+    const row = scrollEl?.querySelector(`[data-key="${CSS.escape(key)}"]`)
+    row?.scrollIntoView({ block: "center", behavior: "smooth" })
+    highlightKey = key
+    clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => { highlightKey = "" }, HIGHLIGHT_MS)
+  }
+
   function select(index) {
-    if (index === activeIndex) return
+    if (index === activeIndex && activeAi < 0) return
     activeIndex = index
+    activeAi = -1
     refineText = ""
     refineError = ""
     ga("price_compare", "tab", presets[index]?.id || "")
     // 換一組就從頭看起
+    if (scrollEl) scrollEl.scrollTop = 0
+  }
+
+  /** 右邊切到 AI 重新搜尋的某一組 */
+  function selectAi(index) {
+    if (index === activeAi || !aiSets[index]) return
+    activeAi = index
+    refineText = ""
+    refineError = ""
+    ga("price_compare", "assistant_set", aiSets[index].id)
     if (scrollEl) scrollEl.scrollTop = 0
   }
 
@@ -514,7 +788,13 @@
   }
 
   function openItem(item) {
-    // 只記點了哪個店家和哪一組，不送網址（導購網址裡有商品 id）
+    // 只記點了哪個店家和哪一組，不送網址（導購網址裡有商品 id）。
+    // AI 重新搜尋的那幾組分開記：導購的 clicklog 都是 f=extension，比價和 AI 的點擊只能靠這裡分
+    if (active?.ai) {
+      ga("price_compare", "assistant_click", item.nindex || "")
+      ga("price_compare", "assistant_click_from", "set")
+      return
+    }
     ga("price_compare", "result_click", item.nindex || "")
     ga("price_compare", "result_preset", active?.id || "")
   }
@@ -562,6 +842,23 @@
   </svg>
 {/snippet}
 
+<!-- AI 回覆的 markdown（chatMarkdown.js 解析好的結構，不用 {@html}）。inline 寫成一行：標籤之間的換行會變成空白 -->
+{#snippet markdown(source)}
+  <div class="md">
+    {#each parseMarkdown(source) as block}
+      {#if block.type === "p"}
+        <p>{#each block.lines as line, i}{#if i > 0}<br>{/if}{@render inline(line)}{/each}</p>
+      {:else if block.type === "ul"}
+        <ul>{#each block.items as item}<li>{@render inline(item)}</li>{/each}</ul>
+      {:else}
+        <ol>{#each block.items as item}<li>{@render inline(item)}</li>{/each}</ol>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet inline(nodes)}{#each nodes as node}{#if node.type === "strong"}<strong>{@render inline(node.children)}</strong>{:else if node.type === "code"}<code>{node.text}</code>{:else if node.type === "url"}<a href={node.href} target="_blank" rel="noopener">{node.text}</a>{:else if node.type === "item"}{@const found = resolveItem(node.nindex, node.id)}{#if found}<button type="button" class="item-link" onclick={() => showInList(found, node.nindex, node.id)}>{node.text}</button>{:else}{node.text}{/if}{:else}{node.text}{/if}{/each}{/snippet}
+
 {#snippet badge(name, image)}
   <span class="badge tone-{badgeTone(name)}" aria-hidden="true">
     {badgeText(name)}
@@ -585,7 +882,7 @@
     <div class="body">
       <!-- 左邊：跟 AI 的對話 -->
       <div class="chat">
-        <div class="chat-scroll">
+        <div class="chat-scroll" bind:this={chatScrollEl}>
           <div class="source">
             {@render icon("bolt", 12)}
             <span>{store.name ? fill(text.from_store, store.name) : text.from_page}</span>
@@ -616,8 +913,8 @@
                       role="tab"
                       id="biggo-compare-tab-{index}"
                       class="preset"
-                      class:on={index === activeIndex}
-                      aria-selected={index === activeIndex}
+                      class:on={index === activeIndex && activeAi < 0}
+                      aria-selected={index === activeIndex && activeAi < 0}
                       aria-controls="biggo-compare-tabpanel"
                       tabindex={index === activeIndex ? 0 : -1}
                       onclick={() => select(index)}
@@ -633,7 +930,7 @@
                           <span class="preset-count">{fill(text.count, visible(preset.items).length)}</span>
                         </span>
                       </span>
-                      <span class="preset-mark">{@render icon(index === activeIndex ? "check" : "chevron", 14)}</span>
+                      <span class="preset-mark">{@render icon(index === activeIndex && activeAi < 0 ? "check" : "chevron", 14)}</span>
                     </button>
                   {/each}
                 </div>
@@ -647,19 +944,70 @@
               {/if}
             </div>
           </div>
+
+          {#each messages as m (m.id)}
+            {#if m.role === "user"}
+              <div class="msg mine"><div class="bubble mine-bubble">{m.text}</div></div>
+            {:else}
+              <div class="msg reply">
+                <div class="avatar">{@render icon("spark", 14)}</div>
+                <div class="bubble answer" aria-busy={m.status !== "done" && m.status !== "error"}>
+                  {#if m.text}{@render markdown(m.text)}{/if}
+                  {#if m.status === "thinking" || m.status === "searching" || m.status === "compressing"}
+                    <div class="status" role="status">
+                      <span class="spinner"></span>{m.status === "searching" ? text.chat_searching : m.status === "compressing" ? text.chat_compressing : text.chat_thinking}
+                    </div>
+                  {/if}
+                  {#each m.sets as setIndex}
+                    {@const set = aiSets[setIndex]}
+                    {#if set}
+                      {@const from = fromPrice(set)}
+                      <!-- AI 重新搜尋的結果：跟上面的 preset 一樣，點了右邊列表切過去 -->
+                      <button type="button" class="preset ai-set" class:on={activeAi === setIndex} aria-pressed={activeAi === setIndex} onclick={() => selectAi(setIndex)}>
+                        <span class="preset-main">
+                          <span class="preset-top">
+                            <span class="preset-label" title={set.label}>{set.label}</span>
+                            {#if from}<span class="preset-price">{fill(text.from_price, from)}</span>{/if}
+                          </span>
+                          <span class="preset-sub">
+                            {#if set.desc}<span class="preset-desc" title={set.desc}>{set.desc}</span><span aria-hidden="true">·</span>{/if}
+                            <span class="preset-count">{fill(text.count, set.items.length)}</span>
+                          </span>
+                        </span>
+                        <span class="preset-mark">{@render icon(activeAi === setIndex ? "check" : "chevron", 14)}</span>
+                      </button>
+                    {/if}
+                  {/each}
+                  {#if m.status === "error"}
+                    <div class="status warn">{@render icon("warn", 12)}{m.error === "interrupted" ? text.chat_interrupted : text.chat_failed}</div>
+                  {/if}
+                </div>
+              </div>
+            {/if}
+          {/each}
         </div>
 
-        <!-- 之後轉接公司的 LLM 服務；接好之前停用（CHAT_READY） -->
-        <form class="composer" onsubmit={e => e.preventDefault()}>
-          <div class="composer-box" title={CHAT_READY ? null : text.ask_soon}>
+        <!-- AI 助理（sparrowhawk）。認不出商品地區就停用；要有比價結果才能問 -->
+        {#if chatError}
+          <div class="chat-error" role="alert">
+            {@render icon(chatError.kind === "login" ? "user" : "warn", 12)}
+            <span>{chatErrorText(chatError.kind)}</span>
+            {#if chatError.kind === "login"}<button type="button" class="chat-login" onclick={login}>{text.login_btn}</button>{/if}
+          </div>
+        {/if}
+        <form class="composer" onsubmit={sendChat} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
+          <div class="composer-box" title={chatAvailable ? null : text.ask_soon}>
             <input
               type="text"
-              disabled={!CHAT_READY}
-              aria-label={CHAT_READY ? text.ask : text.ask_soon}
-              placeholder={!CHAT_READY ? text.ask_soon : phase === "results" ? text.ask_more : text.ask}
+              maxlength={MAX_MESSAGE}
+              disabled={!chatEnabled}
+              aria-label={chatAvailable ? text.ask_more : text.ask_soon}
+              placeholder={chatAvailable ? text.ask_more : text.ask_soon}
+              bind:value={chatText}
             >
-            <button type="submit" class="send" disabled={!CHAT_READY} aria-label={text.send}>{@render icon("send", 16)}</button>
+            <button type="submit" class="send" disabled={!chatEnabled || !!chatTurn || !chatText.trim()} aria-label={text.send}>{@render icon("send", 16)}</button>
           </div>
+          {#if chatAvailable}<p class="chat-disclaimer">{text.chat_disclaimer}</p>{/if}
         </form>
       </div>
 
@@ -676,21 +1024,21 @@
             {#if phase === "loading" || refining}
               <div class="pill" role="status"><span class="spinner"></span>{text.searching}</div>
             {/if}
-            {#if phase === "results"}
+            {#if showList}
               <div class="seg" role="group">
                 <button type="button" class:on={sort === "default"} aria-pressed={sort === "default"} onclick={() => setSort("default")}>{text.sort_default}</button>
                 <button type="button" class:on={sort === "price"} aria-pressed={sort === "price"} onclick={() => setSort("price")}>{text.sort_price}</button>
               </div>
             {/if}
           </div>
-          {#if phase === "results" && active}
-            <!-- 條件列：這一組用的條件，可以拿掉或加條件重搜 -->
+          {#if showList}
+            <!-- 條件列：這一組用的條件，可以拿掉或加條件重搜。AI 重新搜尋的那幾組沒有條件時顯示搜尋的關鍵字 -->
             <form class="refine" class:busy={refining} aria-label={text.refine_label} onsubmit={submitRefine} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
               <span class="refine-icon">{@render icon("filter", 16)}</span>
               {#each conditions as condition (condition.id)}
-                <span class="cond">
+                <span class="cond" class:fixed={condition.fixed}>
                   <span class="cond-text" title={condition.text}>{condition.text}</span>
-                  <button type="button" class="cond-remove" disabled={refining} aria-label={fill(text.refine_remove, condition.text)} title={fill(text.refine_remove, condition.text)} onclick={() => removeCondition(condition.id)}>{@render icon("close", 10)}</button>
+                  {#if !condition.fixed}<button type="button" class="cond-remove" disabled={refining} aria-label={fill(text.refine_remove, condition.text)} title={fill(text.refine_remove, condition.text)} onclick={() => removeCondition(condition.id)}>{@render icon("close", 10)}</button>{/if}
                 </span>
               {/each}
               <input
@@ -701,7 +1049,7 @@
                 aria-label={text.refine_placeholder}
                 bind:value={refineText}
               >
-              <button type="button" class="refine-reset" disabled={refining || (!refineText && !modified[active.id])} aria-label={text.refine_reset} title={text.refine_reset} onclick={resetRefine}>{@render icon("close", 12)}</button>
+              <button type="button" class="refine-reset" disabled={refining || (!refineText && !isModified(active))} aria-label={text.refine_reset} title={text.refine_reset} onclick={resetRefine}>{@render icon("close", 12)}</button>
               <button type="submit" class="refine-submit" disabled={refining || !refineText.trim()} aria-label={text.refine_submit} title={text.refine_submit}>{@render icon("send", 16)}</button>
             </form>
             {#if refineError}<div class="refine-msg" role="alert">{refineError}</div>{/if}
@@ -726,7 +1074,7 @@
         </div>
 
         <div class="list-scroll" bind:this={scrollEl}>
-          {#if phase === "loading" || (phase === "results" && refiningId === active?.id)}
+          {#if phase === "loading" || (showList && refiningId === refineKey(active))}
             <div class="rows" aria-hidden="true">
               {#each Array(4) as _}
                 <div class="row row-skeleton">
@@ -736,12 +1084,12 @@
                 </div>
               {/each}
             </div>
-          {:else if phase === "results" && active}
-            <div role="tabpanel" id="biggo-compare-tabpanel" aria-labelledby="biggo-compare-tab-{activeIndex}">
+          {:else if showList}
+            <div role="tabpanel" id="biggo-compare-tabpanel" aria-labelledby={active.ai ? null : `biggo-compare-tab-${activeIndex}`} aria-label={active.ai ? active.label : null}>
               <ul class="rows">
                 {#if current}
                   <!-- 使用者正在看的這一件：基準價格 -->
-                  <li class="row current">
+                  <li class="row current" class:flash={highlightKey === "current"} data-key="current">
                     {@render badge(store.name, store.image)}
                     <span class="row-main">
                       <span class="row-head">
@@ -765,8 +1113,9 @@
                   {@const diff = diffText(item)}
                   {@const href = safeUrl(item.url)}
                   {@const note = plain(item.note)}
-                  <li>
-                    <a class="row" class:variant={item.match === "variant"} href={href || null} target="_blank" rel="noopener" onclick={() => openItem(item)}>
+                  {@const key = itemKey(item.nindex, String(item.id))}
+                  <li data-key={key}>
+                    <a class="row" class:variant={item.match === "variant"} class:flash={highlightKey === key} href={href || null} target="_blank" rel="noopener" onclick={() => openItem(item)}>
                       {@render badge(item.store?.name, safeUrl(item.store?.image))}
                       <span class="row-main">
                         <span class="row-head">

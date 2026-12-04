@@ -839,6 +839,46 @@
 		"message": "ผลลัพธ์ไม่ถูก? แจ้ง",
 		"description": "一鍵比價面板（AI 比價助理）：篩選那一排右邊的回報連結（要短）"
 	},
+	"compare_chat_thinking": {
+		"message": "กำลังคิด…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 還沒開始回覆"
+	},
+	"compare_chat_searching": {
+		"message": "กำลังค้นหาใหม่…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 正在重新搜尋商品"
+	},
+	"compare_chat_compressing": {
+		"message": "กำลังสรุปบทสนทนา…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：對話太長，AI 正在整理前面的內容"
+	},
+	"compare_chat_failed": {
+		"message": "ผู้ช่วย AI ไม่ตอบสนอง โปรดลองอีกครั้ง",
+		"description": "一鍵比價面板（AI 比價助理）的對話：送不出去或服務出錯"
+	},
+	"compare_chat_interrupted": {
+		"message": "คำตอบถูกตัด ลองถามอีกครั้ง",
+		"description": "一鍵比價面板（AI 比價助理）的對話：回覆到一半斷了"
+	},
+	"compare_chat_busy": {
+		"message": "ยังตอบคำถามก่อนหน้าอยู่ โปรดรอสักครู่",
+		"description": "一鍵比價面板（AI 比價助理）的對話：上一則還在回覆"
+	},
+	"compare_chat_budget": {
+		"message": "ใช้ผู้ช่วย AI ครบโควตาแล้ว โปรดลองใหม่ภายหลัง",
+		"description": "一鍵比價面板（AI 比價助理）的對話：使用量達上限"
+	},
+	"compare_chat_login": {
+		"message": "เข้าสู่ระบบ BigGo เพื่อถามผู้ช่วย AI",
+		"description": "一鍵比價面板（AI 比價助理）的對話：要登入才能問"
+	},
+	"compare_chat_set": {
+		"message": "ผลการค้นหาจาก AI",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 重新搜尋的結果，回覆裡的卡片名稱（點了右邊列表切過去）"
+	},
+	"compare_chat_disclaimer": {
+		"message": "คำตอบของ AI อาจผิดพลาด โปรดตรวจสอบก่อนซื้อ",
+		"description": "一鍵比價面板（AI 比價助理）的對話：輸入框下面的提醒"
+	},
 	"price_watch_cta_short": {
 		"message": "Price alert",
 		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"

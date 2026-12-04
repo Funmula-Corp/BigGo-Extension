@@ -851,6 +851,46 @@
 		"message": "結果不準？回報",
 		"description": "一鍵比價面板（AI 比價助理）：篩選那一排右邊的回報連結（要短）"
 	},
+	"compare_chat_thinking": {
+		"message": "思考中…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 還沒開始回覆"
+	},
+	"compare_chat_searching": {
+		"message": "正在重新搜尋…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 正在重新搜尋商品"
+	},
+	"compare_chat_compressing": {
+		"message": "正在整理前面的對話…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：對話太長，AI 正在整理前面的內容"
+	},
+	"compare_chat_failed": {
+		"message": "AI 助理暫時沒有回應，請再試一次。",
+		"description": "一鍵比價面板（AI 比價助理）的對話：送不出去或服務出錯"
+	},
+	"compare_chat_interrupted": {
+		"message": "回覆中斷了，可以再問一次。",
+		"description": "一鍵比價面板（AI 比價助理）的對話：回覆到一半斷了"
+	},
+	"compare_chat_busy": {
+		"message": "上一則還在回覆，請稍等一下。",
+		"description": "一鍵比價面板（AI 比價助理）的對話：上一則還在回覆"
+	},
+	"compare_chat_budget": {
+		"message": "AI 助理的使用量已達上限，請稍後再試。",
+		"description": "一鍵比價面板（AI 比價助理）的對話：使用量達上限"
+	},
+	"compare_chat_login": {
+		"message": "登入 BigGo 才能問 AI 助理。",
+		"description": "一鍵比價面板（AI 比價助理）的對話：要登入才能問"
+	},
+	"compare_chat_set": {
+		"message": "AI 搜尋結果",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 重新搜尋的結果，回覆裡的卡片名稱（點了右邊列表切過去）"
+	},
+	"compare_chat_disclaimer": {
+		"message": "AI 的回答可能有誤，下單前請再確認。",
+		"description": "一鍵比價面板（AI 比價助理）的對話：輸入框下面的提醒"
+	},
 	"price_watch_cta_short": {
 		"message": "降價通知我",
 		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"

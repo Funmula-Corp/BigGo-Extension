@@ -10,6 +10,14 @@ const root = path.resolve(__dirname, "..")
 const isWatch = process.argv.includes("--watch")
 const isDev = process.env.NODE_ENV === "development"
 
+if(process.env.HAWK_TEST_TOKEN) {
+  // CI（GitHub Actions 會設 CI=true）是做要發佈的套件：有測試用的 token 一律不 build
+  if(process.env.CI) {
+    throw new Error("HAWK_TEST_TOKEN 只能在本機測試時設定，CI 的 build 不能帶（檢查 ENV_FILE secret）")
+  }
+  console.warn("\n⚠ HAWK_TEST_TOKEN 有設定：AI 助理固定用這個 token，這個 build 只能自己測試，不能發佈\n")
+}
+
 const fileList = [
   "js/content.bundle",
   "js/content.listener",
@@ -69,6 +77,12 @@ async function buildEntry(name) {
       "process.env.PRICE_HISTORY_DOMAIN": JSON.stringify(process.env.PRICE_HISTORY_DOMAIN || "extension.biggo.com"),
       // 一鍵比價服務的網址（libs/comparePresets.js）。沒給的話面板用看相似的結果模擬
       "process.env.COMPARE_API": JSON.stringify(process.env.COMPARE_API || ""),
+      // 一鍵比價面板的 AI 助理（sparrowhawk 的 /api/v1/spa/agent/ext/message，libs/compareChat.js 的 chatUrl）。
+      // 沒給的話打商品那個地區的 BigGo 網站（正式站）；測 dev 時設成 dev 的完整網址，所有地區都打它
+      "process.env.HAWK_API": JSON.stringify(process.env.HAWK_API || ""),
+      // 只給本機測試：AI 助理固定用這個主站 BG_AT，不管外掛的登入（libs/compareChatStream.js）。
+      // token 會被包進 dist，絕對不要拿有設這個的 build 去發佈
+      "process.env.HAWK_TEST_TOKEN": JSON.stringify(process.env.HAWK_TEST_TOKEN || ""),
     },
     build: {
       outDir,

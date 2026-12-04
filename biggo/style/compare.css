@@ -349,7 +349,123 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   color: var(--teal);
 }
 
-/* 輸入框：之後轉接公司的 LLM 服務，現在停用 */
+/* ---------- AI 助理的對話 ---------- */
+/* 使用者問的：靠右的綠色泡泡 */
+.msg.mine {
+  justify-content: flex-end;
+}
+
+.mine-bubble {
+  flex: 0 1 auto;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-color: var(--teal);
+  border-radius: 12px 4px 12px 12px;
+  background-color: var(--teal);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answer {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.md p, .md ul, .md ol {
+  margin: 0 0 8px;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md ul, .md ol {
+  padding-left: 18px;
+}
+
+.md li + li {
+  margin-top: 2px;
+}
+
+.md code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background-color: #eef1f6;
+  font-size: 12px;
+}
+
+.md a, .item-link {
+  color: var(--teal-strong);
+  font-weight: bold;
+  text-decoration: underline;
+  text-decoration-color: var(--teal-line);
+  text-underline-offset: 2px;
+}
+
+button.item-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  /* font: inherit 會把上面的粗體蓋掉 */
+  font-weight: bold;
+  text-align: inherit;
+}
+
+.answer .md + .status, .answer .ai-set + .status {
+  margin-top: 8px;
+}
+
+/* AI 重新搜尋的結果：跟 preset 一樣的卡片 */
+.answer .ai-set {
+  margin-top: 10px;
+}
+
+/* 沒送出去的原因（要登入、額度用完、上一則還在回） */
+.chat-error {
+  flex: none;
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #fff4ec;
+  color: #a4470f;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.chat-error span {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-login {
+  flex: none;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background-color: var(--teal);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.chat-disclaimer {
+  margin: 6px 4px 0;
+  color: var(--ink-3);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* 輸入框：AI 助理。build 時沒設定時停用 */
 .composer {
   flex: none;
   margin: 0;
@@ -530,6 +646,12 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   font-size: 12.5px;
 }
 
+/* 拿不掉的 chip（AI 搜尋的關鍵字）：沒有叉叉，高度跟其他 chip 一樣 */
+.cond.fixed {
+  min-height: 28px;
+  padding: 3px 9px;
+}
+
 .cond-text {
   min-width: 0;
   white-space: nowrap;
@@ -693,6 +815,16 @@ a.row:hover {
   box-shadow: 0 2px 8px 0 rgba(31, 45, 58, 0.06);
 }
 
+/* 從 AI 回覆裡的連結指過來的那一列：亮一下 */
+.row {
+  transition: box-shadow 0.4s, border-color 0.4s;
+}
+
+.row.flash, .row.current.flash {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(0, 133, 127, 0.28);
+}
+
 /* 使用者正在看的這一件 */
 .row.current {
   border-color: var(--teal-line);
@@ -780,8 +912,8 @@ a.row:hover {
 .tag.good { background-color: #e0f4e6; color: #1b6537; }
 .tag.promo { background-color: #fff1cc; color: #6e4a00; }
 .tag.info { background-color: #e3eeff; color: #1d4b9e; }
-/* 回饋：金色字配深底（#f0c161 在淺底上看不清楚），對比約 8.4:1 */
-.tag.cashback { background-color: var(--ink); color: #f0c161; font-weight: bold; }
+/* 回饋：跟贈品、優惠（promo）同一個樣式 */
+.tag.cashback { background-color: #fff1cc; color: #6e4a00; }
 
 .row-title {
   color: var(--ink-2);
@@ -997,7 +1129,7 @@ a.row:hover .go, button.go:hover {
     overflow: visible;
   }
 
-  .source, .avatar, .intro, .presets-note, .composer {
+  .source, .avatar, .intro, .presets-note, .composer, .msg.mine, .msg.reply, .chat-error {
     display: none;
   }
 

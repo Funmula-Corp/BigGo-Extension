@@ -8,6 +8,7 @@ import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { openReport } from "./libs/reportEntry"
 import * as PriceWatch from "./libs/priceWatch"
 import { mockPresetsFromMlt, fetchComparePresets, refineUrl } from "./libs/comparePresets"
+import { PORT_NAME as COMPARE_CHAT_PORT, streamChat } from "./libs/compareChatStream"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
 import * as BigGo from "./libs/biggo"
@@ -396,6 +397,22 @@ function getHandle(name) {
     default: return receiver.util
   }
 }
+
+// 一鍵比價面板的 AI 助理：回覆是串流，一來一往的 onMessage 送不了，改用 port（libs/compareChatStream.js）。
+// 只收分頁裡的內容腳本開的，一個 port 只送一則訊息
+chrome.runtime.onConnect.addListener(port => {
+  if(port.name !== COMPARE_CHAT_PORT || !port.sender || !port.sender.tab) {
+    return
+  }
+  let started = false
+  port.onMessage.addListener(body => {
+    if(started || !body || typeof body.message !== "string") {
+      return
+    }
+    started = true
+    streamChat(port, body)
+  })
+})
 
 // once request
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
