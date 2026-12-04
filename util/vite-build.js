@@ -11,9 +11,10 @@ const isWatch = process.argv.includes("--watch")
 const isDev = process.env.NODE_ENV === "development"
 
 if(process.env.HAWK_TEST_TOKEN) {
-  // CI（GitHub Actions 會設 CI=true）是做要發佈的套件：有測試用的 token 一律不 build
-  if(process.env.CI) {
-    throw new Error("HAWK_TEST_TOKEN 只能在本機測試時設定，CI 的 build 不能帶（檢查 ENV_FILE secret）")
+  // 正式版的 build（build、build:v2、build:safari）和 CI 都是做要發佈的套件，token 會以明文包進背景程式：一律不 build。
+  // Safari 版在本機 build，只印警告很容易漏看
+  if(process.env.CI || !isDev) {
+    throw new Error("HAWK_TEST_TOKEN 只能用在本機測試的 build:dev 或 watch，正式版的 build 和 CI 不能帶（檢查 .env 和 ENV_FILE secret）")
   }
   console.warn("\n⚠ HAWK_TEST_TOKEN 有設定：AI 助理固定用這個 token，這個 build 只能自己測試，不能發佈\n")
 }

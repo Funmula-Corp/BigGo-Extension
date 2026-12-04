@@ -136,7 +136,8 @@
     return typeof value === "string" ? value.trim() : ""
   }
 
-  // 翻譯裡的 $1、$2 先換成 {1}、{2} 拿回來，用的時候再填（useI18n 的快取不分參數）
+  // 翻譯裡的 $1、$2 先換成 {1}、{2} 拿回來，用的時候再填（useI18n 的快取不分參數）。
+  // Safari 只在 $N 前面是空白時才代入，括號、引號緊貼著值的訊息直接寫 {1}（見 tests/locales.test.js）
   function fill(template, ...values) {
     return (template || "").replace(/\{(\d)\}/g, (_, i) => values[i - 1] ?? "")
   }
@@ -261,14 +262,14 @@
       open_on_biggo: ["imgs_open_on_biggo"],
       from_store: ["compare_from_store", ["{1}"]], from_page: ["compare_from_page"],
       identifying: ["compare_identifying"], identified: ["compare_identified"],
-      intro_this: ["compare_intro_this"], intro_spec: ["compare_intro_spec", ["{1}"]],
+      intro_this: ["compare_intro_this"], intro_spec: ["compare_intro_spec"],
       intro_sets: ["compare_intro_sets", ["{1}"]], intro_plain: ["compare_intro_plain", ["{1}"]],
       from_price: ["compare_from_price", ["{1}"]], count: ["compare_count", ["{1}"]],
       results: ["compare_results"], searching: ["compare_searching"], searching_desc: ["compare_searching_desc"],
       sort_default: ["compare_sort_default"], sort_price: ["imgs_sort_price"],
       presets_note: ["compare_presets_note"],
       refine_label: ["compare_refine_label"], refine_placeholder: ["compare_refine_placeholder"],
-      refine_remove: ["compare_refine_remove", ["{1}"]], refine_reset: ["compare_refine_reset"], refine_submit: ["compare_refine_submit"],
+      refine_remove: ["compare_refine_remove"], refine_reset: ["compare_refine_reset"], refine_submit: ["compare_refine_submit"],
       refine_failed: ["compare_refine_failed"], refine_empty: ["compare_refine_empty"], refine_invalid: ["compare_refine_invalid"],
       price_min: ["compare_price_min", ["{1}"]], price_max: ["compare_price_max", ["{1}"]],
       report_short: ["compare_report_short"],
@@ -851,7 +852,7 @@
       {:else if block.type === "ul"}
         <ul>{#each block.items as item}<li>{@render inline(item)}</li>{/each}</ul>
       {:else}
-        <ol>{#each block.items as item}<li>{@render inline(item)}</li>{/each}</ol>
+        <ol start={block.start}>{#each block.items as item}<li>{@render inline(item)}</li>{/each}</ol>
       {/if}
     {/each}
   </div>

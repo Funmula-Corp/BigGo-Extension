@@ -7,8 +7,8 @@ name: Release
 # 需要的 repository secret（Settings → Secrets and variables → Actions）：
 #   GA_API_SECRET       GA Measurement Protocol API secret
 #   GA_MEASUREMENT_ID   GA measurement ID（G-XXXXXXXXXX）
-#   ENV_FILE            選填。整份 .env 的內容，給其他建置變數用；
-#                       跟上面兩個重複的變數以上面兩個為準
+#   ENV_FILE            整份 .env 的內容，給其他建置變數用；跟上面兩個重複的變數以上面兩個為準。
+#                       至少要有 COMPARE_API（一鍵比價服務的網址，見 .env.example），沒有就不發版
 on:
   push:
     tags: ["v*"]
@@ -65,17 +65,24 @@ jobs:
             fi
           done
 
-      - name: Check GA settings
+      - name: Check build settings
         env:
           DOTENV_CONFIG_QUIET: "true"
         run: |
           node --input-type=module -e '
             import "dotenv/config"
+            let failed = false
             const missing = ["GA_API_SECRET", "GA_MEASUREMENT_ID"].filter(key => !process.env[key])
             if (missing.length) {
               console.error(`::error::沒有設定 ${missing.join("、")}。沒有 GA 的版本不會回報任何事件，請到 Settings → Secrets and variables → Actions 加上 secret`)
-              process.exit(1)
+              failed = true
             }
+            // 沒有的話一鍵比價會用看相似的結果拆成假的幾組，條件列重搜一律失敗，而且 build 不會有任何警告
+            if (!process.env.COMPARE_API) {
+              console.error("::error::沒有設定 COMPARE_API。請在 ENV_FILE secret 加上一鍵比價服務的網址（見 .env.example）")
+              failed = true
+            }
+            if (failed) process.exit(1)
           '
 
       - name: Build and package

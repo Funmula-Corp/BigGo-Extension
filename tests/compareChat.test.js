@@ -99,6 +99,16 @@ test('markdown blocks: paragraphs, lists, headings, unfinished bold stays text',
   assert.equal(blocks[1].lines.length, 2)
   assert.deepEqual(blocks[2].items[1], [{ type: 'text', text: '**二' }])
   assert.equal(blocks[3].items.length, 2)
+  assert.equal(blocks[3].start, 1)
+  assert.equal(blocks[2].start, undefined)
+})
+
+test('markdown numbered lists split by blank lines or sub-items keep their numbers', () => {
+  const spaced = parseMarkdown('1. momo\n\n2. PChome\n\n3. 蝦皮')
+  assert.deepEqual(spaced.map(b => [b.type, b.start]), [['ol', 1], ['ol', 2], ['ol', 3]])
+  const nested = parseMarkdown('1. momo\n   - 含運\n2. PChome')
+  assert.deepEqual(nested.map(b => [b.type, b.start]), [['ol', 1], ['ul', undefined], ['ol', 2]])
+  assert.deepEqual(nested[2].items[0], [{ type: 'text', text: 'PChome' }])
 })
 
 test('chat url goes to the product region\'s BigGo site, or the fixed HAWK_API', () => {

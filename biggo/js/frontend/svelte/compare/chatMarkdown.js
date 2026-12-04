@@ -57,8 +57,9 @@ export function parseInline(text) {
 }
 
 /**
- * @returns {Array<{type: "p", lines: Array<Array<object>>} | {type: "ul"|"ol", items: Array<Array<object>>}>}
- *   p 的每一行是一串 inline；清單的每一項也是一串 inline
+ * @returns {Array<{type: "p", lines: Array<Array<object>>} | {type: "ul", items: Array<Array<object>>} | {type: "ol", start: number, items: Array<Array<object>>}>}
+ *   p 的每一行是一串 inline；清單的每一項也是一串 inline。
+ *   ol 的 start 是原文第一項的編號：項目之間空一行、或夾著子項目時會拆成好幾個 ol，不記的話每段都從 1 開始
  */
 export function parseMarkdown(text) {
   const blocks = []
@@ -75,15 +76,15 @@ export function parseMarkdown(text) {
       continue
     }
     const bullet = /^\s*[-*•]\s+(.*)$/.exec(line)
-    const ordered = /^\s*\d{1,3}[.)]\s+(.*)$/.exec(line)
+    const ordered = /^\s*(\d{1,3})[.)]\s+(.*)$/.exec(line)
     if (bullet || ordered) {
       const type = bullet ? "ul" : "ol"
       endPara()
       if (!list || list.type !== type) {
-        list = { type, items: [] }
+        list = ordered ? { type, start: Math.max(1, Number(ordered[1])), items: [] } : { type, items: [] }
         blocks.push(list)
       }
-      list.items.push(parseInline((bullet || ordered)[1]))
+      list.items.push(parseInline(bullet ? bullet[1] : ordered[2]))
       continue
     }
     const heading = /^#{1,6}\s+(.*)$/.exec(line)

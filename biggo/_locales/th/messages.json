@@ -668,7 +668,7 @@
 		"description": "一鍵比價面板（AI 比價助理）：AI 回覆：「這是 <型號>（規格）。整理出 3 組…」的開頭，後面接粗體的型號"
 	},
 	"compare_intro_spec": {
-		"message": " ($1)",
+		"message": " ({1})",
 		"description": "一鍵比價面板（AI 比價助理）：AI 回覆：型號後面的規格，$1 是規格"
 	},
 	"compare_intro_sets": {
@@ -784,7 +784,7 @@
 		"description": "一鍵比價面板（AI 比價助理）：條件列輸入框的提示文字"
 	},
 	"compare_refine_remove": {
-		"message": "ลบ “$1”",
+		"message": "ลบ “{1}”",
 		"description": "一鍵比價面板（AI 比價助理）：條件 chip 上的 ×（螢幕閱讀器），$1 是條件"
 	},
 	"compare_refine_reset": {

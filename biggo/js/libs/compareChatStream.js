@@ -15,6 +15,15 @@ import { getRegionDomain } from "@shared/region"
 export const PORT_NAME = "compare_chat"
 // Chrome MV3 的背景頁，單一請求超過 5 分鐘會被中止。sparrowhawk 一輪會在 4 分鐘內結束（timeout 事件），多留一點
 const STREAM_TIMEOUT_MS = 280000
+// Chrome MV3 的背景程式 30 秒沒有收到事件、也沒有呼叫擴充功能 API 就會被關掉。等串流的時候
+// （例如 sparrowhawk 重新搜尋，只送 keep-alive 註解行）這裡什麼都不會送，所以定時呼叫一個便宜的 API
+const KEEP_ALIVE_MS = 20000
+
+function keepAlive() {
+  try {
+    chrome.runtime.getPlatformInfo(() => void chrome.runtime.lastError)
+  } catch(e) {}
+}
 
 /**
  * 讀回應：不是 2xx 就讀錯誤的 JSON；是的話把 SSE 一個一個交給 onEvent，讀完回 {streamed: true}
@@ -53,8 +62,10 @@ export async function streamChat(port, body) {
   const controller = new AbortController()
   let open = true
   let ended = false
+  const keepAliveTimer = setInterval(keepAlive, KEEP_ALIVE_MS)
   port.onDisconnect.addListener(() => {
     open = false
+    clearInterval(keepAliveTimer)
     controller.abort()
   })
   const post = event => {
@@ -67,6 +78,7 @@ export async function streamChat(port, body) {
     }
   }
   const finish = event => {
+    clearInterval(keepAliveTimer)
     if(event) post(event)
     ended = true
     if(open) {

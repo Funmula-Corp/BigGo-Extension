@@ -34,10 +34,14 @@ function pageInfo() {
   }
 
   let image = ""
-  try {
-    const url = new URL(meta("og:image"), location.href)
-    image = url.protocol === "https:" || url.protocol === "http:" ? url.href : ""
-  } catch (e) { }
+  const ogImage = meta("og:image")
+  // 空字串用 location.href 解析會變成這一頁自己的網址，所以沒有就不解析
+  if (ogImage) {
+    try {
+      const url = new URL(ogImage, location.href)
+      image = url.protocol === "https:" || url.protocol === "http:" ? url.href : ""
+    } catch (e) { }
+  }
 
   return { title: meta("og:title") || document.title.trim(), image }
 }
@@ -55,16 +59,48 @@ async function storeInfo(nindex) {
 }
 
 let listening = false
-// 上一次比價服務或 AI 助理回「要登入」（401）
-let loginAsked = false
+// 服務回「要登入」（401）：比價（含條件重搜）和 AI 助理分開記，免得一邊成功把另一邊要的登入蓋掉。
+// 比價每次回來都照結果重設；AI 助理要等登入完成（loginDone）或下一輪成功才清掉
+let compareLoginAsked = false
+let chatLoginAsked = false
 let lastLoginAt = 0
 const LOGIN_INTERVAL_MS = 3000
-// AI 助理：同時只跑一輪；兩則之間至少隔這麼久（頁面上的腳本也能送 compare_chat，不能讓它連發耗掉使用者的額度）
+// 比價、條件重搜、AI 助理都會打 LLM，頁面上的腳本也能送這些訊息，不能讓它連發耗掉使用者的額度：
+// 每一種在同一件商品上同時只跑一個，兩次之間至少隔這麼久
+const COMPARE_INTERVAL_MS = 1500
 const CHAT_INTERVAL_MS = 1500
 const CHAT_TURN = /^[a-z0-9]{6,32}$/
 /** @type {chrome.runtime.Port|null} 正在跑的這一輪 */
 let chatPort = null
+/** @type {(() => void)|null} 這一輪還沒結束就停掉時，告訴面板「中斷了」 */
+let chatInterrupt = null
 let lastChatAt = 0
+
+/**
+ * 比價、條件重搜的節流：一模一樣的請求還在跑就共用結果；同一件商品有別的請求還在跑、
+ * 或離上一次開始不到 COMPARE_INTERVAL_MS 就不送（回 null，面板當成失敗）。
+ * 不同商品不互擋：SPA 換商品時上一件可能還在跑（頁面上的腳本指定不了商品，只能是目前這一頁的）
+ * @param {{run: {product: string, key: string, promise: Promise<any>}|null, lastAt: number}} lane 一種請求一條
+ * @param {{nindex: string, id: string}} asked 目前這一頁的商品
+ * @param {string} detail 同一件商品的哪個請求（條件重搜的條件）
+ * @param {() => Promise<any>} task
+ */
+function throttled(lane, asked, detail, task) {
+  const product = `${asked.nindex}\n${asked.id}`
+  const key = `${product}\n${detail}`
+  if (lane.run && lane.run.key === key) return lane.run.promise
+  const now = Date.now()
+  if ((lane.run && lane.run.product === product) || now - lane.lastAt < COMPARE_INTERVAL_MS) return Promise.resolve(null)
+  lane.lastAt = now
+  const run = { product, key, promise: null }
+  run.promise = Promise.resolve().then(task).finally(() => {
+    if (lane.run === run) lane.run = null
+  })
+  lane.run = run
+  return run.promise
+}
+const presetsLane = { run: null, lastAt: 0 }
+const refineLane = { run: null, lastAt: 0 }
 
 /** AI 助理的事件轉給面板。turn 是面板給的這一輪代號，面板靠它丟掉過時的事件 */
 function sendChatEvent(turn, event) {
@@ -74,12 +110,16 @@ function sendChatEvent(turn, event) {
 /** 中止正在跑的這一輪（SPA 換商品）：背景頁收到斷線會停止讀串流，sparrowhawk 那邊也會停 */
 function stopChat() {
   const port = chatPort
+  const interrupt = chatInterrupt
   chatPort = null
+  chatInterrupt = null
   if (port) {
     try {
       port.disconnect()
     } catch (e) { }
   }
+  // 自己呼叫 disconnect() 不會觸發這一端的 onDisconnect：不自己通知的話，面板那一則會一直轉圈、送出鍵也一直停用
+  if (interrupt) interrupt()
 }
 function listen() {
   if (listening) return
@@ -93,9 +133,10 @@ function listen() {
     }
     // 頁面標題只是備援：BigGo 查不到這件商品時，服務拿它來找
     const page = { ...pageInfo(), url: location.href.split("#")[0] }
-    const result = await send("api", "get_compare_presets", { ...asked, page })
-    // 背景頁沒有回應（擴充功能剛更新、背景頁出錯）時當成失敗，面板會給重試
-    loginAsked = !!(result && result.login)
+    const result = await throttled(presetsLane, asked, "",
+      () => send("api", "get_compare_presets", { ...asked, page }))
+    // 背景頁沒有回應（擴充功能剛更新、背景頁出錯）或被節流擋下時當成失敗，面板會給重試
+    compareLoginAsked = !!(result && result.login)
     reply({ ...(result || { error: true, current: null, presets: [] }), product: asked })
   })
   // 條件列：拿掉條件或打字之後重搜這一組。一樣只查目前這一頁的商品，面板送來的欄位先整理過（refineRequest）
@@ -106,8 +147,9 @@ function listen() {
       return reply({ error: true, current: null, presets: [], preset: null })
     }
     const page = { ...pageInfo(), url: location.href.split("#")[0] }
-    const result = await send("api", "refine_compare_preset", { ...asked, page, refine })
-    loginAsked = !!(result && result.login)
+    const result = await throttled(refineLane, asked, JSON.stringify(refine),
+      () => send("api", "refine_compare_preset", { ...asked, page, refine }))
+    compareLoginAsked = !!(result && result.login)
     reply({ ...(result || { error: true, current: null, presets: [], preset: null }), product: asked })
   })
   // AI 助理：問一則。面板送來的欄位先整理過（chatRequest），商品和頁面網址用這裡自己的。
@@ -130,22 +172,29 @@ function listen() {
       return reply({ error: "failed" })
     }
     lastChatAt = now
-    chatPort = port
     let ended = false
+    const interrupt = () => {
+      if (ended) return
+      ended = true
+      sendChatEvent(turn, { type: "error", error: "interrupted" })
+    }
+    chatPort = port
+    chatInterrupt = interrupt
     port.onMessage.addListener(event => {
       if (!event || typeof event.type !== "string" || ended) return
       if (END_EVENTS.includes(event.type)) ended = true
-      // 沒登入：面板會顯示「登入 BigGo」，讓 compare_login 開得了登入視窗
-      if (event.type === "no_login" || (event.type === "http_error" && event.status === 401)) loginAsked = true
+      // 沒登入：面板會顯示「登入 BigGo」，讓 compare_login 開得了登入視窗；這一輪順利回完就不用了
+      if (event.type === "no_login" || (event.type === "http_error" && event.status === 401)) chatLoginAsked = true
+      else if (event.type === "done") chatLoginAsked = false
       sendChatEvent(turn, event)
     })
     port.onDisconnect.addListener(() => {
       void chrome.runtime.lastError
-      if (chatPort === port) chatPort = null
-      if (!ended) {
-        ended = true
-        sendChatEvent(turn, { type: "error", error: "interrupted" })
+      if (chatPort === port) {
+        chatPort = null
+        chatInterrupt = null
       }
+      interrupt()
     })
     port.postMessage(body)
     reply({ ok: true })
@@ -154,7 +203,7 @@ function listen() {
   // 頁面上的腳本也能送這個訊息，所以只在服務回了「要登入」之後才開登入視窗，而且幾秒內只開一次
   rev.onMessage("compare_login", () => {
     const now = Date.now()
-    if (!loginAsked || now - lastLoginAt < LOGIN_INTERVAL_MS) return
+    if (!(compareLoginAsked || chatLoginAsked) || now - lastLoginAt < LOGIN_INTERVAL_MS) return
     lastLoginAt = now
     emailLogin()
   })
@@ -194,6 +243,8 @@ export async function open() {
 
 /** 登入完成（背景頁送的 login_success）：面板開過的話通知它，停在「需要登入」時會重新比價 */
 export function loginDone() {
+  compareLoginAsked = false
+  chatLoginAsked = false
   if (listening) FrontendSender.send("compare_login_done")
 }
 
