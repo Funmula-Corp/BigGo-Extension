@@ -1,60 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mockPresetsFromMlt, fetchComparePresets, refineRequest, refineUrl} from '../biggo/js/libs/comparePresets.js'
-
-const item = (id, price, extra = {}) => ({nindex: 'tw_pec_x', id, title: `item ${id}`, price, symbol: '$', url: `https://x.test/${id}`, store: {name: 'x'}, ...extra})
-
-test('failed or missing response is an error, not an empty result', () => {
-  for(const data of [null, undefined, {error: true}]) {
-    assert.deepEqual(mockPresetsFromMlt(data), {error: true, current: null, presets: []})
-  }
-})
-
-test('no similar products gives no presets', () => {
-  assert.deepEqual(mockPresetsFromMlt({found: false, more: [], current: {price: 100}}), {current: {price: 100}, presets: []})
-})
-
-test('splits mlt results into presets and drops the empty ones', () => {
-  const items = [
-    item('a', 120),
-    item('b', 80, {match: 'same'}),
-    item('c', '1,000', {cashback: {rate_desc: '3%'}}),
-    item('d', 50),
-    item('e', 0),
-  ]
-  const {current, presets} = mockPresetsFromMlt({found: true, more: items, current: {price: 100, symbol: '$'}}, 'zh-TW')
-
-  assert.deepEqual(current, {price: 100, symbol: '$'})
-  assert.deepEqual(presets.map(p => p.id), ['same', 'cheaper', 'cashback', 'all'])
-  assert.deepEqual(presets.find(p => p.id === 'same').items.map(i => i.id), ['b'])
-  // 比目前便宜的由低到高；沒有價格的（0）不算便宜
-  assert.deepEqual(presets.find(p => p.id === 'cheaper').items.map(i => i.id), ['d', 'b'])
-  assert.deepEqual(presets.find(p => p.id === 'cashback').items.map(i => i.id), ['c'])
-  assert.equal(presets.find(p => p.id === 'all').items.length, 5)
-  assert.equal(presets[0].label, '可能是同款')
-  for(const preset of presets) {
-    assert.ok(preset.label && preset.desc)
-  }
-})
-
-test('most relevant appears only when the backend split results into tiers', () => {
-  const flat = mockPresetsFromMlt({found: true, more: [item('a', 10), item('b', 20)], current: null})
-  assert.ok(!flat.presets.some(p => p.id === 'relevant'))
-
-  const tiered = mockPresetsFromMlt({found: true, more: [item('a', 10, {tier: 1}), item('b', 20, {tier: 2})], current: null})
-  assert.deepEqual(tiered.presets.find(p => p.id === 'relevant').items.map(i => i.id), ['a'])
-})
-
-test('labels fall back to English outside Chinese', () => {
-  const {presets} = mockPresetsFromMlt({found: true, more: [item('a', 10)], current: null}, 'ja')
-  assert.equal(presets[0].label, 'All results')
-})
-
-test('tier 2 items only count as cheaper when they are the same product', () => {
-  const items = [item('a', 50, {tier: 2}), item('b', 60, {tier: 2, match: 'same'})]
-  const {presets} = mockPresetsFromMlt({found: true, more: items, current: {price: 100}})
-  assert.deepEqual(presets.find(p => p.id === 'cheaper').items.map(i => i.id), ['b'])
-})
+import {fetchComparePresets, refineRequest, refineUrl} from '../biggo/js/libs/comparePresets.js'
 
 // 一鍵比價服務（extension-web 的 /api/llm/compare）。網址不是 localhost，不會碰到 chrome.cookies
 const API = 'https://compare.example.test/api/llm/compare'

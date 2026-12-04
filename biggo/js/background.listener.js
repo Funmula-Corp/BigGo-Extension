@@ -7,7 +7,7 @@ import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { openReport } from "./libs/reportEntry"
 import * as PriceWatch from "./libs/priceWatch"
-import { mockPresetsFromMlt, fetchComparePresets, refineUrl } from "./libs/comparePresets"
+import { fetchComparePresets, refineUrl } from "./libs/comparePresets"
 import { PORT_NAME as COMPARE_CHAT_PORT, streamChat } from "./libs/compareChatStream"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
@@ -356,18 +356,14 @@ receiver.api = (() => {
         .catch(() => ({ error: true }))
     },
     // 一鍵比價面板（frontend/svelte/compare）：幾組搜尋 preset，格式見 libs/comparePresets.js。
-    // 一鍵比價服務還沒上線：build 時沒給 COMPARE_API 就先拿看相似的結果拆成幾組假的
+    // COMPARE_API 沒填時是正式站（util/vite-build.js）
     async get_compare_presets({nindex, id, page}) {
       const lang = chrome.i18n.getUILanguage()
-      if(process.env.COMPARE_API) {
-        return fetchComparePresets(process.env.COMPARE_API, {nindex, id, lang, page})
-      }
-      const data = await receiver.api.get_mlt({nindex, id})
-      return mockPresetsFromMlt(data, lang)
+      return fetchComparePresets(process.env.COMPARE_API, {nindex, id, lang, page})
     },
     // 一鍵比價面板的條件列：使用者拿掉條件或打字之後重搜這一組。內容腳本已經用 refineRequest 整理過欄位
     async refine_compare_preset({nindex, id, page, refine}) {
-      if(!process.env.COMPARE_API || !refine) {
+      if(!refine) {
         return {error: true, current: null, presets: [], preset: null}
       }
       const lang = chrome.i18n.getUILanguage()

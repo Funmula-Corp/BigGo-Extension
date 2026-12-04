@@ -2,8 +2,7 @@
  * 一鍵比價面板（frontend/svelte/compare）的資料：幾組搜尋 preset，每組一串商品。
  *
  * 由一鍵比價 API（extension-web 的 /api/llm/compare）整包回傳：LLM 看過這件商品後整理出幾種找法，每一種各自搜好商品。
- * 服務的網址在 build 時用 COMPARE_API 指定（fetchComparePresets）；沒指定時先把看相似（mlt.php）的結果
- * 拆成幾組假的 preset（mockPresetsFromMlt），讓面板可以先看 UI。內容腳本和面板都不用管是哪一種。
+ * 服務的網址在 build 時用 COMPARE_API 指定（fetchComparePresets），沒填就是正式站（util/vite-build.js）。
  *
  * 面板只認這個格式（標「選填」的欄位後端有給才顯示，沒給面板照樣能用）：
  * {
@@ -45,29 +44,6 @@
  *   status：400 格式不對、401 沒登入、422 打的字不是這一組能用的條件（例如「改看 iPhone」）、
  *   502 照條件找不到（或全是不相關的）、503 LLM 或搜尋失敗
  */
-import { countsAsCheaper, toPrice } from "../frontend/svelte/mlt/cheapest.js"
-
-/*
- * 假 preset 的名稱與說明。正式版由後端（LLM）給，所以不放進 _locales：
- * 中文介面用中文，其他一律英文，接上後端時整段刪掉。
- */
-const MOCK_TEXT = {
-  zh: {
-    same: ["可能是同款", "標題和規格看起來是同一件商品，下單前請再確認規格"],
-    cheaper: ["比這件便宜", "價格比你正在看的這一件低，由低到高排"],
-    relevant: ["最相關", "跟這件商品最接近的結果"],
-    cashback: ["有現金回饋", "在這些店家買，可以拿 BigGo 現金回饋"],
-    all: ["全部結果", "所有找到的相關商品"],
-  },
-  en: {
-    same: ["Possibly the same item", "Titles and specs look like the same product. Check the specs before you buy"],
-    cheaper: ["Cheaper than this", "Priced lower than the item you're viewing, lowest first"],
-    relevant: ["Most relevant", "Closest matches to this product"],
-    cashback: ["With cashback", "Earn BigGo cashback when you buy from these stores"],
-    all: ["All results", "Every related product we found"],
-  },
-}
-
 /** 調整條件的網址：比價服務底下的 /refine */
 export function refineUrl(api) {
   return `${String(api).replace(/\/+$/, "")}/refine`
@@ -178,44 +154,4 @@ async function shareSessionCookie(url) {
       expirationDate: cookie.expirationDate,
     }, resolve)
   })
-}
-
-/** 沒有價格（0、轉不成數字）的排最後 */
-function byPrice(items) {
-  const price = item => {
-    const n = toPrice(item?.price)
-    return n > 0 ? n : Infinity
-  }
-  return [...items].sort((a, b) => price(a) - price(b))
-}
-
-/**
- * 把 mlt.php 的回應拆成幾組假的 preset（格式見檔案開頭）。沒有商品的組不列。
- * @param {object|null|undefined} data background.listener.js 的 get_mlt 回傳的東西
- * @param {string} lang 介面語言，例如 zh-TW、en-US
- */
-export function mockPresetsFromMlt(data, lang = "en") {
-  if (!data || data.error) {
-    return { error: true, current: null, presets: [] }
-  }
-
-  const items = data.found && Array.isArray(data.more) ? data.more.filter(Boolean) : []
-  const current = data.current || null
-  const text = MOCK_TEXT[String(lang).toLowerCase().startsWith("zh") ? "zh" : "en"]
-
-  const groups = [
-    ["same", items.filter(item => item.match === "same")],
-    ["cheaper", byPrice(items.filter(item => countsAsCheaper(item, current)))],
-    // 後端有分兩層時才有意義：第二層是第一層不夠時補上的低相關結果
-    ["relevant", items.some(item => item.tier === 2) ? items.filter(item => item.tier !== 2) : []],
-    ["cashback", items.filter(item => item.cashback)],
-    ["all", items],
-  ]
-
-  return {
-    current,
-    presets: groups
-      .filter(([, list]) => list.length > 0)
-      .map(([id, list]) => ({ id, label: text[id][0], desc: text[id][1], items: list })),
-  }
 }

@@ -153,7 +153,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `util` | `ga` | 發送 GA 事件 |
 | `util` | `create_tab` | 開新分頁 |
 | `api` | `get_mlt` | 取得 MLT 推薦 |
-| `api` | `get_compare_presets` | 一鍵比價面板的搜尋 preset（格式見 `libs/comparePresets.js`；build 時沒給 `COMPARE_API` 就用 MLT 結果模擬） |
+| `api` | `get_compare_presets` | 一鍵比價面板的搜尋 preset（格式見 `libs/comparePresets.js`；打 `COMPARE_API`，沒填就是正式站） |
 | `api` | `refine_compare_preset` | 一鍵比價面板的條件列：照使用者拿掉的條件和打的字重搜一組（`{COMPARE_API}/refine`） |
 | port `compare_chat` | （`chrome.runtime.connect`） | 一鍵比價面板的 AI 助理：送一則訊息，背景頁用主站的 BG_AT 打 sparrowhawk，SSE 事件從 port 一個一個送回來（`libs/compareChatStream.js`；打哪個網址見 `libs/compareChat.js` 的 `chatUrl`） |
 | `api` | `get_store_desc` | 取得商店描述 |

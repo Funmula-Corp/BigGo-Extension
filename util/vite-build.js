@@ -77,7 +77,8 @@ async function buildEntry(name) {
       // 測 dev 時設成 dev 的網域；外掛的登入、看相似、popup 等不受影響（Safari 的中轉頁 pages/price_history/relay.js 寫死正式站）
       "process.env.PRICE_HISTORY_DOMAIN": JSON.stringify(process.env.PRICE_HISTORY_DOMAIN || "extension.biggo.com"),
       // 一鍵比價服務的網址（libs/comparePresets.js）。沒給的話面板用看相似的結果模擬
-      "process.env.COMPARE_API": JSON.stringify(process.env.COMPARE_API || ""),
+      // 沒填就是正式站；接測試環境、本機時填那邊的網址（見 .env.example）
+      "process.env.COMPARE_API": JSON.stringify(process.env.COMPARE_API || "https://extension.biggo.com/api/llm/compare"),
       // 一鍵比價面板的 AI 助理（sparrowhawk 的 /api/v1/spa/agent/ext/message，libs/compareChat.js 的 chatUrl）。
       // 沒給的話打商品那個地區的 BigGo 網站（正式站）；測 dev 時設成 dev 的完整網址，所有地區都打它
       "process.env.HAWK_API": JSON.stringify(process.env.HAWK_API || ""),
