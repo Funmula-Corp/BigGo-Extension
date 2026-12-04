@@ -7,6 +7,8 @@ import { getConfig } from "@core/shared/config"
 import { openReport } from "./reportEntry"
 
 const REPORT_MENU_ID = "biggoreport"
+const SEARCH_MENU_ID = "biggosearch"
+const IMAGE_SEARCH_MENU_ID = "biggoimagesearch"
 // 工具列圖示的右鍵選單：MV3 叫 action，MV2（Firefox、Safari）叫 browser_action
 const ACTION_CONTEXT = chrome.runtime.getManifest().manifest_version === 3 ? "action" : "browser_action"
 
@@ -16,9 +18,10 @@ const ACTION_CONTEXT = chrome.runtime.getManifest().manifest_version === 3 ? "ac
  * 內容腳本會把蓋在商品圖上的標籤換成底下的商品圖，src 是換過的（沒換就沒有）。
  * @param {chrome.tabs.Tab} tab
  * @param {string} src
+ * @param {number} [frameId] 右鍵是在哪個 frame；內容腳本只在最上層，不是 0 時不換圖
  * @returns {Promise<{ok: boolean, src?: string}>}
  */
-function openPanelInTab(tab, src) {
+function openPanelInTab(tab, src, frameId) {
   if(!tab || typeof tab.id !== "number" || tab.id < 0) {
     return Promise.resolve({ ok: false })
   }
@@ -26,7 +29,7 @@ function openPanelInTab(tab, src) {
   return new Promise(resolve => {
     const timer = setTimeout(() => resolve({ ok: false }), 1500)
     try {
-      chrome.tabs.sendMessage(tab.id, { type: "open_image_search", data: { src } }, { frameId: 0 }, res => {
+      chrome.tabs.sendMessage(tab.id, { type: "open_image_search", data: { src, frameId } }, { frameId: 0 }, res => {
         // 讀一下 lastError，不然沒有接收端時瀏覽器會印未處理的錯誤
         void chrome.runtime.lastError
         clearTimeout(timer)
@@ -69,7 +72,7 @@ async function onImageSearch (info, tab, domain) {
   ga("image_search", "context_menu", srcUrl.startsWith("http") ? "url" : "base64")
 
   // 先試著在原本的頁面裡開面板，使用者不用離開正在看的頁面
-  const panel = await openPanelInTab(tab, srcUrl)
+  const panel = await openPanelInTab(tab, srcUrl, info.frameId)
   if(panel.ok) {
     return
   }
@@ -95,8 +98,14 @@ async function onClicked (info, tab) {
     return
   }
 
+  // 用選單項目分派：有選取文字時在圖上點「以圖搜尋」，selectionText 也會有值
+  const handle = info.menuItemId === IMAGE_SEARCH_MENU_ID ? onImageSearch
+    : info.menuItemId === SEARCH_MENU_ID ? onSelection
+      : null
+  if(!handle) {
+    return
+  }
   const domain = await Region.getCurrentRegionDomain()
-  const handle = info.selectionText ? onSelection : onImageSearch
   handle(info, tab, domain).catch(console.error)
 }
 
@@ -124,14 +133,14 @@ export async function installContextMenu() {
     }
 
     chrome.contextMenus.create({
-      id: "biggosearch",
+      id: SEARCH_MENU_ID,
       title: i18n("@SEARCH_WITH_BIGGO"),
       contexts: ["selection"]
     })
 
     if(Region.isSupportImageSearch(region) && config.pageFeature.imageSearchContext) {
       chrome.contextMenus.create({
-        id: "biggoimagesearch",
+        id: IMAGE_SEARCH_MENU_ID,
         title: i18n("@IMAGE_SEARCH_WITH_BIGGO"),
         contexts: ["image"]
       })

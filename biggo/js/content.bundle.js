@@ -103,6 +103,8 @@ async function handleNormalEC(nindex) {
  * @returns {Promise<any>}
  */
 async function buildPageFeature(isUpdateIconAnimation=true) {
+  // 右鍵以圖搜尋的換圖要等認出電商才開（下面 setNindex）
+  imageMarker.setNindex(null)
   const currentUrl = window.location.href
   const searchEngineQuery = await getSearchEngineQuery("google", currentUrl)
   const config = await getConfig()
@@ -224,8 +226,9 @@ async function bindRuntimeListener() {
     // 右鍵選單「用 BigGo 以圖搜尋」：在這一頁開面板。回 ok 讓背景頁知道不用另開分頁；
     // 右鍵點到的是蓋在商品圖上的標籤時換成商品圖，src 一起回，開不了面板時背景頁上傳這張
     if(request.type === "open_image_search") {
-      const src = imageMarker.contextMenuSrc(request.data && request.data.src)
-      imageMarker.openPanel(src).then(ok => sendResponse({ ok, src }))
+      const original = request.data && request.data.src
+      const src = imageMarker.contextMenuSrc(original, request.data && request.data.frameId)
+      imageMarker.openPanel(src).then(ok => sendResponse(src !== original ? { ok, src } : { ok }))
       return true
     }
 
