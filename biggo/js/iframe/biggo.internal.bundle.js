@@ -19,7 +19,7 @@ if(!window.___biggo_extension_handle___) {
           type: `${e.data.type}_reply`,
           msg
         }, "*")
-      })
+      }, e.source)
     }
   })
 }
@@ -35,7 +35,8 @@ function pickTarget(target, source) {
 
 /**
  * @param {string} name
- * @param {(msg: any, reply: (msg: any) => void) => any} handle
+ * @param {(msg: any, reply: (msg: any) => void, source: MessageEventSource|null) => any} handle
+ *   source 是送訊息的視窗：頁面上任何腳本都能送同樣格式的訊息，要確認來源的 handler 拿它跟自己的 iframe 比
  * @param {Window|Window[]|null} target 回覆送到哪裡；不給的話回給事件來源
  */
 export function listen(name, handle=()=>{}, target=null) {

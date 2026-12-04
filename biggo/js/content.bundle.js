@@ -5,6 +5,7 @@ import mltIframe from "./content/mltIframe"
 import dragIframe, { DRAG_MAX_HEIGHT } from "./content/dragIframe"
 import idleCashback from "./content/idleCashback"
 import imageMarker from "./content/imageMarker"
+import comparePanel from "./content/comparePanel"
 import * as SPA from "./content/historySPA"
 import * as FrontendSender from "./prototype/Sender/frontend"
 import ContentReceiver from "./prototype/Receiver/content"
@@ -156,6 +157,8 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
         nindex = product.nindex || nindex
         // 以圖搜尋面板用：結果裡不重複列出這一件，並拿它的價格標示「更便宜」
         imageMarker.setProduct(nindex, productId)
+        // 價格歷史面板底部的「一鍵比價」用（dragIframe 建面板時會看有沒有商品）
+        comparePanel.setProduct(nindex, productId)
         util.ga("product_page", nindex, "")
         // 評價邀請的門檻之一：有幾天實際看過商品頁
         markReviewActive()
@@ -212,6 +215,8 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
 async function rollbackPageFeature() {
   [dragIframe, mltIframe].forEach(obj => obj.remove())
   imageMarker.remove()
+  comparePanel.setProduct(null)
+  comparePanel.close()
   // 重置 price history drag iframe高度
   EventBus.dispatch("drag_ph_set_max_height", DRAG_MAX_HEIGHT)
 }
@@ -239,6 +244,8 @@ async function bindRuntimeListener() {
 
     if(request.type === "login_success") {
       onLoginSuccess(location.host.includes("biggo"))
+      // 比價面板停在「需要登入」的話重新比價
+      comparePanel.loginDone()
     }
 
     sendResponse(null)

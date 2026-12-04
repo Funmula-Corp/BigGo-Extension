@@ -7,6 +7,8 @@ import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { openReport } from "./libs/reportEntry"
 import * as PriceWatch from "./libs/priceWatch"
+import { fetchComparePresets, refineUrl } from "./libs/comparePresets"
+import { PORT_NAME as COMPARE_CHAT_PORT, streamChat } from "./libs/compareChatStream"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
 import * as BigGo from "./libs/biggo"
@@ -162,8 +164,8 @@ receiver.util = (() => {
     },
     // 「回報問題」：記下情境、開表單頁。頁面網址由這裡自己取，不採信呼叫端傳來的
     // popup 不是分頁（沒有 sender.tab）：openReport 會改用目前正在看的那一頁
-    open_report({feature, nindex, product_id} = {}, sender) {
-      return openReport({feature, nindex, product_id}, sender?.tab)
+    open_report({feature, nindex, product_id, request_id, preset_id} = {}, sender) {
+      return openReport({feature, nindex, product_id, request_id, preset_id}, sender?.tab)
     },
     set_cookie({key, value, url}, sender) {
       url = url || sender.url || sender?.tab?.url
@@ -300,7 +302,7 @@ receiver.api = (() => {
       return util.getJson(url)
     },
     get_product_model_list({nindex, id}) {
-      const url = `https://${process.env.API_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
+      const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
       return util.getJson(url)
     },
     // 降價通知（libs/priceWatch.js）。price_watch_set 會在這裡要求通知權限，
@@ -353,12 +355,27 @@ receiver.api = (() => {
         .then(res => res.ok ? res.json() : { error: true })
         .catch(() => ({ error: true }))
     },
+    // 一鍵比價面板（frontend/svelte/compare）：幾組搜尋 preset，格式見 libs/comparePresets.js。
+    // COMPARE_API 沒填時是正式站（util/vite-build.js）
+    async get_compare_presets({nindex, id, page}) {
+      const lang = chrome.i18n.getUILanguage()
+      return fetchComparePresets(process.env.COMPARE_API, {nindex, id, lang, page})
+    },
+    // 一鍵比價面板的條件列：使用者拿掉條件或打字之後重搜這一組。內容腳本已經用 refineRequest 整理過欄位
+    async refine_compare_preset({nindex, id, page, refine}) {
+      if(!refine) {
+        return {error: true, current: null, presets: [], preset: null}
+      }
+      const lang = chrome.i18n.getUILanguage()
+      return fetchComparePresets(refineUrl(process.env.COMPARE_API), {nindex, id, lang, page, ...refine})
+    },
     async subscribe({nindex, id, type}) {
-      const url = `https://${process.env.API_DOMAIN}/api/subscribe.php?method=${type?"add":"remove"}&nindex=${nindex}&oid=${id}`
+      // 收藏跟歷史價格面板（drag.php 的收藏按鈕）要打同一個網域，兩邊的狀態才對得起來
+      const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/subscribe.php?method=${type?"add":"remove"}&nindex=${nindex}&oid=${id}`
       return util.getJson(url).then(() => true).catch(e => false)
     },
     async is_subscribe({nindex, id}) {
-      const url = `https://${process.env.API_DOMAIN}/api/subscribe.php?method=found&nindex=${nindex}&oid=${id}`
+      const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/subscribe.php?method=found&nindex=${nindex}&oid=${id}`
       const { is_subscribe=false } = await util.getJson(url).catch(e => ({is_subscribe: false}))
       return is_subscribe
     }
@@ -376,6 +393,22 @@ function getHandle(name) {
     default: return receiver.util
   }
 }
+
+// 一鍵比價面板的 AI 助理：回覆是串流，一來一往的 onMessage 送不了，改用 port（libs/compareChatStream.js）。
+// 只收分頁裡的內容腳本開的，一個 port 只送一則訊息
+chrome.runtime.onConnect.addListener(port => {
+  if(port.name !== COMPARE_CHAT_PORT || !port.sender || !port.sender.tab) {
+    return
+  }
+  let started = false
+  port.onMessage.addListener(body => {
+    if(started || !body || typeof body.message !== "string") {
+      return
+    }
+    started = true
+    streamChat(port, body)
+  })
+})
 
 // once request
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {

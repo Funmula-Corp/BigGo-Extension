@@ -8,6 +8,7 @@ import { getConfig } from "@shared/config"
 import { isLogin } from "@core/shared/user"
 import { getDragPricehistoryDays, setDragPricehistoryDays } from "@shared/status"
 import createPriceWatchBar from "./priceWatchBar"
+import comparePanel from "./comparePanel"
 
 // hover之後要跳出視窗的時間
 export const HOVER_TIME = 500
@@ -328,6 +329,8 @@ class Iframe {
 
     this.onBlur = () => {}
     this.onHover = () => {}
+    // 底部那一列按了「一鍵比價」（processDragIframe 會換掉）
+    this.onCompare = () => {}
   }
 
   async init(nindex, pid, oid, defPrice, currency) {
@@ -346,6 +349,8 @@ class Iframe {
     return createPriceWatchBar({
       id: SUBSCRIBE_BAR_ID, nindex: this.nindex, pid, oid: this.oid, getData,
       onSubscribed: () => setSubscribe(true),
+      // 一鍵比價只在認得出商品的頁面才有（content.bundle.js 的 comparePanel.setProduct）
+      onCompare: comparePanel.hasProduct() ? () => this.onCompare() : null,
     })
   }
 
@@ -422,7 +427,7 @@ class Iframe {
     // 注意 Safari 不讓內容腳本讀外掛頁面 iframe 的 src（會拿到 webkit-masked-url://hidden/），參數要另外存，不要從 src 讀回來
     iframe.src = isSafari()
       ? chrome.runtime.getURL(`pages/price_history/relay.html${query}`)
-      : `https://${process.env.API_DOMAIN}/price_history/drag.php${query}`
+      : `https://${process.env.PRICE_HISTORY_DOMAIN}/price_history/drag.php${query}`
     iframe.frameBorder = "0"
     iframe.id = this.iframeId
     iframe.style.height = `${IFRAME_MAX_HEIGHT}px`
@@ -787,6 +792,20 @@ function bindInternalEvent(iframeObj) {
     }
   })
 
+  // 面板 header 的收藏按鈕（drag.php 的 #favorite）收藏或取消成功：同步把手上的收藏標記。
+  // 收藏是整件商品的，換過規格也一樣比 oid。頁面上的腳本也能送同樣格式的訊息，所以只聽自己這個 iframe 送的
+  // （Safari 經過 pages/price_history/relay.html 轉送，來源一樣是這個 iframe 的視窗）
+  addInternalListener("favorite-changed", (data, _, source) => {
+    if(!iframeObj.iframe || source !== iframeObj.iframe.contentWindow) {
+      return
+    }
+    const oid = data && data.oid
+    if(typeof oid !== "string" || !iframeObj.oid || oid !== iframeObj.oid) {
+      return
+    }
+    setSubscribe(!!data.subscribed)
+  })
+
   // 面板裡的規格選單換了規格。只接受同一件商品底下的規格
   addInternalListener("price-model", model => {
     const id = model && typeof model.id === "string" ? model.id : ""
@@ -867,6 +886,14 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
     onHover(iframeObj, dragObj)
   }
   dragObj.onDrag = onDrag(iframeObj, dragObj)
+  iframeObj.onCompare = () => {
+    clearTimeout(dragObj.hoverEnties)
+    clearTimeout(timeout15Obj)
+    // 比價面板從右邊整個滑出來，歷史價格面板先收掉，免得關掉比價後還掛在那邊
+    iframeObj.hide()
+    anime.clear()
+    comparePanel.open()
+  }
   // handle close event
   bindInternalEvent(iframeObj)
 

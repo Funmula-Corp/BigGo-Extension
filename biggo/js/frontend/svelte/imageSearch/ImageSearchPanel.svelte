@@ -9,6 +9,7 @@
   import useI18n from "../../hook/useI18n"
   import useImagePath from "../../hook/useImagePath"
   import { isCheaperThanCurrent, toPrice } from "../mlt/cheapest"
+  import { announceOpen, listenPanel } from "../../panelBus"
   import PriceHistory from "./PriceHistory.svelte"
 
   // 左邊那張圖的顯示區是正方形，圖片等比例縮進去
@@ -116,6 +117,8 @@
     if (!isOpen) {
       isOpen = true
       document.addEventListener("keydown", onKeydown, true)
+      // 一鍵比價面板也貼右邊，同時開會疊在一起
+      announceOpen("image_search")
     }
     if (!textLoaded) {
       loadText()
@@ -147,6 +150,10 @@
     document.removeEventListener("keydown", onKeydown, true)
     stopDrag()
   }
+
+  listenPanel("image_search", () => {
+    if (isOpen) close()
+  })
 
   // 背景頁量不到尺寸時（少數格式），用頁面上載入的圖來量
   function naturalSize(url) {

@@ -38,12 +38,22 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /**
  * 有逾時的 fetch。讀回應內容也算在逾時裡：伺服器回了 header 之後卡住，也不能讓畫面一直轉圈。
+ * options.signal 可以從外面取消（例如讀串流的時候對方斷線了）。
  * @param {(res: Response) => Promise<any>} read 讀回應的方式，預設讀成 JSON（不是 2xx 回 null）
- * @returns {Promise<any>} read 的結果；連線失敗、逾時、讀不出來都回 null
+ * @returns {Promise<any>} read 的結果；連線失敗、逾時、被取消、讀不出來都回 null
  */
 export async function fetchWithTimeout(url, options = {}, timeoutMs = 20000, read = res => res.ok ? res.json() : null) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const outer = options.signal
+  const abort = () => controller.abort()
+  if(outer) {
+    if(outer.aborted) {
+      clearTimeout(timer)
+      return null
+    }
+    outer.addEventListener("abort", abort)
+  }
   try {
     const res = await fetch(url, { ...options, signal: controller.signal })
     return await read(res)
@@ -51,6 +61,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = 20000, rea
     return null
   } finally {
     clearTimeout(timer)
+    if(outer) outer.removeEventListener("abort", abort)
   }
 }
 
@@ -256,14 +267,16 @@ async function ensureLogin(deadline, force = false, rejected) {
  * 用使用者的身分打 BigGo 的 API（三個原則見檔案開頭）。
  * @param {string} url
  * @param {RequestInit} options 不要自己放 credentials 和 Authorization，這裡會依登入狀態決定
- * @param {{auth?: "cookie"|"bearer", timeoutMs?: number, deadlineMs?: number, read?: (res: Response) => Promise<any>}} opt
+ * @param {{auth?: "cookie"|"bearer", timeoutMs?: number, deadlineMs?: number, read?: (res: Response) => Promise<any>, anonymous?: boolean}} opt
  *   auth："cookie" 表示讀不到 cookie API 時可以退回讓瀏覽器帶 cookie（只適合 biggo.com.tw 本身）；"bearer" 則改走匿名。
  *   讀得到 BG_AT 時兩種都用 Authorization: Bearer。timeoutMs 是單一請求的上限，
- *   deadlineMs 是用使用者身分嘗試（含換新）的上限；時限用完時，匿名的退路另外至少還有 15 秒
+ *   deadlineMs 是用使用者身分嘗試（含換新）的上限；時限用完時，匿名的退路另外至少還有 15 秒。
+ *   anonymous：false 表示這支 API 一定要登入（例如 AI 助理），換不到使用者的身分就不送，回 {status: 0, data: null, asUser: false}；
+ *   用使用者的身分送了卻被回 403（這個身分不能用，登入也沒用）時照實回那個 403，不要讓呼叫端當成沒登入
  * @returns {Promise<{status: number, data: any, asUser: boolean}|null>}
  *   data 是 read 的結果（預設：2xx 的 JSON，其他為 null）；asUser 表示這次是不是用使用者的身分送出。連線失敗或逾時回 null
  */
-export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutMs = 30000, deadlineMs = DEFAULT_DEADLINE_MS, read } = {}) {
+export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutMs = 30000, deadlineMs = DEFAULT_DEADLINE_MS, read, anonymous = true } = {}) {
   const deadline = Date.now() + deadlineMs
   const readBody = read || (res => res.ok ? res.json().catch(() => null) : null)
   // login 是 ensureLogin 的結果；沒給或不能用就匿名
@@ -282,12 +295,15 @@ export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutM
   // 閘道擋掉使用者的身分：401 是 JWT 有問題（可以換新），403 是不讓這個身分用（換新也沒用）
   const rejected = res => res?.status === 401 || res?.status === 403
 
+  // 最後一次用使用者的身分被擋下的回應
+  let blocked = null
   let login = await ensureLogin(deadline)
   if(login.ok) {
     const res = await send(login)
     if(!rejected(res)) {
       return res
     }
+    blocked = res
     // 看起來沒過期卻是 401（例如被撤銷）：這次還沒換新過就換一次再試
     if(res.status === 401 && !login.refreshed) {
       login = await ensureLogin(deadline, true, login.jwt)
@@ -296,9 +312,13 @@ export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutM
         if(!rejected(again)) {
           return again
         }
+        blocked = again
       }
     }
   }
-  // 外掛是登出的、或換不到能用的登入：匿名
+  // 外掛是登出的、或換不到能用的登入：匿名（一定要登入的 API 就不送了）
+  if(!anonymous) {
+    return blocked && blocked.status === 403 && blocked.asUser ? blocked : { status: 0, data: null, asUser: false }
+  }
   return send(null)
 }

@@ -1,5 +1,5 @@
 /**
- * 價格歷史面板底部的「降價通知我」。
+ * 價格歷史面板底部的「降價通知我」，商品頁還有「一鍵比價」時兩個並排（一鍵比價在左）。
  * 取代原本的「加入收藏」列：設定通知的同時會把商品加入帳號的收藏。
  *
  * 這一列掛在商店的頁面裡（不是 iframe），所以用 shadow DOM 把樣式隔開，
@@ -13,7 +13,9 @@ import { isLogin } from "@core/shared/user"
 import { watchKey } from "@shared/priceWatch"
 
 const CSS = `
-:host { display: block; position: relative; width: 100%; font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 14px; line-height: 1.5; color: #1c2526; text-align: left; }
+:host { display: block; position: relative; width: 100%; }
+/* 字型放在裡面這一層：商店自己的 CSS 會蓋過 :host（例如 PChome 讓字變成 16px），蓋不到 shadow DOM 裡面 */
+.root { font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-size: 14px; line-height: 1.5; color: #1c2526; text-align: left; }
 * { box-sizing: border-box; }
 button { font: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid #00857f; outline-offset: 1px; }
@@ -23,6 +25,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00857f; outline-
 .bar.reached { color: #00736e; font-weight: 700; background: #e6f4f4; }
 .bar svg { flex: none; }
 .bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar span:first-child { flex: none; }
+/* 跟「一鍵比價」並排：整列高度不變（1 + 3 + 31 + 3 = 38，dragIframe.js 的 BAR_HEIGHT），兩顆圓角按鈕各佔一半 */
+.bars { display: flex; gap: 3px; padding: 3px; background: #fff; border-top: 1px solid #edf0f4; border-radius: 0 0 10px 10px; }
+.bars .bar { flex: 1 1 0; min-width: 0; height: 31px; min-height: 0; padding: 0 4px; gap: 5px; border: 0; border-radius: 8px; }
+/* 一半寬放不下時，降價通知改用短的說法（render）；還是放不下的字換到第二行，最多兩行 */
+.bars .bar span:last-child { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
 .sheet { position: absolute; left: 0; right: 0; bottom: 100%; padding: 14px; background: #fff; border-top: 1px solid #dde3e3; box-shadow: 0 -8px 20px rgba(0, 41, 83, .16); display: flex; flex-direction: column; gap: 10px; }
 .title { font-weight: 700; }
 .muted { font-size: 12px; color: #55666a; }
@@ -47,6 +55,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00857f; outline-
 `
 
 const BELL = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 13V8a4.5 4.5 0 0 1 9 0v5l1.5 1.5H3z"></path><path d="M7.5 16h3"></path></svg>`
+const SEARCH = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="5"></circle><path d="M11.8 11.8l3.7 3.7"></path></svg>`
 const CHECK = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5l3.5 3.5 7.5-8"></path></svg>`
 
 function el(tag, props = {}, children = []) {
@@ -81,13 +90,14 @@ function stepOf(price) {
  * @param {string} option.oid 不含規格的商品編號（收藏用）
  * @param {() => {price: number, symbol: string, low: number}} option.getData 現價、幣別符號、90 天最低價
  * @param {(subscribed: boolean) => void} option.onSubscribed 設定成功、商品已加入收藏時
+ * @param {(() => void)|null} option.onCompare 有的話左邊多一個「一鍵比價」，按了呼叫它（content/comparePanel.js）
  */
-export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onSubscribed = () => {} }) {
+export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onSubscribed = () => {}, onCompare = null }) {
   const key = watchKey(nindex, pid)
   const host = el("div", { id })
   const root = host.attachShadow({ mode: "open" })
   root.append(el("style", {}, CSS))
-  const mount = el("div")
+  const mount = el("div", { class: "root" })
   root.append(mount)
 
   const state = { mode: "idle", watch: null, count: 0, max: 20, permission: false, canNotify: false, asked: false, target: 0, busy: false }
@@ -310,18 +320,34 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
   function render() {
     const watch = state.watch
     const reached = !!(watch && watch.reachedAt)
-    const label = !watch
-      ? i18n("price_watch_cta")
-      : reached ? i18n("price_watch_reached", [money(watch.price)]) : i18n("price_watch_set", [money(watch.target)])
+    // 跟一鍵比價並排時只有一半寬，用短的說法；完整的放在 title
+    const text = key => !watch
+      ? i18n(key("price_watch_cta"))
+      : reached ? i18n(key("price_watch_reached"), [money(watch.price)]) : i18n(key("price_watch_set"), [money(watch.target)])
+    const full = text(key => key)
+    const label = onCompare ? text(key => `${key}_short`) : full
 
     const bar = el("button", {
       type: "button",
       class: `bar${watch ? " set" : ""}${reached ? " reached" : ""}`,
       "aria-expanded": state.mode === "idle" ? "false" : "true",
+      title: onCompare ? full : false,
       onclick: () => state.mode === "idle" ? openSheet() : close(),
     }, [el("span", { html: watch ? CHECK : BELL, style: "display:flex" }), el("span", {}, label)])
 
-    mount.replaceChildren(...(state.mode === "idle" ? [bar] : [sheet(), bar]))
+    const compare = onCompare && el("button", {
+      type: "button",
+      class: "bar compare",
+      onclick: e => {
+        // 這一列的 shadow root 是 open，網頁的腳本也能對按鈕 dispatch 假的點擊；一鍵比價會打 LLM，只理會使用者真的點的
+        if (!e.isTrusted) return
+        if (state.mode !== "idle") close()
+        onCompare()
+      },
+    }, [el("span", { html: SEARCH, style: "display:flex" }), el("span", {}, i18n("compare_title"))])
+    const row = compare ? el("div", { class: "bars" }, [compare, bar]) : bar
+
+    mount.replaceChildren(...(state.mode === "idle" ? [row] : [sheet(), row]))
     host.dataset.mode = state.mode
     host.dataset.watch = watch ? (reached ? "reached" : "set") : "none"
   }
