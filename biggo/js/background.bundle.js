@@ -18,6 +18,7 @@ import { installContextMenu } from "./libs/contextMenu"
 import "./background.listener"
 import installationTracker from './libs/installationTracker'
 import * as PriceWatch from "./libs/priceWatch"
+import * as WebPush from "./libs/webPush"
 import ga from "./libs/ga"
 import { handleExtState } from "./libs/extState"
 
@@ -187,7 +188,8 @@ chrome.alarms.onAlarm.addListener(alarm => {
       syncECThread()
       break
     case PriceWatch.ALARM_NAME:
-      PriceWatch.check().catch(console.error)
+      // 查完順便確認推播那邊的清單和「通知過」一致（沒變就不打後端）
+      PriceWatch.check().then(() => WebPush.sync()).catch(console.error)
       break
   }
 })
@@ -204,6 +206,8 @@ util.setApiResponseObserver(res => {
 // 降價通知：點通知要回到商品頁（背景頁每次啟動都要重新掛），並確認定時查價的鬧鐘還在
 PriceWatch.bindNotificationClick()
 PriceWatch.ensureAlarm().catch(console.error)
+// 降價通知的推播（libs/webPush.js，只有 Chrome）：push 事件要在第一輪就掛上
+WebPush.listen()
 
 // main process IIFE
 // @async

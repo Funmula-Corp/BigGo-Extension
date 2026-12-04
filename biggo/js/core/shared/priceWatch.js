@@ -1,9 +1,11 @@
 /**
  * 降價通知：使用者在價格歷史面板上設定「降到多少通知我」的商品。
  *
- * 第一版的清單和門檻都存在這台瀏覽器（chrome.storage.local）；設定時會同時加入 BigGo 帳號的收藏。
+ * 清單和門檻存在這台瀏覽器（chrome.storage.local）；設定時會同時加入 BigGo 帳號的收藏。
  * 背景頁用 alarms 定時查價（libs/priceWatch.js），到價時發瀏覽器通知。
- * 瀏覽器沒開就不會查價，這是第一版已知的限制。
+ * Chrome 版開了通知的話，清單和門檻也會送給後端，後端查到到價就送推播（libs/webPush.js）。
+ * 兩邊用這裡同一份「到價／通知過」的紀錄（applyPrice），同一次降價只通知一次。
+ * 瀏覽器沒開就收不到通知（推播會等到下次開瀏覽器）。
  */
 import * as storage from "./storage"
 
