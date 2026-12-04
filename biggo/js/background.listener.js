@@ -7,6 +7,7 @@ import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { openReport } from "./libs/reportEntry"
 import * as PriceWatch from "./libs/priceWatch"
+import * as WebPush from "./libs/webPush"
 import { fetchComparePresets, refineUrl } from "./libs/comparePresets"
 import { PORT_NAME as COMPARE_CHAT_PORT, streamChat } from "./libs/compareChatStream"
 import * as Config from "@shared/config"
@@ -311,10 +312,17 @@ receiver.api = (() => {
       return PriceWatch.status(key)
     },
     price_watch_set(input) {
-      return PriceWatch.set(input, arg => receiver.api.subscribe(arg), input.ask !== false)
+      // 改完清單之後，推播那邊（libs/webPush.js，只有 Chrome）的清單也跟著送一次；不用等它
+      return PriceWatch.set(input, arg => receiver.api.subscribe(arg), input.ask !== false).then(result => {
+        WebPush.sync()
+        return result
+      })
     },
     price_watch_remove({key}) {
-      return PriceWatch.remove(key)
+      return PriceWatch.remove(key).then(removed => {
+        WebPush.sync()
+        return removed
+      })
     },
     price_watch_list() {
       return PriceWatch.list()

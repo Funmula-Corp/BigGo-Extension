@@ -1,6 +1,6 @@
 /**
  * 降價通知的背景工作：定時查價、到價時發瀏覽器通知。
- * 清單與判斷規則在 core/shared/priceWatch.js。
+ * 清單與判斷規則在 core/shared/priceWatch.js。Chrome 版另外會收後端的推播（libs/webPush.js），到價不用等下一次定時查價。
  */
 import * as Sync from "./sync"
 import ga from "./ga"
@@ -33,7 +33,7 @@ export async function ensureAlarm() {
   })
 }
 
-function hasNotifyPermission() {
+export function hasNotifyPermission() {
   return new Promise(resolve => {
     try {
       chrome.permissions.contains({ permissions: ["notifications"] }, ok => resolve(!chrome.runtime.lastError && !!ok))
@@ -72,15 +72,35 @@ function money(watch, value) {
   return `${watch.symbol}${(+value).toLocaleString(getNindexISO(watch.nindex))}`
 }
 
+export const NOTIFICATION_ICON = "icons/biggo_ic_128.png"
+
+/** 到價通知的標題和內文。定時查價和推播發的通知用同一套文字 */
+export function notificationText(watch) {
+  return {
+    title: i18n("price_watch_notify_title"),
+    message: i18n("price_watch_notify_body", [watch.title || watch.key, money(watch, watch.price), money(watch, watch.target)]),
+  }
+}
+
 function notify(watch) {
+  const { title, message } = notificationText(watch)
   return new Promise(resolve => {
     chrome.notifications.create(NOTIFICATION_PREFIX + watch.key, {
       type: "basic",
-      iconUrl: chrome.runtime.getURL("icons/biggo_ic_128.png"),
-      title: i18n("price_watch_notify_title"),
-      message: i18n("price_watch_notify_body", [watch.title || watch.key, money(watch, watch.price), money(watch, watch.target)]),
+      iconUrl: chrome.runtime.getURL(NOTIFICATION_ICON),
+      title,
+      message,
     }, () => resolve(!chrome.runtime.lastError))
   })
+}
+
+/** 點了到價通知：打開那件商品的頁面（清單裡已經沒有這件就不開） */
+export async function openWatchPage(key) {
+  const watch = await getWatch(key)
+  if (watch && /^https?:\/\//.test(watch.url)) {
+    ga("price_watch", "notification_click", watch.nindex)
+    chrome.tabs.create({ url: watch.url, active: true })
+  }
 }
 
 let clickBound = false
@@ -100,12 +120,8 @@ export function bindNotificationClick() {
       return
     }
     lastClick = { id, time: Date.now() }
-    const watch = await getWatch(id.slice(NOTIFICATION_PREFIX.length))
     chrome.notifications.clear(id)
-    if (watch && /^https?:\/\//.test(watch.url)) {
-      ga("price_watch", "notification_click", watch.nindex)
-      chrome.tabs.create({ url: watch.url, active: true })
-    }
+    await openWatchPage(id.slice(NOTIFICATION_PREFIX.length))
   })
 }
 

@@ -82,6 +82,9 @@ async function buildEntry(name) {
       // 一鍵比價面板的 AI 助理（sparrowhawk 的 /api/v1/spa/agent/ext/message，libs/compareChat.js 的 chatUrl）。
       // 沒給的話打商品那個地區的 BigGo 網站（正式站）；測 dev 時設成 dev 的完整網址，所有地區都打它
       "process.env.HAWK_API": JSON.stringify(process.env.HAWK_API || ""),
+      // 降價通知的推播（libs/webPush.js）：後端 API 和 VAPID 公鑰。兩個都有才啟用，後端還沒上線前留空
+      "process.env.PUSH_API": JSON.stringify(process.env.PUSH_API || ""),
+      "process.env.WEB_PUSH_VAPID_KEY": JSON.stringify(process.env.WEB_PUSH_VAPID_KEY || ""),
       // 只給本機測試：AI 助理固定用這個主站 BG_AT，不管外掛的登入（libs/compareChatStream.js）。
       // token 會被包進 dist，絕對不要拿有設這個的 build 去發佈
       "process.env.HAWK_TEST_TOKEN": JSON.stringify(process.env.HAWK_TEST_TOKEN || ""),
