@@ -46,20 +46,17 @@
   let totalPage = $derived(Math.ceil(mlt.length / pageItemCount) || 1)
   // 哪一筆貼「最低價」圖示。目前關閉（SHOW_SAME_BADGE，原因見 ./cheapest.js），所以永遠是 null
   let cheapestKey = $derived(SHOW_SAME_BADGE ? pickCheapestKey(mlt, current) : null)
-  // 有幾筆值得標成「更便宜」（第一層比目前便宜的，加上第二層裡的同款；規則在 ./cheapest.js）
-  let cheaperCount = $derived(mlt.filter(item => countsAsCheaper(item, current)).length)
-  // 收合時的提示。一直顯示，不用等滑鼠移上去：使用者看不到就不知道這裡有東西，
-  // 沒結果或失敗時也要說清楚，不然會以為外掛壞了
+  // 收合時的提示，不用等滑鼠移上去就顯示：還在載入、失敗、沒結果時要說清楚，不然會以為外掛壞了。
+  // 有類似商品時不顯示（不列總筆數、更便宜的筆數），只留按鈕
   let tipText = $derived.by(() => {
     const t = translate.text || {}
     if (loading) return t.mlt_loading || ""
     if (loadError) return t.mlt_load_failed || ""
-    if (cheaperCount > 0 && t.x_cheaper) return t.x_cheaper.replace("%s", cheaperCount)
-    if (mlt.length > 0) return t.mlt_x_product_total?.replace("%s", mlt.length) || ""
+    if (mlt.length > 0) return ""
     return t.no_mlt_result || ""
   })
   // 收合按鈕給螢幕閱讀器念的說明：跟畫面上的提示同一句
-  let triggerLabel = $derived(`BigGo ${tipText}`)
+  let triggerLabel = $derived(tipText ? `BigGo ${tipText}` : "BigGo")
 
   let turnPageItem = $derived.by(() => {
     if (scrollDirection === "right") {
@@ -388,7 +385,7 @@
         <img onclick={open} onkeydown={keyClick} role="button" tabindex="0" aria-label={triggerLabel} src={translate.img?.trigger} height="42" alt="" class:dim={lock && !loadError && !loading}>
         <!-- 提示一直顯示，點它跟點按鈕一樣（展開，失敗時重試）。沒有類似商品時點了沒反應，所以不給手指游標 -->
         {#if tipText}
-          <div class="tip show" class:cheaper={!loading && !loadError && cheaperCount > 0} class:empty={lock && !loadError} onclick={open}>
+          <div class="tip show" class:empty={lock && !loadError} onclick={open}>
             {tipText}
           </div>
         {/if}
