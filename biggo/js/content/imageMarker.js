@@ -337,6 +337,8 @@ function getVisibleRect(el) {
  */
 const OVERLAY_TOLERANCE = 2
 const MAX_CANDIDATES = 40
+// 右鍵時（accept 模式）一個區塊最多看幾張 img：先篩出算數的圖再套 MAX_CANDIDATES，這個只防極端的頁面
+const MAX_SCANNED = 400
 
 function isMarked(el) {
   return el?.tagName === "IMG" && el.hasAttribute(MARKER_ATTR)
@@ -367,7 +369,12 @@ function imageUnder(el, point, accept = null) {
   if (el === hoverBtn || hoverBtn?.contains(el)) return null
 
   const elRect = el.getBoundingClientRect()
-  const scopes = [el, el.parentElement, el.parentElement?.parentElement]
+  // 右鍵時 <picture> 只是包 <img> 的外殼，不算一層：蝦皮列表卡片的外框圖是 img → picture → 外框容器 → 圖片區
+  const up = node => {
+    const parent = node?.parentElement
+    return accept && parent?.tagName === "PICTURE" ? parent.parentElement : parent
+  }
+  const scopes = [el, up(el), up(up(el))]
   const seen = new Set()
 
   for (let level = 0; level < scopes.length; level++) {
@@ -376,13 +383,17 @@ function imageUnder(el, point, accept = null) {
     // 往上找到 body 就等於整頁都算「同一個區塊」，不找
     if (level > 0 && (scope === document.body || scope === document.documentElement)) break
 
-    const imgs = scope.querySelectorAll(accept ? "img" : `img[${MARKER_ATTR}]`)
+    let imgs = scope.querySelectorAll(accept ? "img" : `img[${MARKER_ATTR}]`)
+    // 右鍵時圖片沒標記過，先挑出算數的圖再數：區塊裡的小圖示、縮圖不該讓它放棄
+    if (accept) {
+      if (imgs.length > MAX_SCANNED) break
+      imgs = [...imgs].filter(ok)
+    }
     if (imgs.length > MAX_CANDIDATES) break
 
     for (const img of imgs) {
       if (seen.has(img)) continue
       seen.add(img)
-      if (accept && !ok(img)) continue
 
       const rect = img.getBoundingClientRect()
       if (!hasPoint(rect, point)) continue
@@ -607,11 +618,17 @@ function startObserver() {
 /* ---------- 右鍵選單「用 BigGo 以圖搜尋」 ----------
  * 瀏覽器給背景頁的是右鍵點到的那張 <img>（srcUrl），常常是蓋在商品圖上的優惠標籤或外框圖。
  * 右鍵當下就用跟「找相似」按鈕一樣的規則找出底下的商品圖記起來（等到點選單，輪播可能已經換張）；
- * 選單點下去時，瀏覽器給的還是右鍵那張圖，就改搜記下來的商品圖。只記圖片網址，不讀頁面內容
+ * 選單點下去時，瀏覽器給的還是右鍵那張圖，就改搜記下來的商品圖。只記圖片網址，不讀頁面內容。
+ * 只在認得的電商頁換：一般網站大圖上疊的小圖（頭像、縮圖）多半就是使用者要搜的那張
  */
 const IMAGE_URL = /^(https?:|data:image\/)/
+// 右鍵到點選單最多隔多久；超過就當成不相干的右鍵，照用瀏覽器給的圖
+const CONTEXT_PICK_MS = 60 * 1000
+// 右鍵時底下的商品圖不一定達到「找相似」的門檻（列表頁的小卡片），改成至少比點到的圖大這麼多（面積），而且每邊至少這麼大
+const CONTEXT_AREA_RATIO = 3
+const CONTEXT_MIN_SIDE = 100
 let pageNindex = null
-// { srcs: 右鍵點到的那張圖的網址, pick: 要改搜的商品圖 }
+// { srcs: 右鍵點到的那張圖的網址, pick: 要改搜的商品圖, time }
 let contextPick = null
 
 /** 這一頁是哪個電商（各網站的特例要用）；不是電商頁就是 null */
@@ -619,19 +636,55 @@ export function setNindex(nindex) {
   pageNindex = nindex || null
 }
 
+/** 網站明確標成覆蓋圖的（蝦皮的 alt="custom-overlay" 外框）：底下的商品圖常常跟它一樣大 */
+function isKnownOverlay(img, nindex) {
+  switch (nindex) {
+    case "tw_mall_shopeemall":
+    case "tw_bid_shopee":
+      return img.alt == "custom-overlay"
+    default:
+      return false
+  }
+}
+
+/**
+ * 右鍵點到的圖底下可能是商品圖的 img。列表頁的小卡片商品圖不到「找相似」的門檻，
+ * 所以只要每邊夠大，而且比點到的標籤明顯大；點到的是網站標明的覆蓋圖時一樣大也算
+ */
+function looksLikeProductUnder(img, target, knownOverlay) {
+  if (img === target || !(img.naturalWidth > 0)) return false
+  const a = img.getBoundingClientRect()
+  if (a.width < CONTEXT_MIN_SIDE || a.height < CONTEXT_MIN_SIDE) return false
+  if (knownOverlay) return true
+  const b = target.getBoundingClientRect()
+  return a.width * a.height >= b.width * b.height * CONTEXT_AREA_RATIO
+}
+
+/** 換到的圖必須就在右鍵的位置底下、而且看得到（各網站的特例是照 DOM 結構找的，可能找到別處的圖） */
+function isUnderPoint(img, point) {
+  if (!isShown(img)) return false
+  const visible = getVisibleRect(img)
+  return !!visible && hasPoint(visible, point)
+}
+
 function onContextMenu(e) {
   contextPick = null
+  if (!pageNindex) return
   // 圖在 shadow DOM 裡時 e.target 是 shadow host
   const target = (e.composedPath && e.composedPath()[0]) || e.target
   if (target?.tagName !== "IMG") return
 
   try {
-    const under = imageUnder(target, { x: e.clientX, y: e.clientY }, img => isMarked(img) || isCandidate(img, pageNindex))
+    const point = { x: e.clientX, y: e.clientY }
+    const knownOverlay = isKnownOverlay(target, pageNindex)
+    const accept = img => isMarked(img) || isCandidate(img, pageNindex) || looksLikeProductUnder(img, target, knownOverlay)
+    const under = imageUnder(target, point, accept)
     const img = under && productImage(under, pageNindex)
-    if (!img || img === target) return
-    const pick = img.currentSrc || getSrcFromImg(img)
-    if (pick && IMAGE_URL.test(pick)) {
-      contextPick = { srcs: [target.currentSrc, target.src].filter(Boolean), pick }
+    if (!img || img === target || !isUnderPoint(img, point)) return
+    // 跟「找相似」按鈕一樣先用 img.src：<picture> 的 currentSrc 可能是 AVIF，上傳不收
+    const pick = [getSrcFromImg(img), img.currentSrc].find(src => src && IMAGE_URL.test(src))
+    if (pick) {
+      contextPick = { srcs: [target.currentSrc, target.src].filter(Boolean), pick, time: Date.now() }
     }
   } catch (err) {
     contextPick = null
@@ -645,9 +698,17 @@ export function listenContextMenu() {
   window.addEventListener("contextmenu", onContextMenu, { capture: true, passive: true })
 }
 
-/** 右鍵選單要搜哪張圖：右鍵點到的是蓋在商品圖上的東西時換成商品圖，否則照瀏覽器給的 */
-export function contextMenuSrc(srcUrl) {
-  return contextPick && contextPick.srcs.includes(srcUrl) ? contextPick.pick : srcUrl
+/**
+ * 右鍵選單要搜哪張圖：右鍵點到的是蓋在商品圖上的東西時換成商品圖，否則照瀏覽器給的。
+ * 記下來的只用一次。右鍵在 iframe 裡（frameId 不是 0）時這一頁收不到那次右鍵，不換
+ * @param {string} srcUrl 瀏覽器給的圖
+ * @param {number} [frameId] 右鍵是在哪個 frame
+ */
+export function contextMenuSrc(srcUrl, frameId) {
+  const last = contextPick
+  contextPick = null
+  if (!last || frameId || Date.now() - last.time > CONTEXT_PICK_MS) return srcUrl
+  return last.srcs.includes(srcUrl) ? last.pick : srcUrl
 }
 
 // 全站 MutationObserver + mouseover 只用來標記大圖、提供「以圖搜尋」hover 按鈕，不讀取頁面內容/表單
@@ -675,6 +736,8 @@ export function init(nindex) {
 
 export function remove() {
   product = null
+  pageNindex = null
+  contextPick = null
   if (observer) {
     observer.disconnect()
     observer = null
