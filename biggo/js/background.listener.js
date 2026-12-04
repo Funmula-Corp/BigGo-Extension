@@ -337,6 +337,9 @@ receiver.api = (() => {
     image_search_similar(param) {
       return ImageSearch.similar(param)
     },
+    image_search_history(param) {
+      return ImageSearch.history(param)
+    },
     get_mlt({nindex, id}) {
       // opt 是後端的選擇性開關（不帶時回應維持舊格式，給還沒升級的外掛用）：
       //   exclude_self 清單不含目前商品、dedupe 同店同標題只留一筆、

@@ -135,12 +135,15 @@ const MAX_REMEMBERED = 20
 const panelSources = new Set()
 const uploadedUrls = new Set()
 const uploadedKeys = new Set()
+// 回給面板的搜尋結果（nindex + id）：歷史價格只查這些
+const MAX_RESULTS = 300
+const resultItems = new Set()
 
-function remember(set, value) {
+function remember(set, value, max = MAX_REMEMBERED) {
   if (!value) return
   set.delete(value)
   set.add(value)
-  while (set.size > MAX_REMEMBERED) {
+  while (set.size > max) {
     set.delete(set.values().next().value)
   }
 }
@@ -168,7 +171,17 @@ function listenPanel() {
   })
 
   rev.onMessage("image_search_similar", async (param, reply) => {
-    reply(param && uploadedKeys.has(param.key) ? await send("api", "image_search_similar", param) : null)
+    const result = param && uploadedKeys.has(param.key) ? await send("api", "image_search_similar", param) : null
+    for (const item of result?.list || []) {
+      remember(resultItems, `${item.nindex}\n${item.id}`, MAX_RESULTS)
+    }
+    reply(result)
+  })
+
+  rev.onMessage("image_search_history", async (param, reply) => {
+    const { nindex, id } = param || {}
+    const known = typeof nindex === "string" && typeof id === "string" && resultItems.has(`${nindex}\n${id}`)
+    reply(known ? await send("api", "image_search_history", { nindex, id }) : null)
   })
 
   rev.listen()

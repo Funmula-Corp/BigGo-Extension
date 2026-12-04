@@ -9,6 +9,7 @@
   import useI18n from "../../hook/useI18n"
   import useImagePath from "../../hook/useImagePath"
   import { isCheaperThanCurrent, toPrice } from "../mlt/cheapest"
+  import PriceHistory from "./PriceHistory.svelte"
 
   // 左邊那張圖的顯示區是正方形，圖片等比例縮進去
   const STAGE = 260
@@ -33,6 +34,9 @@
   let text = $state({})
   let logo = $state("")
   let panelEl = $state(null)
+  // 正在看歷史價格的那一筆；關掉時焦點回到它的按鈕
+  let historyItem = $state(null)
+  let historyOpener = null
 
   let product = null
   let textLoaded = false
@@ -72,6 +76,11 @@
       empty_title: ["imgs_empty_title"], empty_desc: ["imgs_empty_desc"], try_whole: ["imgs_try_whole"],
       error_title: ["imgs_error_title"], error_desc: ["imgs_error_desc"], fail_title: ["imgs_fail_title"],
       retry: ["imgs_retry"], see_all: ["imgs_see_all", ["%s"]], report: ["imgs_report"],
+      history: ["imgs_history"], history_loading: ["imgs_history_loading"], history_error: ["imgs_history_error"],
+      history_empty: ["imgs_history_empty"], history_no_change: ["imgs_history_no_change"], history_range: ["imgs_history_range"],
+      history_1m: ["imgs_history_1m"], history_3m: ["imgs_history_3m"], history_6m: ["imgs_history_6m"],
+      history_1y: ["imgs_history_1y"], history_2y: ["imgs_history_2y"], history_high: ["imgs_history_high"],
+      history_low: ["imgs_history_low"], history_now: ["imgs_history_now"], history_view: ["imgs_history_view"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -81,7 +90,13 @@
   function onKeydown(e) {
     if (e.key === "Escape") {
       e.stopPropagation()
-      close()
+      // 這裡在 document 的 capture 階段，比歷史價格視窗先收到：視窗開著就只關視窗
+      if (historyItem) {
+        e.preventDefault()
+        closeHistory()
+      } else {
+        close()
+      }
     }
   }
 
@@ -112,8 +127,22 @@
     panelEl?.focus()
   }
 
+  function openHistory(e, item) {
+    historyOpener = e.currentTarget
+    historyItem = item
+    ga("image_search", "history_open", item.nindex)
+  }
+
+  function closeHistory() {
+    historyItem = null
+    historyOpener?.focus()
+    historyOpener = null
+  }
+
   function close() {
     isOpen = false
+    historyItem = null
+    historyOpener = null
     runId++
     document.removeEventListener("keydown", onKeydown, true)
     stopDrag()
@@ -142,6 +171,7 @@
     total = 0
     sort = "similar"
     current = null
+    historyItem = null
 
     const result = await post("image_search_start", src)
     if (run !== runId) return
@@ -369,6 +399,7 @@
           <div class="scroll">
             <div class="grid">
               {#each sorted as item (item.nindex + "\n" + item.id)}
+                <div class="card-wrap">
                 <a class="card" href={item.url} target="_blank" rel="noopener" onclick={() => ga("image_search", "result_click", item.nindex)}>
                   <div class="card-img">
                     {#if item.image}
@@ -389,6 +420,11 @@
                     <span>{item.store.name}</span>
                   </div>
                 </a>
+                <!-- 卡片本身是連結，按鈕不能放在連結裡面，所以疊在圖片左下角 -->
+                <button type="button" class="history-btn" aria-label={text.history} title={text.history} onclick={e => openHistory(e, item)}>
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3v12.5H16"></path><path d="M5 11.5l3-3.5 2.5 2 4.5-5.5"></path></svg>
+                </button>
+                </div>
               {/each}
             </div>
             {#if uploaded && total > items.length}
@@ -423,5 +459,8 @@
         {/if}
       </div>
     </div>
+    {#if historyItem}
+      <PriceHistory item={historyItem} {text} onclose={closeHistory} />
+    {/if}
   </div>
 {/if}
