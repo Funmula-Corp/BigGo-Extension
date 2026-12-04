@@ -5,13 +5,11 @@ export default async function() {
   return {
     text: {
       x_items: await useI18n("x_items", ["%s"]),
-      mlt_x_product_total: await useI18n("mlt_x_product_total", ["%s"]),
       close: await useI18n("close"),
       no_mlt_result: await useI18n("no_mlt_result"),
       mlt_load_failed: await useI18n("mlt_load_failed"),
       mlt_loading: await useI18n("mlt_loading"),
       cheaper: await useI18n("mlt_cheaper"),
-      x_cheaper: await useI18n("mlt_x_cheaper", ["%s"]),
       more_options: await useI18n("mlt_more_options"),
       menu_collapse: await useI18n("mlt_menu_collapse"),
       menu_hide_site: await useI18n("mlt_menu_hide_site"),
