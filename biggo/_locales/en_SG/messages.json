@@ -133,29 +133,9 @@
 		"message": "Loading…",
 		"description": "More Like This：重試時的提示"
 	},
-	"mlt_x_product_total": {
-		"message": "$word$ similar products",
-		"description": "",
-		"placeholders": {
-			"word": {
-				"content": "$1",
-				"example": "10"
-			}
-		}
-	},
 	"mlt_cheaper": {
 		"message": "Cheaper",
 		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
-	},
-	"mlt_x_cheaper": {
-		"message": "$word$ cheaper",
-		"description": "More Like This：收合時顯示有幾筆比目前商品便宜",
-		"placeholders": {
-			"word": {
-				"content": "$1",
-				"example": "3"
-			}
-		}
 	},
 	"mlt_more_options": {
 		"message": "More options",
@@ -292,6 +272,66 @@
 				"example": "150"
 			}
 		}
+	},
+	"imgs_history": {
+		"message": "Price history",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_loading": {
+		"message": "Loading price history…",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_error": {
+		"message": "Couldn't load the price history",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_empty": {
+		"message": "No price records for this item yet",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_no_change": {
+		"message": "Not enough records to draw a chart",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_range": {
+		"message": "Period",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_1m": {
+		"message": "Last month",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_3m": {
+		"message": "Last 3 months",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_6m": {
+		"message": "Last 6 months",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_1y": {
+		"message": "Last year",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_2y": {
+		"message": "Last 2 years",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_high": {
+		"message": "Highest",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_low": {
+		"message": "Lowest",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_now": {
+		"message": "Now",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_view": {
+		"message": "View item",
+		"description": "以圖搜尋的結果面板：歷史價格"
 	},
 	"x_items": {
 		"message": "$word$ items",

@@ -281,7 +281,12 @@ button:focus-visible, a:focus-visible {
   background-color: #eef1f1;
 }
 
+.card-wrap {
+  position: relative;
+}
+
 .card {
+  height: 100%;
   display: flex;
   flex-direction: column;
   row-gap: 6px;
@@ -432,10 +437,274 @@ button:focus-visible, a:focus-visible {
   border: solid 1px #b9c5c6;
 }
 
+/* ---------- 歷史價格（PriceHistory.svelte） ---------- */
+/* 疊在卡片圖片的左下角：卡片 padding 10、圖片高 150 */
+.history-btn {
+  position: absolute;
+  left: 16px;
+  top: 118px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: solid 1px #dde3e3;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #00857f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px 0 rgba(36, 52, 63, 0.16);
+}
+
+.history-btn:hover {
+  background-color: #e6f6f5;
+  border-color: #9fd9d6;
+}
+
+.panel {
+  position: relative;
+}
+
+.history-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 16px;
+  background-color: rgba(36, 52, 63, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history {
+  width: min(720px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background-color: #ffffff;
+  box-shadow: 0 8px 32px 0 rgba(36, 52, 63, 0.28);
+  outline: none;
+  overflow: hidden;
+}
+
+.history-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  column-gap: 8px;
+  padding: 14px 20px;
+  border-bottom: solid 1px #e8eded;
+}
+
+.history-store {
+  flex: none;
+  height: 16px;
+}
+
+.history-store-name {
+  flex: none;
+  max-width: 30%;
+  font-size: 13px;
+  color: #5a6b6f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  /* 清單只有幾列時不要被拉到跟圖表一樣高 */
+  align-items: flex-start;
+  column-gap: 16px;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.history-message {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  row-gap: 10px;
+  text-align: center;
+}
+
+.history-retry {
+  min-height: 36px;
+  padding: 0 16px;
+  border: solid 1px #b9c5c6;
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+.history-chart {
+  flex: 1.2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  row-gap: 8px;
+}
+
+.history-range {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.history-range select {
+  min-height: 32px;
+  padding: 0 8px;
+  border: solid 1px #b9c5c6;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+/* 圖是固定座標等比例縮放：窄視窗時圖表獨佔一列會被放大，限制寬度讓刻度的字維持跟內文差不多大 */
+.history-chart svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.history-chart .grid-line {
+  stroke: #e8eded;
+  stroke-width: 1;
+}
+
+.history-chart .axis {
+  fill: #5a6b6f;
+  font-size: 11px;
+}
+
+.history-chart .line {
+  fill: none;
+  stroke: #00857f;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.history-chart .area {
+  fill: rgba(0, 133, 127, 0.1);
+}
+
+.history-stats {
+  display: flex;
+  column-gap: 24px;
+  padding-top: 8px;
+  border-top: solid 1px #e8eded;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: #5a6b6f;
+}
+
+.stat-value {
+  font-size: 17px;
+  font-weight: bold;
+}
+
+.up {
+  color: #d42d48;
+}
+
+.down {
+  color: #0f7b3e;
+}
+
+.history-list {
+  flex: 1;
+  min-width: 0;
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  border: solid 1px #e8eded;
+  border-radius: 8px;
+}
+
+.history-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px;
+  align-items: center;
+  column-gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-list li + li {
+  border-top: solid 1px #f1f4f4;
+}
+
+.history-list .when {
+  color: #5a6b6f;
+}
+
+.history-list .price {
+  font-weight: bold;
+  text-align: right;
+}
+
+.history-list .diff {
+  font-size: 12px;
+  color: #5a6b6f;
+}
+
+.history-list .diff.up {
+  color: #d42d48;
+}
+
+.history-list .diff.down {
+  color: #0f7b3e;
+}
+
+.history-foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  column-gap: 8px;
+  padding: 12px 20px;
+  border-top: solid 1px #e8eded;
+}
+
+.history-foot .primary, .history-foot .secondary {
+  min-width: 120px;
+  background-color: #ffffff;
+}
+
+.history-foot .primary {
+  background-color: #00857f;
+}
+
 /* ---------- 視窗不夠寬：面板佔滿，圖片縮到上面一列 ---------- */
 @media (max-width: 1099px) {
+  /* 100vw 含捲軸的寬度，面板會往左超出畫面；改成 host 左右貼齊視窗（不含捲軸），面板跟著填滿 */
+  :host {
+    left: 0;
+  }
+
   .panel {
-    width: 100vw;
+    width: 100%;
     border-left: 0;
   }
 
@@ -467,6 +736,18 @@ button:focus-visible, a:focus-visible {
 @media (max-width: 699px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .history-body {
+    flex-direction: column;
+    /* 直排時圖表和清單要撐滿寬度 */
+    align-items: stretch;
+    row-gap: 16px;
+  }
+
+  .history-list {
+    max-height: none;
+    overflow-y: visible;
   }
 
   .current {

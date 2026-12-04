@@ -133,29 +133,9 @@
 		"message": "載入中…",
 		"description": "More Like This：重試時的提示"
 	},
-	"mlt_x_product_total": {
-		"message": "共有 $word$ 筆類似商品",
-		"description": "",
-		"placeholders": {
-			"word": {
-				"content": "$1",
-				"example": "10"
-			}
-		}
-	},
 	"mlt_cheaper": {
 		"message": "更便宜",
 		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
-	},
-	"mlt_x_cheaper": {
-		"message": "$word$ 個更便宜",
-		"description": "More Like This：收合時顯示有幾筆比目前商品便宜",
-		"placeholders": {
-			"word": {
-				"content": "$1",
-				"example": "3"
-			}
-		}
 	},
 	"mlt_more_options": {
 		"message": "更多選項",
@@ -292,6 +272,66 @@
 				"example": "150"
 			}
 		}
+	},
+	"imgs_history": {
+		"message": "歷史價格",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_loading": {
+		"message": "正在讀取歷史價格…",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_error": {
+		"message": "歷史價格讀取失敗",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_empty": {
+		"message": "這件商品還沒有價格紀錄",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_no_change": {
+		"message": "價格紀錄太少，畫不出走勢",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_range": {
+		"message": "期間",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_1m": {
+		"message": "最近 1 個月",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_3m": {
+		"message": "最近 3 個月",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_6m": {
+		"message": "最近半年",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_1y": {
+		"message": "最近 1 年",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_2y": {
+		"message": "最近 2 年",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_high": {
+		"message": "最高價",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_low": {
+		"message": "最低價",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_now": {
+		"message": "現在",
+		"description": "以圖搜尋的結果面板：歷史價格"
+	},
+	"imgs_history_view": {
+		"message": "查看商品",
+		"description": "以圖搜尋的結果面板：歷史價格"
 	},
 	"x_items": {
 		"message": "$word$筆",

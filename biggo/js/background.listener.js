@@ -5,7 +5,7 @@ import * as Sites from "@shared/sites"
 import ImageSearch from "./libs/imageSearch"
 import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
-import { createContext as createReportContext, reportUrl } from "@shared/reportIssue"
+import { openReport } from "./libs/reportEntry"
 import * as PriceWatch from "./libs/priceWatch"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
@@ -161,17 +161,9 @@ receiver.util = (() => {
       })
     },
     // 「回報問題」：記下情境、開表單頁。頁面網址由這裡自己取，不採信呼叫端傳來的
-    async open_report({feature, nindex, product_id} = {}, sender) {
-      let pageUrl = sender?.tab?.url
-      if(!pageUrl) {
-        // popup 不是分頁：使用者要回報的是目前正在看的那一頁
-        const [tab] = await new Promise(resolve => chrome.tabs.query({active: true, lastFocusedWindow: true}, tabs => resolve(tabs || [])))
-        pageUrl = tab?.url
-      }
-
-      const ctx = await createReportContext({feature, nindex, product_id, page_url: pageUrl || ""})
-      ga("report_issue", "open", ctx.feature)
-      chrome.tabs.create({url: reportUrl(ctx.feature, ctx.id), active: true})
+    // popup 不是分頁（沒有 sender.tab）：openReport 會改用目前正在看的那一頁
+    open_report({feature, nindex, product_id} = {}, sender) {
+      return openReport({feature, nindex, product_id}, sender?.tab)
     },
     set_cookie({key, value, url}, sender) {
       url = url || sender.url || sender?.tab?.url
@@ -344,6 +336,9 @@ receiver.api = (() => {
     },
     image_search_similar(param) {
       return ImageSearch.similar(param)
+    },
+    image_search_history(param) {
+      return ImageSearch.history(param)
     },
     get_mlt({nindex, id}) {
       // opt 是後端的選擇性開關（不帶時回應維持舊格式，給還沒升級的外掛用）：

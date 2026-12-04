@@ -152,6 +152,7 @@ export async function getCurrentTab() {
       active: true,
       lastFocusedWindow: true
     }, tabs => {
+      void chrome.runtime.lastError
       if(Array.isArray(tabs) && tabs[0]) {
         return resolve(tabs[0])
       }

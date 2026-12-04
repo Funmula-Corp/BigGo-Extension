@@ -5,6 +5,7 @@ import * as Sync from "./libs/sync"
 import * as util from "./libs/util"
 import * as Cashback from "./libs/cashback"
 import * as User from "./libs/user"
+import { isLogin } from "@shared/user"
 import * as CashbackSession from "./libs/cashbackSession"
 import { isFirefox } from "./util.shared"
 import { send as PopupSender } from "./prototype/Sender/popup"
@@ -24,6 +25,18 @@ function cacheCurrentVersion() {
   storage.setItem("version", chrome.runtime.getManifest().version)
 }
 
+async function syncAccount(forceMemberCheck=false) {
+  const wasLogin = await isLogin()
+  const token = await Sync.syncAccountToken()
+  if(token === undefined) {
+    return
+  }
+  // 沒有登入事件、靠定期檢查用手上的 token 換回 session 時，syncAccountToken 只把本機標成登入：
+  // 馬上跟伺服器要會員資料，不然會是「已登入但沒有個人資料」，要等到下次會員檢查才補上
+  const relogged = !wasLogin && token !== "[]" && await isLogin()
+  await Sync.syncLogin(forceMemberCheck || relogged)
+}
+
 async function firstStart() {
   await installationTracker.recordInstall().catch(console.error)
   const url = isFirefox()
@@ -31,8 +44,7 @@ async function firstStart() {
     : `https://${process.env.API_DOMAIN}/welcome.php?is_install=true`
 
   cacheCurrentVersion()
-  await Sync.syncAccountToken()
-  await Sync.syncLogin(true)
+  await syncAccount(true)
   chrome.tabs.create({url})
 }
 
@@ -204,9 +216,8 @@ PriceWatch.ensureAlarm().catch(console.error)
   // 同步地區設定
   Sync.syncRegion().catch(console.error)
   // 每次開都檢查登入狀態
-  Sync.syncAccountToken()
-    .then(() => Sync.syncLogin())
-    // 確認登入狀態後綁定右鍵選單事件
+  syncAccount()
+    // 確認登入狀態後更新右鍵選單項目
     .then(() => installContextMenu())
     .catch(console.error)
   // 開始一段時間更新ec列表

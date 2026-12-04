@@ -103,6 +103,8 @@ async function handleNormalEC(nindex) {
  * @returns {Promise<any>}
  */
 async function buildPageFeature(isUpdateIconAnimation=true) {
+  // 右鍵以圖搜尋的換圖要等認出電商才開（下面 setNindex）
+  imageMarker.setNindex(null)
   const currentUrl = window.location.href
   const searchEngineQuery = await getSearchEngineQuery("google", currentUrl)
   const config = await getConfig()
@@ -127,6 +129,7 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
     const isSyntheticNindex = nindex.length > 30
     const productId = await util.getProductId(currentUrl, nindex)
     nindex = await checkNindex(nindex)
+    imageMarker.setNindex(nindex)
 
     // set router watcher if store need to be watch
     if(SPA.list.includes(nindex)) {
@@ -220,9 +223,12 @@ async function bindRuntimeListener() {
       return false
     }
 
-    // 右鍵選單「用 BigGo 以圖搜尋」：在這一頁開面板。回 ok 讓背景頁知道不用另開分頁
+    // 右鍵選單「用 BigGo 以圖搜尋」：在這一頁開面板。回 ok 讓背景頁知道不用另開分頁；
+    // 右鍵點到的是蓋在商品圖上的標籤時換成商品圖，src 一起回，開不了面板時背景頁上傳這張
     if(request.type === "open_image_search") {
-      imageMarker.openPanel(request.data && request.data.src).then(ok => sendResponse({ ok }))
+      const original = request.data && request.data.src
+      const src = imageMarker.contextMenuSrc(original, request.data && request.data.frameId)
+      imageMarker.openPanel(src).then(ok => sendResponse(src !== original ? { ok, src } : { ok }))
       return true
     }
 
@@ -312,6 +318,7 @@ function setInstalledCookie() {
 ;(async () => {
   await injectFrontendScript()
   bindRuntimeListener()
+  imageMarker.listenContextMenu()
   // 避免開一堆分頁 狂request
   onceTrigger(async () => {
     buildPageFeature()
