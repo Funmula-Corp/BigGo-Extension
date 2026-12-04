@@ -20,7 +20,8 @@
   --line-strong: #d3dbe6;
   --wash: #f6f8fc;
 
-  width: min(920px, 100vw);
+  /* 左邊的對話要夠寬才讀得順，右邊的清單也不要被擠窄 */
+  width: min(1160px, 100vw);
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -150,7 +151,8 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 /* ---------- 左邊：跟 AI 的對話 ---------- */
 .chat {
   flex: none;
-  width: 300px;
+  /* 視窗不夠寬時跟著縮，右邊的清單至少還有一半多 */
+  width: clamp(300px, 38%, 440px);
   display: flex;
   flex-direction: column;
   background-color: var(--wash);
