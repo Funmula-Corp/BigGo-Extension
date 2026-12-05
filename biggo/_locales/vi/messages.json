@@ -289,24 +289,24 @@
 		"message": "Period",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
-	"imgs_history_1m": {
-		"message": "Last month",
+	"imgs_history_spec": {
+		"message": "Variant",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
-	"imgs_history_3m": {
-		"message": "Last 3 months",
+	"imgs_history_90d": {
+		"message": "90 ngày qua",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
-	"imgs_history_6m": {
-		"message": "Last 6 months",
+	"imgs_history_180d": {
+		"message": "180 ngày qua",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
 	"imgs_history_1y": {
-		"message": "Last year",
+		"message": "1 năm qua",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
 	"imgs_history_2y": {
-		"message": "Last 2 years",
+		"message": "2 năm qua",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
 	"imgs_history_high": {
