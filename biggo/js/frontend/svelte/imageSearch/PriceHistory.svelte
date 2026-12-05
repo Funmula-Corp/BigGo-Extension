@@ -75,7 +75,8 @@
 
   // 現價：歷史資料有就用它的；沒有的話，看的是搜尋結果那個規格時用結果上的價格。
   // 多規格商品沒拿到規格的價格時，item.price 是整件商品的，不能當成這個規格的，所以用 specPrice
-  let current = $derived(data?.current || (spec === (item.spec || "") && toPrice(item.spec ? item.specPrice : item.price)) || 0)
+  // 換到別的規格時，用規格清單上那個規格的價格
+  let current = $derived(data?.current || (spec === (item.spec || "") && toPrice(item.spec ? item.specPrice : item.price)) || specs.find(s => s.id === spec)?.price || 0)
   // 有價格紀錄可以畫（讀取失敗、這個規格沒有紀錄時是 false）
   let hasChart = $derived(phase === "ready" && data?.points.length > 0)
 
@@ -259,10 +260,12 @@
       switching = true
     } else {
       phase = "loading"
+      // 讀取失敗後換規格或重試：剛才按的按鈕會跟著那一塊一起消失，先把焦點放回視窗，不然會掉到網頁上
+      dialogEl?.focus()
     }
-    // 第一次查的時候順便要規格清單。每個 post 的回覆 key 都帶自己的 hash（Bridge.js 的 wrapData），不會收到別件商品的回覆
+    // 每個 post 的回覆 key 都帶自己的 hash（Bridge.js 的 wrapData），不會收到別件商品的回覆
     const result = await Promise.race([
-      post("image_search_history", { nindex: item.nindex, id: item.id, spec: target || undefined, withSpecs: !specs.length }),
+      post("image_search_history", { nindex: item.nindex, id: item.id, spec: target || undefined }),
       new Promise(resolve => setTimeout(() => resolve(null), TIMEOUT_MS)),
     ])
     if (destroyed || id !== loadId) return
@@ -298,8 +301,18 @@
     }
   }
 
+  /**
+   * 開在某個規格時，規格清單要另外查整件商品才有。跟那個規格的價格分開查、互不等待：
+   * 清單慢或查不到都不影響圖表，只是選單晚一點出現或沒有選單（這時只標出規格名稱）
+   */
+  async function loadSpecs() {
+    const product = await post("image_search_history", { nindex: item.nindex, id: item.id })
+    if (!destroyed && product?.specs?.length) specs = product.specs
+  }
+
   onMount(() => {
     load()
+    if (spec) loadSpecs()
     useImagePath("images/pricehistory_watermark.png").then(url => { if (!destroyed) watermark = url })
     tick().then(() => dialogEl?.focus())
     return () => { destroyed = true }
@@ -370,7 +383,7 @@
                 bind:this={specSelect}
                 kind="box"
                 label={text.history_spec}
-                placeholder={item.specName || text.history_spec}
+                placeholder={(item.spec && item.specName) || text.history_spec}
                 options={specs.map(s => ({ value: s.id, label: s.name || s.id, note: s.price > 0 ? money(s.price) : "" }))}
                 value={spec}
                 onselect={load}

@@ -224,7 +224,8 @@ export async function similar({ key, xywh, region, exclude } = {}) {
         store: { name: item.store?.name || "", image: item.store?.image || "" },
         trend: trendOf(item),
         spec,
-        specName: typeof item.multiple?.title === "string" ? item.multiple.title.trim() : "",
+        // 有對到規格才帶規格名稱，不然面板會把整件商品的價格標成這個規格的
+        specName: spec && typeof item.multiple?.title === "string" ? item.multiple.title.trim() : "",
         specPrice,
         // 跟相似商品的卡片一樣走外掛自己的轉址
         url: `https://${process.env.API_DOMAIN}/r/?i=${encodeURIComponent(item.nindex)}&id=${encodeURIComponent(item.oid)}`,
@@ -241,8 +242,6 @@ export async function similar({ key, xywh, region, exclude } = {}) {
 
 // 歷史價格一次抓兩年，面板上切換期間只在畫面上篩，不再發請求
 const HISTORY_DAYS = 730
-// 規格清單最多等多久（面板等歷史價格的上限是 15 秒）
-const SPEC_LIST_TIMEOUT_MS = 6000
 
 /**
  * 查一個 key（商品或規格）的歷史價格，整理成面板要的樣子。
@@ -283,7 +282,8 @@ async function fetchHistory(key) {
 
   // 多規格商品（不同顏色、容量…各有各的價格）：查商品時會附上規格清單，查規格時是空的
   const specs = (Array.isArray(row.multiple_product) ? row.multiple_product : [])
-    .filter(v => v && typeof v.history_id === "string" && v.history_id)
+    // 規格的 id 要是「查的這個 key-規格」的格式，之後才查得回來（內容腳本和 history() 都只收這種）
+    .filter(v => v && typeof v.history_id === "string" && v.history_id.startsWith(`${key}-`) && v.history_id.length > key.length + 1)
     .map(v => ({ id: v.history_id, name: typeof v.name === "string" ? v.name.trim() : "", price: +v.price > 0 ? +v.price : 0 }))
 
   return {
@@ -298,29 +298,22 @@ async function fetchHistory(key) {
  * 某一筆結果的歷史價格，資料跟商品頁的歷史價格面板同一個來源。
  *
  * 沒給 spec 時查整件商品（nindex-id），多規格商品會一併回規格清單（specs）。
- * 有給 spec 時查那個規格的價格；withSpecs 是第一次開啟時用的，同時查商品來拿規格清單
- * （規格清單查不到不算失敗，只是沒有選單）。
- * @param {{nindex: string, id: string, spec?: string, withSpecs?: boolean}} param
+ * 有給 spec 時只查那個規格的價格（specs 是空的；面板要規格清單時另外查一次整件商品，兩邊互不等待）。
+ * @param {{nindex: string, id: string, spec?: string}} param
  * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[], specs: {id: string, name: string, price: number}[]}|null>}
  *   讀取失敗回 null；沒有價格紀錄時 points 是空陣列
  */
-export async function history({ nindex, id, spec, withSpecs } = {}) {
+export async function history({ nindex, id, spec } = {}) {
   if(!nindex || !id) {
     return null
   }
 
-  const productKey = `${nindex}-${id}`
-  if(!isSpecOf(spec, nindex, id)) {
-    return fetchHistory(productKey)
+  if(!spec) {
+    return fetchHistory(`${nindex}-${id}`)
   }
 
-  // 規格清單只是拿來做選單的：它慢或卡住時不要拖著那個規格的價格一起等到面板逾時，時間到就當成沒有選單
-  const specList = !withSpecs ? null : Promise.race([
-    fetchHistory(productKey),
-    new Promise(resolve => setTimeout(() => resolve(null), SPEC_LIST_TIMEOUT_MS)),
-  ])
-  const [result, product] = await Promise.all([fetchHistory(spec), specList])
-  return result && { ...result, specs: product?.specs || [] }
+  // 規格不是這件商品的：當成失敗。改查整件商品的話，面板會把整件商品的價格標成那個規格的
+  return isSpecOf(spec, nindex, id) ? fetchHistory(spec) : null
 }
 
 export default { upload, detect, similar, history }

@@ -177,9 +177,10 @@ function listenPanel() {
   rev.onMessage("image_search_history", async (param, reply) => {
     const { nindex, id } = param || {}
     const known = typeof nindex === "string" && typeof id === "string" && resultItems.has(`${nindex}\n${id}`)
-    // 規格只收這件商品底下的（id 的格式是「nindex-id-規格」），其他的當成沒給
-    const spec = known && isSpecOf(param.spec, nindex, id) ? param.spec : undefined
-    reply(known ? await send("api", "image_search_history", { nindex, id, spec, withSpecs: !!param.withSpecs }) : null)
+    // 規格只收這件商品底下的（id 的格式是「nindex-id-規格」）；給了別的就當成失敗，不能改查整件商品
+    const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
+    const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
+    reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
   })
 
   rev.listen()

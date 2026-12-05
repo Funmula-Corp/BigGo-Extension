@@ -94,7 +94,10 @@ test("search results carry the trend of the last price change, by the same rules
 const product = {current_price: 90, symbol: "NT$", price_history: [{x: 1, y: 90}], multiple_product: [
   {history_id: "tw_ec_x-A1-black", model_id: "black", name: " 黑色 ", price: 90},
   {history_id: "tw_ec_x-A1-silver", model_id: "silver", name: "銀色", price: 120},
+  // 沒有 id、id 不是這件商品底下的：查不回來，不列進選單
   {model_id: "broken"},
+  {history_id: "tw_ec_x-a1-red", model_id: "red", name: "紅色", price: 100},
+  {history_id: "tw_ec_x-A1-", model_id: "", name: "空的", price: 100},
 ]}
 const silver = {current_price: 120, symbol: "NT$", price_history: [{x: 1, y: 150}, {x: 2, y: 120}], multiple_product: []}
 
@@ -105,52 +108,30 @@ test("a multi-spec product lists its specs", async () => {
   ])
 })
 
-test("opening on a spec reads that spec's prices and the product's spec list", async () => {
+test("opening on a spec reads that spec only; the spec list comes from the product", async () => {
   body = key => ({[key]: key === "tw_ec_x-A1-silver" ? silver : product})
-  const result = await imageSearch.history({...item, spec: "tw_ec_x-A1-silver", withSpecs: true})
+  const result = await imageSearch.history({...item, spec: "tw_ec_x-A1-silver"})
   assert.deepEqual(result.points, [{x: 1, y: 150}, {x: 2, y: 120}])
   assert.equal(result.current, 120)
-  assert.equal(result.specs.length, 2)
-  assert.deepEqual(asked.sort(), ["tw_ec_x-A1", "tw_ec_x-A1-silver"])
-})
-
-test("switching spec asks for that spec only", async () => {
-  body = key => ({[key]: silver})
-  const result = await imageSearch.history({...item, spec: "tw_ec_x-A1-silver"})
+  assert.deepEqual(result.specs, [])
   assert.deepEqual(asked, ["tw_ec_x-A1-silver"])
-  assert.deepEqual(result.specs, [])
+
+  body = key => ({[key]: {error: "timeout"}})
+  assert.equal(await imageSearch.history({...item, spec: "tw_ec_x-A1-silver"}), null)
 })
 
-test("a failed spec list still shows the spec's prices; a failed spec is a failure", async () => {
-  body = key => key === "tw_ec_x-A1-silver" ? {[key]: silver} : {error: "timeout"}
-  const result = await imageSearch.history({...item, spec: "tw_ec_x-A1-silver", withSpecs: true})
-  assert.equal(result.current, 120)
-  assert.deepEqual(result.specs, [])
-
-  body = key => key === "tw_ec_x-A1-silver" ? {error: "timeout"} : {[key]: product}
-  assert.equal(await imageSearch.history({...item, spec: "tw_ec_x-A1-silver", withSpecs: true}), null)
-})
-
-test("a spec list that hangs does not hold back the spec's prices", async t => {
-  body = key => key === "tw_ec_x-A1-silver" ? {[key]: silver} : new Promise(() => {})
-  t.mock.timers.enable({apis: ["setTimeout"]})
-  const pending = imageSearch.history({...item, spec: "tw_ec_x-A1-silver", withSpecs: true})
-  let settled = false
-  pending.then(() => { settled = true })
-  for(let i = 0; i < 20; i++) await new Promise(setImmediate)
-  assert.equal(settled, false)
-  t.mock.timers.tick(6000)
-  const result = await pending
-  assert.equal(result.current, 120)
-  assert.deepEqual(result.specs, [])
-})
-
-test("a spec that does not belong to the product is ignored", async () => {
+test("a spec that does not belong to the product is a failure, not the product's prices", async () => {
   body = key => ({[key]: product})
   for(const spec of ["tw_ec_y-B2-black", "tw_ec_x-A1", "tw_ec_x-A1-", "tw_ec_x-A12-black", 5]) {
     asked = []
-    await imageSearch.history({...item, spec, withSpecs: true})
-    assert.deepEqual(asked, ["tw_ec_x-A1"], String(spec))
+    assert.equal(await imageSearch.history({...item, spec}), null, String(spec))
+    assert.deepEqual(asked, [], String(spec))
+  }
+  // 沒給規格（空字串也算）才是查整件商品
+  for(const spec of [undefined, null, ""]) {
+    asked = []
+    assert.equal((await imageSearch.history({...item, spec})).current, 90, String(spec))
+    assert.deepEqual(asked, ["tw_ec_x-A1"])
   }
 })
 
@@ -168,6 +149,6 @@ test("search results carry the spec the image matched", async () => {
   // 整件商品的價格是 100；對到規格時，卡片的價格用那個規格的
   assert.deepEqual(result.list.map(i => [i.id, i.spec, i.specName, i.price]), [
     ["multi", "tw_ec_x-multi-silver", "銀色", 120], ["single", "", "", 100], ["odd", "", "", 100],
-    ["noprice", "tw_ec_x-noprice-red", "紅色", 100], ["nospec", "", "紅色", 100],
+    ["noprice", "tw_ec_x-noprice-red", "紅色", 100], ["nospec", "", "", 100],
   ])
 })
