@@ -3,6 +3,7 @@ import Receiver from "../prototype/Receiver/index"
 import ContentReceiver from "../prototype/Receiver/content"
 import { send } from "./messenger"
 import { ga } from "./util"
+import { isSpecOf } from "../util.shared"
 
 const MARKER_ATTR = "data-biggo-img-marker"
 const HOVER_BTN_ID = "_biggo_img_hover_btn"
@@ -176,7 +177,9 @@ function listenPanel() {
   rev.onMessage("image_search_history", async (param, reply) => {
     const { nindex, id } = param || {}
     const known = typeof nindex === "string" && typeof id === "string" && resultItems.has(`${nindex}\n${id}`)
-    reply(known ? await send("api", "image_search_history", { nindex, id }) : null)
+    // 規格只收這件商品底下的（id 的格式是「nindex-id-規格」），其他的當成沒給
+    const spec = known && isSpecOf(param.spec, nindex, id) ? param.spec : undefined
+    reply(known ? await send("api", "image_search_history", { nindex, id, spec, withSpecs: !!param.withSpecs }) : null)
   })
 
   rev.listen()

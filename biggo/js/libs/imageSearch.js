@@ -1,4 +1,4 @@
-import { base64ToArrayBuffer, isImageSearchSupportFormat, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
+import { base64ToArrayBuffer, isImageSearchSupportFormat, isSpecOf, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
 import { getRegion } from "@shared/region"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { fetchAsUser, fetchWithTimeout } from "./siteAuth"
@@ -144,6 +144,27 @@ export async function detect(imageUrl) {
 }
 
 /**
+ * 卡片上歷史價格按鈕的圖示：上次價格變動是漲、跌或持平。規則跟 BigGo 網站的歷史價格按鈕一樣：
+ * 多規格商品的漲跌只是其中一個規格的、momo 不標漲價，這兩種都用持平的圖示。
+ * @returns {"up"|"down"|"stable"}
+ */
+function trendOf(item) {
+  const diff = +item.price_diff_real || 0
+  if(!diff || item.is_multiple_product || (item.nindex === "tw_pec_momoshop" && diff > 0)) {
+    return "stable"
+  }
+  return diff > 0 ? "up" : "down"
+}
+
+/**
+ * 搜尋結果對到的規格（歷史價格用的 id，格式是「nindex-oid-規格」）；不是多規格商品回空字串
+ */
+function specOf(item) {
+  const id = item.history_id
+  return typeof id === "string" && isSpecOf(id, item.nindex, String(item.oid)) ? id : ""
+}
+
+/**
  * 找相似的商品。
  * @param {{key: string, xywh: number[], region?: string, exclude?: {nindex?: string, id?: string}}} param
  *   xywh 是像素座標（不是 0～1 的比例）；exclude 是使用者正在看的那一件，結果裡不重複列出
@@ -187,18 +208,28 @@ export async function similar({ key, xywh, region, exclude } = {}) {
       return true
     })
     .slice(0, MAX_ITEMS)
-    .map(item => ({
-      nindex: item.nindex,
-      id: String(item.oid),
-      title: item.title || "",
-      price: item.price,
-      symbol: item.symbol || "",
-      currency: item.currency || "",
-      image: item.image || "",
-      store: { name: item.store?.name || "", image: item.store?.image || "" },
-      // 跟相似商品的卡片一樣走外掛自己的轉址
-      url: `https://${process.env.API_DOMAIN}/r/?i=${encodeURIComponent(item.nindex)}&id=${encodeURIComponent(item.oid)}`,
-    }))
+    .map(item => {
+      // 多規格商品：以圖搜尋對到的是其中一個規格（例如某個顏色），價格和歷史價格都看這個規格。
+      // item.price 是整件商品的（最便宜的規格），跟圖片對到的那個不一定一樣（2026-12-06 抽 72 筆有 6 筆不同）
+      const spec = specOf(item)
+      const specPrice = spec ? +item.multiple?.current_price || 0 : 0
+      return {
+        nindex: item.nindex,
+        id: String(item.oid),
+        title: item.title || "",
+        price: specPrice || item.price,
+        symbol: item.symbol || "",
+        currency: item.currency || "",
+        image: item.image || "",
+        store: { name: item.store?.name || "", image: item.store?.image || "" },
+        trend: trendOf(item),
+        spec,
+        specName: typeof item.multiple?.title === "string" ? item.multiple.title.trim() : "",
+        specPrice,
+        // 跟相似商品的卡片一樣走外掛自己的轉址
+        url: `https://${process.env.API_DOMAIN}/r/?i=${encodeURIComponent(item.nindex)}&id=${encodeURIComponent(item.oid)}`,
+      }
+    })
 
   if(list.length > 0) {
     // 評價邀請用：以圖搜尋有找到東西，算一次「幫上忙」
@@ -210,21 +241,16 @@ export async function similar({ key, xywh, region, exclude } = {}) {
 
 // 歷史價格一次抓兩年，面板上切換期間只在畫面上篩，不再發請求
 const HISTORY_DAYS = 730
+// 規格清單最多等多久（面板等歷史價格的上限是 15 秒）
+const SPEC_LIST_TIMEOUT_MS = 6000
 
 /**
- * 某一筆結果的歷史價格。用 nindex-id 查，跟商品頁的歷史價格面板同一份資料：
- * 搜尋結果裡另外有帶規格的 history_id，但 2026-12-04 實測它查到的價格常常跟結果顯示的價格對不上。
- * @param {{nindex: string, id: string}} param
- * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[]}|null>}
+ * 查一個 key（商品或規格）的歷史價格，整理成面板要的樣子。
+ * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[], specs: {id: string, name: string, price: number}[]}|null>}
  *   讀取失敗回 null；沒有價格紀錄時 points 是空陣列
  */
-export async function history({ nindex, id } = {}) {
-  if(!nindex || !id) {
-    return null
-  }
-
-  const key = `${nindex}-${id}`
-  const empty = { current: 0, symbol: "", points: [] }
+async function fetchHistory(key) {
+  const empty = { current: 0, symbol: "", points: [], specs: [] }
   const data = await getPriceHistory([key], HISTORY_DAYS).catch(() => null)
   // 請求出錯、或回應不是以商品為 key 的物件（例如伺服器出錯時的 JSON）：讀取失敗，面板讓使用者重試
   if(!data || typeof data !== "object" || Array.isArray(data)) {
@@ -255,11 +281,46 @@ export async function history({ nindex, id } = {}) {
     .filter(p => Number.isFinite(p.x) && p.x > 0 && Number.isFinite(p.y) && p.y > 0)
     .sort((a, b) => a.x - b.x)
 
+  // 多規格商品（不同顏色、容量…各有各的價格）：查商品時會附上規格清單，查規格時是空的
+  const specs = (Array.isArray(row.multiple_product) ? row.multiple_product : [])
+    .filter(v => v && typeof v.history_id === "string" && v.history_id)
+    .map(v => ({ id: v.history_id, name: typeof v.name === "string" ? v.name.trim() : "", price: +v.price > 0 ? +v.price : 0 }))
+
   return {
     current: +row.current_price > 0 ? +row.current_price : 0,
     symbol: typeof row.symbol === "string" ? row.symbol : "",
     points,
+    specs,
   }
+}
+
+/**
+ * 某一筆結果的歷史價格，資料跟商品頁的歷史價格面板同一個來源。
+ *
+ * 沒給 spec 時查整件商品（nindex-id），多規格商品會一併回規格清單（specs）。
+ * 有給 spec 時查那個規格的價格；withSpecs 是第一次開啟時用的，同時查商品來拿規格清單
+ * （規格清單查不到不算失敗，只是沒有選單）。
+ * @param {{nindex: string, id: string, spec?: string, withSpecs?: boolean}} param
+ * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[], specs: {id: string, name: string, price: number}[]}|null>}
+ *   讀取失敗回 null；沒有價格紀錄時 points 是空陣列
+ */
+export async function history({ nindex, id, spec, withSpecs } = {}) {
+  if(!nindex || !id) {
+    return null
+  }
+
+  const productKey = `${nindex}-${id}`
+  if(!isSpecOf(spec, nindex, id)) {
+    return fetchHistory(productKey)
+  }
+
+  // 規格清單只是拿來做選單的：它慢或卡住時不要拖著那個規格的價格一起等到面板逾時，時間到就當成沒有選單
+  const specList = !withSpecs ? null : Promise.race([
+    fetchHistory(productKey),
+    new Promise(resolve => setTimeout(() => resolve(null), SPEC_LIST_TIMEOUT_MS)),
+  ])
+  const [result, product] = await Promise.all([fetchHistory(spec), specList])
+  return result && { ...result, specs: product?.specs || [] }
 }
 
 export default { upload, detect, similar, history }

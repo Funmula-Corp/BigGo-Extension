@@ -37,6 +37,7 @@
   // 正在看歷史價格的那一筆；關掉時焦點回到它的按鈕
   let historyItem = $state(null)
   let historyOpener = null
+  let historyView = $state(null)
 
   let product = null
   let textLoaded = false
@@ -78,7 +79,7 @@
       retry: ["imgs_retry"], see_all: ["imgs_see_all", ["%s"]], report: ["imgs_report"],
       history: ["imgs_history"], history_loading: ["imgs_history_loading"], history_error: ["imgs_history_error"],
       history_empty: ["imgs_history_empty"], history_no_change: ["imgs_history_no_change"], history_range: ["imgs_history_range"],
-      history_1m: ["imgs_history_1m"], history_3m: ["imgs_history_3m"], history_6m: ["imgs_history_6m"],
+      history_spec: ["imgs_history_spec"], history_90d: ["imgs_history_90d"], history_180d: ["imgs_history_180d"],
       history_1y: ["imgs_history_1y"], history_2y: ["imgs_history_2y"], history_high: ["imgs_history_high"],
       history_low: ["imgs_history_low"], history_now: ["imgs_history_now"], history_view: ["imgs_history_view"],
     }
@@ -90,10 +91,11 @@
   function onKeydown(e) {
     if (e.key === "Escape") {
       e.stopPropagation()
-      // 這裡在 document 的 capture 階段，比歷史價格視窗先收到：視窗開著就只關視窗
+      // 這裡在 document 的 capture 階段，比歷史價格視窗先收到：視窗開著就只關視窗，
+      // 視窗裡的選單（規格、期間）開著就只關選單
       if (historyItem) {
         e.preventDefault()
-        closeHistory()
+        if (!historyView?.closeMenu()) closeHistory()
       } else {
         close()
       }
@@ -422,7 +424,19 @@
                 </a>
                 <!-- 卡片本身是連結，按鈕不能放在連結裡面，所以疊在圖片左下角 -->
                 <button type="button" class="history-btn" aria-label={text.history} title={text.history} onclick={e => openHistory(e, item)}>
-                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3v12.5H16"></path><path d="M5 11.5l3-3.5 2.5 2 4.5-5.5"></path></svg>
+                  <!-- 跟 BigGo 網站的歷史價格按鈕同一組圖示：上次變動是漲、跌，或持平 -->
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none">
+                    {#if item.trend === "up"}
+                      <path fill="#E51045" fill-rule="evenodd" clip-rule="evenodd" d="M14.7942 2.28571C14.8716 2.09887 15.0539 1.97705 15.2561 1.97705H20.5001C20.7762 1.97705 21.0001 2.20091 21.0001 2.47705V7.72095C21.0001 7.92318 20.8783 8.10549 20.6915 8.18289C20.5046 8.26028 20.2896 8.2175 20.1466 8.0745L18.2124 6.14042L8.89481 15.3174C8.51053 15.6959 7.89534 15.7014 7.50432 15.3299L5.27406 13.211L2.55936 15.5408L1.25684 14.0231L4.65686 11.1051C5.04612 10.771 5.62502 10.7857 5.9969 11.139L8.18059 13.2137L16.7982 4.72618L14.9026 2.83061C14.7596 2.68761 14.7168 2.47255 14.7942 2.28571Z"></path>
+                      <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M8 3V2H6V3H4C3.20431 3 2.44126 3.31613 1.87868 3.87871C1.31608 4.44131 1 5.20434 1 6V17C1 17.7957 1.31608 18.5587 1.87868 19.1213C2.44126 19.6839 3.20431 20 4 20H18C18.7957 20 19.5587 19.6839 20.1213 19.1213C20.6839 18.5587 21 17.7957 21 17V12C20.7398 12 20.4841 11.8984 20.2929 11.7071L19 10.4142V17C19 17.2652 18.8947 17.5195 18.7071 17.7071C18.5195 17.8946 18.2652 18 18 18H4C3.73482 18 3.48045 17.8946 3.29289 17.7071C3.10535 17.5195 3 17.2652 3 17V6C3 5.7348 3.10535 5.48047 3.29289 5.29292C3.48045 5.10536 3.73482 5 4 5H6V6H8V5H13.5858L12.2929 3.70711C12.1016 3.51586 12 3.26017 12 3H8Z"></path>
+                    {:else if item.trend === "down"}
+                      <path fill="#32AA23" fill-rule="evenodd" clip-rule="evenodd" d="M8.19296 7.38306H2V9.38306H7.7832L16.798 18.2618L14.9004 20.1594C14.7574 20.3024 14.7147 20.5175 14.792 20.7043C14.8694 20.8911 15.0518 21.013 15.254 21.013H20.5C20.7761 21.013 21 20.7891 21 20.513V15.267C21 15.0648 20.8782 14.8824 20.6913 14.805C20.5045 14.7277 20.2894 14.7704 20.1464 14.9134L18.2123 16.8476L8.89467 7.67059C8.70759 7.48634 8.45554 7.38306 8.19296 7.38306Z"></path>
+                      <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M8 2V3H14V2H16V3H18C18.7955 3 19.5586 3.31589 20.1213 3.87859C20.684 4.44123 21 5.2044 21 6V11C20.7398 11 20.4841 11.1016 20.2929 11.2929L19 12.5858V6C19 5.73473 18.8946 5.4803 18.7071 5.2928C18.5197 5.10535 18.2653 5 18 5H16V5.999H14V5H8V5.999H6V5H4C3.73466 5 3.48034 5.10535 3.29289 5.2928C3.10539 5.4803 3 5.73473 3 6V17C3 17.2652 3.10535 17.5195 3.29289 17.7071C3.48045 17.8946 3.73482 18 4 18H13.5858L12.2929 19.2929C12.1016 19.4841 12 19.7398 12 20H4C3.20431 20 2.44126 19.6839 1.87868 19.1213C1.31608 18.5587 1 17.7957 1 17V6C1 5.2044 1.31603 4.44123 1.87868 3.87859C2.44137 3.31589 3.20447 3 4 3H6V2H8ZM15.5 18.9142L15.4142 19H15.5V18.9142Z"></path>
+                    {:else}
+                      <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M8 3V2H6V3H4C2.34315 3 1 4.34315 1 6V12.021V17C1 18.6569 2.34315 20 4 20H18C19.6569 20 21 18.6569 21 17V6C21 4.34315 19.6569 3 18 3H15.958V2H13.958V3H8ZM3 13.021H12.534C13.0863 13.021 13.534 12.5733 13.534 12.021C13.534 11.4687 13.0863 11.021 12.534 11.021H3V6C3 5.44772 3.44772 5 4 5H6V5.999H8V5H13.958V5.999H15.958V5H18C18.5523 5 19 5.44772 19 6V17C19 17.5523 18.5523 18 18 18H4C3.44772 18 3 17.5523 3 17V13.021Z"></path>
+                      <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M15.0312 12.021C15.0312 11.4687 15.479 11.021 16.0312 11.021H16.2673C16.8195 11.021 17.2673 11.4687 17.2673 12.021C17.2673 12.5733 16.8195 13.021 16.2673 13.021H16.0312C15.479 13.021 15.0312 12.5733 15.0312 12.021Z"></path>
+                    {/if}
+                  </svg>
                 </button>
                 </div>
               {/each}
@@ -460,7 +474,7 @@
       </div>
     </div>
     {#if historyItem}
-      <PriceHistory item={historyItem} {text} onclose={closeHistory} />
+      <PriceHistory bind:this={historyView} item={historyItem} {text} onclose={closeHistory} />
     {/if}
   </div>
 {/if}
