@@ -13,13 +13,38 @@ import { getNindexRegion } from "../util.shared"
 import { getRegionDomain } from "@shared/region"
 import { getSiteList } from "@shared/sites"
 import { refineRequest } from "../libs/comparePresets"
-import { chatRequest, chatUrl, END_EVENTS } from "../libs/compareChat"
+import { chatRequest, chatUrl, chatRegion, END_EVENTS } from "../libs/compareChat"
 
 /** @type {{nindex: string, id: string}|null} 目前這一頁的商品（不是商品頁就沒有） */
 let product = null
+/**
+ * @type {{nindex: string, id: string}|null} SPA 換網址（leave）時的那件商品：等新的網址認出商品（setProduct）
+ * 或確定不是商品頁（settle）才決定要不要關面板。同一件商品（選規格、換圖片也會換網址）就不關
+ */
+let leaving = null
+
+function sameProduct(a, b) {
+  return !!a && !!b && a.nindex === b.nindex && String(a.id) === String(b.id)
+}
 
 export function setProduct(nindex, id) {
   product = nindex && id ? { nindex, id } : null
+  const left = leaving
+  leaving = null
+  if (left && !sameProduct(left, product)) close()
+}
+
+/** SPA 換網址：先不認任何商品（面板送來的請求都不收），面板和 AI 助理還在回的這一輪先留著 */
+export function leave() {
+  if (product) leaving = product
+  product = null
+}
+
+/** 新的網址處理完了還沒認出商品（不是商品頁、查不到）：換頁前那件商品的面板關掉 */
+export function settle() {
+  if (!leaving) return
+  leaving = null
+  close()
 }
 
 export function hasProduct() {
@@ -65,8 +90,11 @@ let compareLoginAsked = false
 let chatLoginAsked = false
 let lastLoginAt = 0
 const LOGIN_INTERVAL_MS = 3000
+// 登入完成之前最多開幾次登入視窗：使用者關掉視窗再按幾次還開得了，頁面上的腳本也不能一直開
+const LOGIN_MAX = 3
+let loginOpened = 0
 // 比價、條件重搜、AI 助理都會打 LLM，頁面上的腳本也能送這些訊息，不能讓它連發耗掉使用者的額度：
-// 每一種在同一件商品上同時只跑一個，兩次之間至少隔這麼久
+// 每一種在同一件商品上同時只跑一個，兩次之間至少隔這麼久（比價、條件重搜太快的會等到時間到再送）
 const COMPARE_INTERVAL_MS = 1500
 const CHAT_INTERVAL_MS = 1500
 const CHAT_TURN = /^[a-z0-9]{6,32}$/
@@ -77,10 +105,11 @@ let chatInterrupt = null
 let lastChatAt = 0
 
 /**
- * 比價、條件重搜的節流：一模一樣的請求還在跑就共用結果；同一件商品有別的請求還在跑、
- * 或離上一次開始不到 COMPARE_INTERVAL_MS 就不送（回 null，面板當成失敗）。
- * 不同商品不互擋：SPA 換商品時上一件可能還在跑（頁面上的腳本指定不了商品，只能是目前這一頁的）
- * @param {{run: {product: string, key: string, promise: Promise<any>}|null, lastAt: number}} lane 一種請求一條
+ * 比價、條件重搜的節流（每件商品分開算）：一模一樣的請求還在跑就共用結果；同一件商品有別的請求還在跑就不送
+ * （回 null，面板當成失敗）；離上一次開始不到 COMPARE_INTERVAL_MS 的等到時間到再送，使用者馬上重試不會被擋。
+ * 不同商品不互擋：SPA 換商品時上一件可能還在跑（頁面上的腳本指定不了商品，只能是目前這一頁的）。
+ * 一定會 resolve：背景頁沒回應、擴充功能剛更新（sendMessage 直接丟錯）都回 null，面板馬上顯示失敗，不用等到逾時
+ * @param {{runs: Map<string, {key: string, promise: Promise<any>}>, lastAt: Map<string, number>}} lane 一種請求一條
  * @param {{nindex: string, id: string}} asked 目前這一頁的商品
  * @param {string} detail 同一件商品的哪個請求（條件重搜的條件）
  * @param {() => Promise<any>} task
@@ -88,19 +117,23 @@ let lastChatAt = 0
 function throttled(lane, asked, detail, task) {
   const product = `${asked.nindex}\n${asked.id}`
   const key = `${product}\n${detail}`
-  if (lane.run && lane.run.key === key) return lane.run.promise
+  const running = lane.runs.get(product)
+  if (running) return running.key === key ? running.promise : Promise.resolve(null)
   const now = Date.now()
-  if ((lane.run && lane.run.product === product) || now - lane.lastAt < COMPARE_INTERVAL_MS) return Promise.resolve(null)
-  lane.lastAt = now
-  const run = { product, key, promise: null }
-  run.promise = Promise.resolve().then(task).finally(() => {
-    if (lane.run === run) lane.run = null
-  })
-  lane.run = run
+  const wait = Math.max(0, (lane.lastAt.get(product) || 0) + COMPARE_INTERVAL_MS - now)
+  lane.lastAt.set(product, now + wait)
+  const run = { key, promise: null }
+  run.promise = new Promise(resolve => setTimeout(resolve, wait))
+    .then(task)
+    .catch(() => null)
+    .finally(() => {
+      if (lane.runs.get(product) === run) lane.runs.delete(product)
+    })
+  lane.runs.set(product, run)
   return run.promise
 }
-const presetsLane = { run: null, lastAt: 0 }
-const refineLane = { run: null, lastAt: 0 }
+const presetsLane = { runs: new Map(), lastAt: new Map() }
+const refineLane = { runs: new Map(), lastAt: new Map() }
 
 /** AI 助理的事件轉給面板。turn 是面板給的這一輪代號，面板靠它丟掉過時的事件 */
 function sendChatEvent(turn, event) {
@@ -200,11 +233,12 @@ function listen() {
     reply({ ok: true })
   })
   // 服務回 401（沒登入）時面板上的「登入 BigGo」。登入完成會收到 login_success（loginDone）。
-  // 頁面上的腳本也能送這個訊息，所以只在服務回了「要登入」之後才開登入視窗，而且幾秒內只開一次
+  // 頁面上的腳本也能送這個訊息，所以只在服務回了「要登入」之後才開登入視窗，幾秒內只開一次，登入完成前最多開 LOGIN_MAX 次
   rev.onMessage("compare_login", () => {
     const now = Date.now()
-    if (!(compareLoginAsked || chatLoginAsked) || now - lastLoginAt < LOGIN_INTERVAL_MS) return
+    if (!(compareLoginAsked || chatLoginAsked) || now - lastLoginAt < LOGIN_INTERVAL_MS || loginOpened >= LOGIN_MAX) return
     lastLoginAt = now
+    loginOpened++
     emailLogin()
   })
   rev.listen()
@@ -212,7 +246,7 @@ function listen() {
 
 /** 這件商品能不能問 AI 助理：開放的地區（CHAT_REGIONS，正式站打那個地區的 BigGo 網站），或 build 時固定了 HAWK_API */
 function chatAvailable(asked) {
-  return !!asked && !!chatUrl(getNindexRegion(asked.nindex), { domainOf: getRegionDomain, fixed: process.env.HAWK_API })
+  return !!asked && !!chatUrl(chatRegion(asked.nindex), { domainOf: getRegionDomain, fixed: process.env.HAWK_API })
 }
 
 /**
@@ -245,13 +279,14 @@ export async function open() {
 export function loginDone() {
   compareLoginAsked = false
   chatLoginAsked = false
+  loginOpened = 0
   if (listening) FrontendSender.send("compare_login_done")
 }
 
-/** SPA 換商品時關掉：面板上是上一件商品的結果。AI 助理還在回上一件商品的問題也一起停掉 */
+/** 換到別的商品時關掉：面板上是上一件商品的結果。AI 助理還在回上一件商品的問題也一起停掉 */
 export function close() {
   stopChat()
   FrontendSender.send("close_compare")
 }
 
-export default { setProduct, hasProduct, open, close, loginDone }
+export default { setProduct, leave, settle, hasProduct, open, close, loginDone }

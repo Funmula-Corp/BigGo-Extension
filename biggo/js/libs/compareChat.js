@@ -17,9 +17,10 @@
  * 回覆裡指回商品一律寫成 [文字](item:<nindex>/<URI 編碼的 id>)（frontend/svelte/compare/chatMarkdown.js 解析）。
  */
 
+import { isBiggoHost } from "../core/shared/regionDomain.js"
+
 /** sparrowhawk 給外掛的路徑：各地區 BigGo 網站的網域都會轉過去 */
 export const HAWK_PATH = "/api/v1/spa/agent/ext/message"
-const BIGGO_DOMAIN = /^([a-z0-9-]+\.)*biggo\.[a-z]{2,3}(\.[a-z]{2})?$/
 /**
  * 開 AI 助理的地區：網站在線上、網域不會轉址的（POST 被 301／302 轉址，瀏覽器會改成 GET，訊息就送不到）。
  * in、mx、au 的網站現在 302 到 biggo.com，br 連不上，先不開
@@ -27,9 +28,20 @@ const BIGGO_DOMAIN = /^([a-z0-9-]+\.)*biggo\.[a-z]{2,3}(\.[a-z]{2})?$/
 export const CHAT_REGIONS = ["tw", "th", "sg", "hk", "my", "id", "jp", "ph", "vn", "us"]
 
 /**
+ * 商品的地區，給 chatUrl 用。util.shared 的 getNindexRegion 認不得的 nindex 會當成 us，
+ * 這裡認不得就回空字串：不能讓格式不對的商品被當成美國的，訊息和主站的登入打去美國站
+ * @param {string} nindex
+ * @returns {string} 泰國是 thai（跟 getNindexRegion 一樣）
+ */
+export function chatRegion(nindex) {
+  const m = typeof nindex === "string" ? /^([a-z]{2,5})_[a-zA-Z0-9]+_[a-zA-Z0-9]+/.exec(nindex) : null
+  return m ? m[1] : ""
+}
+
+/**
  * AI 助理打哪個網址。build 時給了 HAWK_API（測試環境）就固定打它；正式站打商品那個地區的 BigGo 網站。
  * 背景頁和內容腳本都用這個算：背景頁用商品的 nindex 自己算，不用內容腳本傳來的網址（主站的登入只送到 BigGo）。
- * @param {string} region 商品的地區（util.shared 的 getNindexRegion；泰國的前綴是 thai）
+ * @param {string} region 商品的地區（chatRegion；泰國的前綴是 thai）
  * @param {{domainOf: (region: string) => string, fixed?: string}} options
  *   domainOf 是 @shared/region 的 getRegionDomain；fixed 是 HAWK_API
  * @returns {string} 不開的地區（CHAT_REGIONS 以外）回空字串
@@ -39,7 +51,7 @@ export function chatUrl(region, { domainOf, fixed }) {
   const code = region === "thai" ? "th" : region
   if (typeof code !== "string" || !CHAT_REGIONS.includes(code)) return ""
   const domain = domainOf(code)
-  return typeof domain === "string" && BIGGO_DOMAIN.test(domain) ? `https://${domain}${HAWK_PATH}` : ""
+  return isBiggoHost(domain) ? `https://${domain}${HAWK_PATH}` : ""
 }
 
 /** 使用者一次最多打幾個字（sparrowhawk 收 2000，面板只給 1000） */
@@ -184,7 +196,10 @@ export function createSseParser(onEvent) {
   }
 }
 
-/** 回覆裡指回商品的 key：item:<nindex>/<URI 編碼的 id> 的後半段 */
+/**
+ * 回覆裡指回商品的 key：item:<nindex>/<URI 編碼的 id> 的後半段。
+ * 括號也編碼：encodeURIComponent 不編 ( )，markdown 的連結會在 ) 斷掉
+ */
 export function itemKey(nindex, id) {
-  return `${nindex}/${encodeURIComponent(id)}`
+  return `${nindex}/${encodeURIComponent(id).replace(/[()]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`
 }

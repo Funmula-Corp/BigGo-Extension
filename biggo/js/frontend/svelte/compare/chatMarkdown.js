@@ -5,13 +5,14 @@
  * 粗體 **…**、行內程式碼 `…`、連結 [文字](網址)。
  * 連結只有兩種會變成可以點的：
  *   item:<nindex>/<URI 編碼的 id>：指回列表裡的某一筆（面板負責捲過去、或打開導購連結）
- *   BigGo 自己網域的 https 網址
+ *   BigGo 自己網域（各地區的網站和它們的子網域，見 core/shared/regionDomain.js）的 https 網址
  * 其他連結只留文字：避免導到釣魚網址，也避免導購連結沒經過 BigGo，現金回饋斷掉。
  * 串流中還沒寫完的語法（例如只有開頭的 **）照原樣當文字顯示，等後面的字到了自然變成粗體。
  */
 
+import { isBiggoHost } from "../../../core/shared/regionDomain.js"
+
 const SLUG = /^[a-z0-9_]{1,60}$/
-const BIGGO_HOST = /(^|\.)biggo\.com(\.tw)?$/
 
 /** item:<nindex>/<id> 拆開；格式不對回 null */
 export function parseItemHref(href) {
@@ -30,12 +31,13 @@ function linkNode(label, href) {
   if (item) return { type: "item", text: label, ...item }
   try {
     const url = new URL(href)
-    if (url.protocol === "https:" && BIGGO_HOST.test(url.hostname)) return { type: "url", text: label, href: url.href }
+    if (url.protocol === "https:" && isBiggoHost(url.hostname)) return { type: "url", text: label, href: url.href }
   } catch (e) { }
   return { type: "text", text: label }
 }
 
-const INLINE = /\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)|`([^`\n]+)`/g
+// 連結的網址可以帶成對的括號（商品 id 裡有括號，AI 沒有編碼就照寫），不然會在第一個 ) 斷掉
+const INLINE = /\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|`([^`\n]+)`/g
 
 /** 一行（或一段）裡的粗體、連結、程式碼 */
 export function parseInline(text) {

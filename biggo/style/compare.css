@@ -759,6 +759,14 @@ button.item-link {
   font-size: 12px;
 }
 
+/* 條件重搜要登入：說明和「登入 BigGo」按鈕排一列 */
+.refine-login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .filters-row {
   display: flex;
   align-items: center;

@@ -51,7 +51,8 @@
   let activeIndex = $state(0)
   let current = $state(null)
   let moreUrl = $state("")
-  // 這次比價的請求代號（服務回的 requestId），回報問題時帶上，後端對得到 log
+  // 這次比價的請求代號（服務回的 requestId），回報問題時帶上，後端對得到 log。
+  // 條件重搜回來的代號記在那一組自己身上（requestId 欄位），不蓋掉這個：其他組還是這次比價的（requestOf）
   let requestId = ""
   // 頁面自己標的商品名稱（og:title）。後端沒認出這件商品時拿來顯示
   let pageTitle = $state("")
@@ -65,6 +66,8 @@
   let refineText = $state("")
   let refiningId = $state("")
   let refineError = $state("")
+  // 條件重搜被要求登入（401）：這一次的條件 {key, remove, instruction}，登入完成後還停在同一組就再送一次
+  let refineLogin = $state(null)
   // 每一組 AI 原本給的樣子（按 × 還原用），和哪幾組被使用者調整過
   let original = {}
   let modified = $state({})
@@ -221,6 +224,11 @@
     return chips
   }
 
+  /** 這一組對應的請求代號：用條件列重搜過的是重搜回來的，其他（包括 AI 重新搜尋的）是這次比價的 */
+  function requestOf(preset) {
+    return (preset && typeof preset.requestId === "string" && preset.requestId) || requestId
+  }
+
   /** 條件列重搜中的是哪一組（preset 和 AI 的那幾組 id 可能撞到，分開記） */
   function refineKey(preset) {
     return preset ? `${preset.ai ? "ai" : "preset"}:${preset.id}` : ""
@@ -280,7 +288,7 @@
       viewing: ["compare_viewing"], baseline: ["compare_baseline"],
       pricier: ["compare_pricier", ["{1}"]], cheaper_by: ["compare_cheaper_by", ["{1}"]], same_price: ["compare_same_price"],
       this_page: ["compare_this_page"], go_store: ["compare_go_store"],
-      ask: ["compare_ask"], ask_more: ["compare_ask_more"], ask_soon: ["compare_ask_soon"], send: ["compare_send"],
+      ask_more: ["compare_ask_more"], ask_soon: ["compare_ask_soon"], send: ["compare_send"],
       empty_title: ["compare_empty_title"], empty_desc: ["compare_empty_desc"],
       failed: ["compare_failed"], fail_title: ["imgs_fail_title"], retry: ["imgs_retry"],
       login_status: ["compare_login_status"], login_title: ["compare_login_title"], login_btn: ["price_watch_login_btn"],
@@ -381,7 +389,7 @@
     modified = saved.modified
     refineText = ""
     refiningId = ""
-    refineError = ""
+    clearRefineMsg()
     resetChat(saved.messages, saved.sessionId, saved.aiSets, saved.activeAi)
     return true
   }
@@ -390,9 +398,15 @@
     if (isOpen) close()
   })
 
-  // 使用者在登入視窗登入完成：停在「需要登入」的話直接重新比價；AI 助理說要登入的提示也拿掉（再送一次就好）
+  // 使用者在登入視窗登入完成：停在「需要登入」的話直接重新比價；AI 助理說要登入的提示也拿掉（再送一次就好）；
+  // 條件重搜要登入的，還停在同一組就把那次的條件再送一次
   listenRetry(PANEL, () => {
     if (chatError?.kind === "login") chatError = null
+    if (isOpen && refineLogin) {
+      const pending = refineLogin
+      refineLogin = null
+      if (refineKey(active) === pending.key) refine(pending)
+    }
     if (isOpen && phase === "login") load()
   })
 
@@ -409,7 +423,7 @@
     refineRun++
     refineText = ""
     refiningId = ""
-    refineError = ""
+    clearRefineMsg()
     original = {}
     modified = {}
     resetChat([], "")
@@ -468,14 +482,14 @@
     const run = ++refineRun
     const loadRun = runId
     refiningId = refineKey(preset)
-    refineError = ""
+    clearRefineMsg()
     ga("price_compare", "refine", remove.length ? `remove:${remove.join(",")}` : "text")
 
     let timer
     const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), REFINE_TIMEOUT_MS) })
     // 送出去之前轉成一般物件：$state 的 proxy 過不了 postMessage（structured clone 會丟錯，訊息根本送不出去）
     const message = $state.snapshot({
-      requestId,
+      requestId: requestOf(preset),
       preset: { id: preset.id, label: preset.label, desc: preset.desc, query: preset.query, minPrice: preset.minPrice, maxPrice: preset.maxPrice, conditions: preset.conditions },
       remove,
       instruction,
@@ -487,7 +501,10 @@
     refiningId = ""
 
     if (data && data.login) {
-      phase = "login"
+      // 只是這一次重搜要登入：不切成整個面板的登入畫面（對話、AI 那幾組、改過的條件都會不見，登入後還要整個重比），
+      // 在條件列下面請使用者登入，登入完成再送一次
+      refineLogin = { key: refineKey(preset), remove, instruction }
+      ga("price_compare", "refine_result", "login")
       return
     }
     const next = data && !data.error ? cleanPreset(data.preset) : null
@@ -499,19 +516,24 @@
       ga("price_compare", "refine_result", result)
       return
     }
-    if (typeof data.requestId === "string") requestId = data.requestId
+    const nextRequest = typeof data.requestId === "string" && data.requestId ? data.requestId : requestOf(preset)
     if (preset.ai) {
       // AI 的那一組：名稱不變，卡片上的說明換成新的關鍵字；第一次改的時候把 AI 原本搜到的留起來還原用
       const base = preset.base || $state.snapshot(preset)
-      aiSets[aiIndex] = { ...next, id: preset.id, ai: true, label: preset.label, desc: plain(next.query) || preset.desc, base, modified: true }
+      aiSets[aiIndex] = { ...next, id: preset.id, ai: true, label: preset.label, desc: plain(next.query) || preset.desc, base, modified: true, requestId: nextRequest }
     } else {
       // id 沿用原本的：左邊卡片、還原、回報都靠它
-      presets[index] = { ...next, id: preset.id }
+      presets[index] = { ...next, id: preset.id, requestId: nextRequest }
       modified = { ...modified, [preset.id]: true }
     }
     refineText = ""
     if (scrollEl) scrollEl.scrollTop = 0
     ga("price_compare", "refine_result", String(next.items.length))
+  }
+
+  function clearRefineMsg() {
+    refineError = ""
+    refineLogin = null
   }
 
   function removeCondition(id) {
@@ -528,7 +550,7 @@
   function resetRefine() {
     const preset = active
     refineText = ""
-    refineError = ""
+    clearRefineMsg()
     if (!isModified(preset)) return
     if (preset.ai) {
       if (!preset.base) return
@@ -572,7 +594,8 @@
       store: { name: plain(item.store?.name) }, match: item.match, note: item.note, cashback: item.cashback || undefined,
     })
     const context = {}
-    if (requestId) context.request_id = requestId
+    const request = requestOf(showList ? active : null)
+    if (request) context.request_id = request
     context.current = current
       ? { title: plain(current.title) || pageTitle, price: current.price, symbol: current.symbol, model: current.model, spec: current.spec }
       : { title: pageTitle }
@@ -639,7 +662,10 @@
     return "failed"
   }
 
-  /** 內容腳本轉來的事件（panelBus）。頁面上的腳本也能送，所以只認目前這一輪、每個欄位都檢查 */
+  /**
+   * 內容腳本轉來的事件（panelBus）。頁面上的腳本也能送，所以只認目前這一輪、每個欄位都檢查。
+   * timeout（sparrowhawk 撞到時間上限）不用處理：後面會接著一段逾時通知文字（delta）和 done
+   */
   function onChatEvent(data) {
     const turn = data && data.turn
     const event = data && data.event
@@ -743,7 +769,7 @@
     activeIndex = index
     activeAi = -1
     refineText = ""
-    refineError = ""
+    clearRefineMsg()
     ga("price_compare", "tab", presets[index]?.id || "")
     // 換一組就從頭看起
     if (scrollEl) scrollEl.scrollTop = 0
@@ -755,7 +781,7 @@
     ga("price_compare", "assistant_set_close", aiSets[activeAi]?.id || "")
     activeAi = -1
     refineText = ""
-    refineError = ""
+    clearRefineMsg()
     if (scrollEl) scrollEl.scrollTop = 0
     // 叉叉跟著 chip 一起消失，焦點移到切回去的那一組的分頁（比價沒有結果時沒有分頁，就留在面板上）
     await tick()
@@ -768,7 +794,7 @@
     if (index === activeAi || !aiSets[index]) return
     activeAi = index
     refineText = ""
-    refineError = ""
+    clearRefineMsg()
     ga("price_compare", "assistant_set", aiSets[index].id)
     if (scrollEl) scrollEl.scrollTop = 0
   }
@@ -828,8 +854,9 @@
       feature: "price_compare",
       nindex: product?.nindex,
       product_id: product?.id,
-      request_id: requestId,
-      preset_id: phase === "results" ? active?.id : "",
+      request_id: requestOf(showList ? active : null),
+      // AI 重新搜尋的那幾組是面板自己編的 id（ai_1…），後端的 log 裡沒有，不送
+      preset_id: phase === "results" && activeAi < 0 ? active?.id : "",
     })
   }
 </script>
@@ -989,7 +1016,7 @@
                           </span>
                           <span class="preset-sub">
                             {#if set.desc}<span class="preset-desc" title={set.desc}>{set.desc}</span><span aria-hidden="true">·</span>{/if}
-                            <span class="preset-count">{fill(text.count, set.items.length)}</span>
+                            <span class="preset-count">{fill(text.count, visible(set.items).length)}</span>
                           </span>
                         </span>
                         <span class="preset-mark">{@render icon(activeAi === setIndex ? "check" : "chevron", 14)}</span>
@@ -1070,7 +1097,12 @@
               <button type="button" class="refine-reset" disabled={refining || (!refineText && !isModified(active))} aria-label={text.refine_reset} title={text.refine_reset} onclick={resetRefine}>{@render icon("close", 12)}</button>
               <button type="submit" class="refine-submit" disabled={refining || !refineText.trim()} aria-label={text.refine_submit} title={text.refine_submit}>{@render icon("send", 16)}</button>
             </form>
-            {#if refineError}<div class="refine-msg" role="alert">{refineError}</div>{/if}
+            {#if refineLogin}
+              <div class="refine-msg refine-login" role="alert">
+                <span>{text.login_status}</span>
+                <button type="button" class="chat-login" onclick={login}>{text.login_btn}</button>
+              </div>
+            {:else if refineError}<div class="refine-msg" role="alert">{refineError}</div>{/if}
             <div class="filters-row">
               <!-- 列表有幾筆：篩選之後的，跟左邊卡片上的數字一樣（目前這件不算） -->
               <span class="list-count">{fill(text.count, shown.length)}</span>

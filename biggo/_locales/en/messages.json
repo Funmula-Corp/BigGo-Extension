@@ -751,10 +751,6 @@
 		"message": "Go to store",
 		"description": "一鍵比價面板（AI 比價助理）：每一筆商品的按鈕（要短）"
 	},
-	"compare_ask": {
-		"message": "Ask anything about these prices",
-		"description": "一鍵比價面板（AI 比價助理）：左下角輸入框的提示文字"
-	},
 	"compare_ask_more": {
 		"message": "Ask the AI assistant",
 		"description": "一鍵比價面板（AI 比價助理）：左下角輸入框的提示文字，已經有結果時"

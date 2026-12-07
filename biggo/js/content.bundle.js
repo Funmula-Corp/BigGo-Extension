@@ -215,8 +215,9 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
 async function rollbackPageFeature() {
   [dragIframe, mltIframe].forEach(obj => obj.remove())
   imageMarker.remove()
-  comparePanel.setProduct(null)
-  comparePanel.close()
+  // 比價面板先不關：SPA 選規格、換圖片也會換網址，還是同一件商品就留著（AI 助理還在回的也不中斷）。
+  // 新的網址認出別的商品（setProduct）或不是商品頁（settle）才關
+  comparePanel.leave()
   // 重置 price history drag iframe高度
   EventBus.dispatch("drag_ph_set_max_height", DRAG_MAX_HEIGHT)
 }
@@ -334,7 +335,7 @@ function setInstalledCookie() {
   SPA.listen(() => {
     rollbackPageFeature()
     setTimeout(() => {
-      buildPageFeature(false)
+      buildPageFeature(false).finally(() => comparePanel.settle())
     }, 100)
   })
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatRequest, chatUrl, createSseParser, itemKey, MAX_MESSAGE } from '../biggo/js/libs/compareChat.js'
+import { chatRequest, chatUrl, chatRegion, createSseParser, itemKey, MAX_MESSAGE } from '../biggo/js/libs/compareChat.js'
 import { parseMarkdown, parseInline, parseItemHref } from '../biggo/js/frontend/svelte/compare/chatMarkdown.js'
 
 const product = { nindex: 'tw_ec_pchome24h', id: 'DMAX00-A900J52LH' }
@@ -75,6 +75,17 @@ test('item links round-trip through itemKey', () => {
   assert.equal(parseItemHref('https://evil.test/'), null)
 })
 
+test('item links with parentheses in the id', () => {
+  // encodeURIComponent 不編括號：itemKey 自己編，連結才不會在 ) 斷掉
+  assert.equal(itemKey('tw_ec_momo', 'a(b)'), 'tw_ec_momo/a%28b%29')
+  assert.deepEqual(parseInline(`[x](item:${itemKey('tw_ec_momo', 'a(b)')})`), [{ type: 'item', text: 'x', nindex: 'tw_ec_momo', id: 'a(b)' }])
+  // AI 沒編碼、直接照寫的成對括號也認得，不會多出一個 )
+  assert.deepEqual(parseInline('[x](item:tw_ec_momo/a(b)) 後面'), [
+    { type: 'item', text: 'x', nindex: 'tw_ec_momo', id: 'a(b)' },
+    { type: 'text', text: ' 後面' },
+  ])
+})
+
 test('markdown keeps item links and BigGo links, drops other links to text', () => {
   const nodes = parseInline('momo 的 [ASUS X1404VA](item:tw_ec_momo/1) 比 **PChome 貴 [看](https://evil.test/x)**，[BigGo](https://biggo.com.tw/s/?q=x) [r](https://extension.biggo.com/r/?i=1)')
   assert.deepEqual(nodes, [
@@ -90,6 +101,15 @@ test('markdown keeps item links and BigGo links, drops other links to text', () 
   assert.ok(parseInline('[x](javascript:alert(1))').every(n => n.type === 'text'))
   assert.ok(parseInline('[x](http://biggo.com.tw/)').every(n => n.type === 'text'), 'http is not allowed')
   assert.ok(parseInline('[x](https://biggo.com.tw.evil.test/)').every(n => n.type === 'text'))
+})
+
+test('markdown links to every regional BigGo site are clickable, look-alikes are not', () => {
+  for (const host of ['biggo.jp', 'biggo.co.th', 'biggo.sg', 'biggo.hk', 'biggo.id', 'my.biggo.com', 'ph.biggo.com', 'vn.biggo.com', 'biggo.com']) {
+    assert.equal(parseInline(`[x](https://${host}/s/?q=1)`)[0].type, 'url', host)
+  }
+  for (const host of ['biggo.xyz', 'notbiggo.jp', 'biggo.jp.evil.test', 'evil-biggo.com']) {
+    assert.equal(parseInline(`[x](https://${host}/)`)[0].type, 'text', host)
+  }
 })
 
 test('markdown blocks: paragraphs, lists, headings, unfinished bold stays text', () => {
@@ -122,5 +142,19 @@ test('chat url goes to the product region\'s BigGo site, or the fixed HAWK_API',
   assert.equal(chatUrl('kr', options), '', 'unknown region: no assistant, not the default domain')
   assert.equal(chatUrl(undefined, options), '')
   assert.equal(chatUrl('jp', { domainOf: () => 'evil.test' }), '')
+  assert.equal(chatUrl('jp', { domainOf: () => 'biggo.xyz' }), '', 'only the BigGo sites in the region table')
   assert.equal(chatUrl('kr', { ...options, fixed: 'https://dev.test/x' }), 'https://dev.test/x')
+})
+
+test('chat region: unknown nindex is no region, not us', () => {
+  assert.equal(chatRegion('tw_pec_momoshop'), 'tw')
+  assert.equal(chatRegion('thai_pec_lazada'), 'thai')
+  assert.equal(chatRegion('us_pec_amazon'), 'us')
+  // getNindexRegion 會把這些當成 us，AI 助理不能跟著打去美國站
+  for (const nindex of ['weird', '', 'x_tw_pec_momo', undefined, null, 'TW_pec_momo']) {
+    assert.equal(chatRegion(nindex), '', String(nindex))
+  }
+  const options = { domainOf: r => ({ tw: 'biggo.com.tw', us: 'biggo.com' })[r] || 'biggo.com.tw' }
+  assert.equal(chatUrl(chatRegion('weird'), options), '')
+  assert.equal(chatUrl(chatRegion('us_pec_amazon'), options), 'https://biggo.com/api/v1/spa/agent/ext/message')
 })
