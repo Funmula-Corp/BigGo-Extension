@@ -630,5 +630,249 @@
 	"confirm": {
 		"message": "Mengesahkan",
 		"description": ""
+	},
+	"compare_title": {
+		"message": "Compare prices",
+		"description": "一鍵比價面板的標題，也是價格歷史面板底部、「降價通知我」左邊的按鈕（要短）"
+	},
+	"compare_presets": {
+		"message": "Ways to compare",
+		"description": "一鍵比價面板"
+	},
+	"compare_sort_default": {
+		"message": "Recommended",
+		"description": "一鍵比價面板"
+	},
+	"compare_empty_title": {
+		"message": "Nothing to compare yet",
+		"description": "一鍵比價面板"
+	},
+	"compare_empty_desc": {
+		"message": "Other stores may not sell this product right now.",
+		"description": "一鍵比價面板"
+	},
+	"compare_assistant": {
+		"message": "AI price assistant",
+		"description": "一鍵比價面板（AI 比價助理）：面板標題"
+	},
+	"compare_from_store": {
+		"message": "Started from a product page on $1",
+		"description": "一鍵比價面板（AI 比價助理）：左上角，說明這次比價從哪個網站發起；$1 是商店名稱，例如 momo"
+	},
+	"compare_from_page": {
+		"message": "Started from this product page",
+		"description": "一鍵比價面板（AI 比價助理）：左上角，查不到商店名稱時"
+	},
+	"compare_identifying": {
+		"message": "Identifying the product…",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆，載入中"
+	},
+	"compare_identified": {
+		"message": "Product identified",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆，辨識完成"
+	},
+	"compare_intro_this": {
+		"message": "This is ",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆：「這是 <型號>（規格）。整理出 3 組…」的開頭，後面接粗體的型號"
+	},
+	"compare_intro_spec": {
+		"message": " ({1})",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆：型號後面的規格，$1 是規格"
+	},
+	"compare_intro_sets": {
+		"message": ". Here are the price groups. Pick one to switch the list on the right:",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆：型號（和規格）後面那一句，$1 是組數"
+	},
+	"compare_intro_plain": {
+		"message": "Here are the price groups. Pick one to switch the list on the right:",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆：沒認出型號時，$1 是組數"
+	},
+	"compare_from_price": {
+		"message": "from $1",
+		"description": "一鍵比價面板（AI 比價助理）：左邊每一組的最低價，$1 是價格（含幣別符號）"
+	},
+	"compare_count": {
+		"message": "$1 found",
+		"description": "一鍵比價面板（AI 比價助理）：商品筆數，$1 是數字"
+	},
+	"compare_results": {
+		"message": "Price comparison",
+		"description": "一鍵比價面板（AI 比價助理）：右邊的標題"
+	},
+	"compare_searching": {
+		"message": "Searching",
+		"description": "一鍵比價面板（AI 比價助理）：右上角，載入中的狀態（要短）"
+	},
+	"compare_searching_desc": {
+		"message": "Checking prices at each store…",
+		"description": "一鍵比價面板（AI 比價助理）：右邊標題下面，載入中"
+	},
+	"compare_hide_oos": {
+		"message": "Hide out of stock",
+		"description": "一鍵比價面板（AI 比價助理）：篩選"
+	},
+	"compare_hide_unrelated": {
+		"message": "Hide unrelated items",
+		"description": "一鍵比價面板（AI 比價助理）：篩選"
+	},
+	"compare_filtered_empty": {
+		"message": "Nothing left after filtering. Try turning off a filter above.",
+		"description": "一鍵比價面板（AI 比價助理）：篩選之後一筆都不剩"
+	},
+	"compare_viewing": {
+		"message": "Viewing",
+		"description": "一鍵比價面板（AI 比價助理）：使用者正在看的這一件商品的標籤（要短）"
+	},
+	"compare_baseline": {
+		"message": "Baseline",
+		"description": "一鍵比價面板（AI 比價助理）：使用者正在看的這一件的價格下面"
+	},
+	"compare_pricier": {
+		"message": "$1 more",
+		"description": "一鍵比價面板（AI 比價助理）：比正在看的這一件貴多少，$1 是金額"
+	},
+	"compare_cheaper_by": {
+		"message": "$1 less",
+		"description": "一鍵比價面板（AI 比價助理）：比正在看的這一件便宜多少，$1 是金額"
+	},
+	"compare_same_price": {
+		"message": "Same price",
+		"description": "一鍵比價面板（AI 比價助理）：跟正在看的這一件同價"
+	},
+	"compare_this_page": {
+		"message": "This page",
+		"description": "一鍵比價面板（AI 比價助理）：正在看的這一件的按鈕，按了關掉面板回到頁面（要短）"
+	},
+	"compare_go_store": {
+		"message": "Go to store",
+		"description": "一鍵比價面板（AI 比價助理）：每一筆商品的按鈕（要短）"
+	},
+	"compare_ask_more": {
+		"message": "Ask the AI assistant",
+		"description": "一鍵比價面板（AI 比價助理）：左下角輸入框的提示文字，已經有結果時"
+	},
+	"compare_ask_soon": {
+		"message": "Chat with AI is coming soon",
+		"description": "一鍵比價面板（AI 比價助理）：左下角輸入框的提示文字，功能還沒開放時"
+	},
+	"compare_send": {
+		"message": "Send",
+		"description": "一鍵比價面板（AI 比價助理）：左下角送出按鈕（螢幕閱讀器）"
+	},
+	"compare_failed": {
+		"message": "Couldn't compare prices",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆，比價失敗"
+	},
+	"compare_login_status": {
+		"message": "Sign-in required",
+		"description": "一鍵比價面板（AI 比價助理）：AI 回覆，沒登入"
+	},
+	"compare_login_title": {
+		"message": "Sign in to BigGo to compare prices with AI",
+		"description": "一鍵比價面板（AI 比價助理）：右邊，沒登入時"
+	},
+	"compare_report": {
+		"message": "Results look wrong? Let us know",
+		"description": "一鍵比價面板（AI 比價助理）：結果下面的回報連結"
+	},
+	"compare_presets_note": {
+		"message": "AI picks the groups for each product, so how many and which kinds can vary (for example, phones may split into contract, unlocked and bundle prices).",
+		"description": "一鍵比價面板（AI 比價助理）：左邊卡片下面的說明"
+	},
+	"compare_refine_label": {
+		"message": "Search conditions",
+		"description": "一鍵比價面板（AI 比價助理）：條件列（螢幕閱讀器）"
+	},
+	"compare_refine_placeholder": {
+		"message": "Add a condition, e.g. no refurbished",
+		"description": "一鍵比價面板（AI 比價助理）：條件列輸入框的提示文字"
+	},
+	"compare_refine_remove": {
+		"message": "Remove “{1}”",
+		"description": "一鍵比價面板（AI 比價助理）：條件 chip 上的 ×（螢幕閱讀器），$1 是條件"
+	},
+	"compare_refine_reset": {
+		"message": "Reset to the AI's conditions",
+		"description": "一鍵比價面板（AI 比價助理）：條件列的 ×：還原成 AI 原本的條件"
+	},
+	"compare_refine_submit": {
+		"message": "Apply",
+		"description": "一鍵比價面板（AI 比價助理）：條件列的送出按鈕（螢幕閱讀器）"
+	},
+	"compare_refine_failed": {
+		"message": "Couldn't apply that. Showing the previous results.",
+		"description": "一鍵比價面板（AI 比價助理）：調整條件失敗"
+	},
+	"compare_refine_empty": {
+		"message": "Nothing matches these conditions. Try removing some.",
+		"description": "一鍵比價面板（AI 比價助理）：調整條件之後找不到商品"
+	},
+	"compare_refine_invalid": {
+		"message": "That condition doesn't fit this comparison. Try wording it differently.",
+		"description": "一鍵比價面板（AI 比價助理）：調整條件時，使用者打的字不是這一組能用的條件（例如「改看 iPhone」）"
+	},
+	"compare_price_min": {
+		"message": "$1 and up",
+		"description": "一鍵比價面板（AI 比價助理）：價格區間 chip，只有下限，$1 是價格"
+	},
+	"compare_price_max": {
+		"message": "Up to $1",
+		"description": "一鍵比價面板（AI 比價助理）：價格區間 chip，只有上限，$1 是價格"
+	},
+	"compare_report_short": {
+		"message": "Wrong results? Report",
+		"description": "一鍵比價面板（AI 比價助理）：篩選那一排右邊的回報連結（要短）"
+	},
+	"compare_chat_thinking": {
+		"message": "Thinking…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 還沒開始回覆"
+	},
+	"compare_chat_searching": {
+		"message": "Searching again…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 正在重新搜尋商品"
+	},
+	"compare_chat_compressing": {
+		"message": "Tidying up the conversation…",
+		"description": "一鍵比價面板（AI 比價助理）的對話：對話太長，AI 正在整理前面的內容"
+	},
+	"compare_chat_failed": {
+		"message": "The AI assistant isn't responding. Please try again.",
+		"description": "一鍵比價面板（AI 比價助理）的對話：送不出去或服務出錯"
+	},
+	"compare_chat_interrupted": {
+		"message": "The reply was cut off. You can ask again.",
+		"description": "一鍵比價面板（AI 比價助理）的對話：回覆到一半斷了"
+	},
+	"compare_chat_busy": {
+		"message": "Still answering your last question. Please wait a moment.",
+		"description": "一鍵比價面板（AI 比價助理）的對話：上一則還在回覆"
+	},
+	"compare_chat_budget": {
+		"message": "You've reached the AI assistant's usage limit. Please try again later.",
+		"description": "一鍵比價面板（AI 比價助理）的對話：使用量達上限"
+	},
+	"compare_chat_login": {
+		"message": "Log in to BigGo to ask the AI assistant.",
+		"description": "一鍵比價面板（AI 比價助理）的對話：要登入才能問"
+	},
+	"compare_chat_set": {
+		"message": "AI search results",
+		"description": "一鍵比價面板（AI 比價助理）的對話：AI 重新搜尋的結果，回覆裡的卡片名稱（點了右邊列表切過去）"
+	},
+	"compare_chat_disclaimer": {
+		"message": "AI answers can be wrong. Check before you buy.",
+		"description": "一鍵比價面板（AI 比價助理）的對話：輸入框下面的提醒"
+	},
+	"price_watch_cta_short": {
+		"message": "Price alert",
+		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"
+	},
+	"price_watch_set_short": {
+		"message": "Alert at $1",
+		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"
+	},
+	"price_watch_reached_short": {
+		"message": "Dropped to $1",
+		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"
 	}
 }

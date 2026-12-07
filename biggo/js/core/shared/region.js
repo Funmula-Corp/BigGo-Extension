@@ -4,28 +4,10 @@ import { isLogin } from "./user"
 import * as storage from "./storage"
 import { envCall } from "./env"
 import { send } from "@/content/messenger"
+import { list, getRegionDomain } from "./regionDomain"
 
-export const list = ["tw", "th", "sg", "hk", "my", "id", "jp", "ph", "vn", "in", "br", "mx", "au", "us"]
-
-export function getRegionDomain(region) {
-  switch (region) {
-    case "th": return "biggo.co.th"
-    case "tw": return "biggo.com.tw"
-    case "hk": return "biggo.hk"
-    case "my": return "biggo.my"
-    case "id": return "biggo.id"
-    case "sg": return "biggo.sg"
-    case "jp": return "biggo.jp"
-    case "ph": return "biggo.ph"
-    case "vn": return "vn.biggo.com"
-    case "in": return "biggo.co.in"
-    case "au": return "biggo.com.au"
-    case "mx": return "biggo.mx"
-    case "br": return "biggo.com.br"
-    case "us": return "biggo.com"
-    default: return "biggo.com.tw"
-  }
-}
+// 地區和網域的對照在 regionDomain.js（不依賴其他模組，注入頁面的前端也能用），這裡轉出去，其他地方照舊從這裡引入
+export { list, getRegionDomain }
 
 export async function getRegion() {
   const config = await getConfig()

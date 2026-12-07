@@ -12,6 +12,7 @@ import { updateAllPopMenu } from "./popup"
 import { send as sendPopup } from "../prototype/Sender/popup.js"
 import BigGoDomains from "../../manifest.biggo.json"
 import { installContextMenu } from "./contextMenu"
+import { resetRefreshCooldown } from "./siteAuth"
 
 function getDomainsFilter(opt={}) {
   return BigGoDomains.map(dn => ({
@@ -275,6 +276,8 @@ async function syncAfterLogin() {
     console.log("[BigGo login] syncAccountToken => hasToken:", !!(token && token !== "[]"))
     if(token && token !== "[]") {
       loginSyncedAt = Date.now()
+      // 帳號中心確定是登入的：之前換主站登入失敗的冷卻不用等了（AI 助理說要登入、使用者去登入完回來，再送要換得到）
+      resetRefreshCooldown()
       // 已登入時重新載入 account.biggo.com/setting… 也會走到這裡：
       // account 每次登入都發新 token，同一個 session 拿到的是同一個。
       // 原本就登入、token 也沒變，只更新會員資料，不當成剛登入（不記 GA、不跳提示）
@@ -282,6 +285,7 @@ async function syncAfterLogin() {
         console.log("[BigGo login] already logged in with same token -> refresh only")
         await Sync.syncLogin(true)
         updateAllPopMenu()
+        notifyLoginSynced()
         return
       }
       console.log("[BigGo login] token valid -> loginHandle() + send login_success")
@@ -295,6 +299,7 @@ async function syncAfterLogin() {
           }, 3000)
         }
       })
+      notifyLoginSynced()
     } else {
       console.log("[BigGo login] token empty/invalid -> stay logged out")
     }
@@ -303,6 +308,26 @@ async function syncAfterLogin() {
   } finally {
     loginSyncing = false
   }
+}
+
+/**
+ * 登入同步完成（剛登入，或原本就登入、重新確認過）：通知所有分頁，停在「需要登入」的比價面板會重新比價。
+ * - 原本就登入、token 沒變的不會有 login_success：例如外掛是登入的，比價服務的 session 卻過期了，
+ *   使用者按面板的「登入 BigGo」，帳號中心馬上導回來，token 跟原本一樣
+ * - 不只送使用中的分頁：同步完成的時候，使用中的可能還是登入視窗
+ * 跟 login_success 一樣等幾秒再送：剛登入的 loginHandle() 沒有等 session 換好
+ */
+function notifyLoginSynced() {
+  setTimeout(() => {
+    chrome.tabs.query({}, tabs => {
+      for(const tab of tabs) {
+        if(typeof tab.id === "number" && tab.id >= 0) {
+          // 沒有內容腳本的分頁（chrome:// 之類）會失敗，不用管
+          chrome.tabs.sendMessage(tab.id, {type: "login_synced"}, () => void chrome.runtime.lastError)
+        }
+      }
+    })
+  }, 3000)
 }
 
 /**

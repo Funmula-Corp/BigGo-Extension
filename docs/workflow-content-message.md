@@ -32,7 +32,8 @@ content.bundle.js IIFE
   │    └─ chrome.runtime.onMessage.addListener()
   │         處理 background → content 訊息：
   │         ├─ store_detail → FrontendSender.send("open_store_detail")
-  │         └─ login_success → onLoginSuccess()
+  │         ├─ login_success → onLoginSuccess()（剛登入，只送使用中的分頁）
+  │         └─ login_synced → comparePanel.loginDone()（登入同步完成，每個分頁都送；原本就登入、token 沒變的也有）
   │
   └─ onceTrigger(buildPageFeature)
        └─ 頁面可見後執行一次
@@ -72,8 +73,9 @@ getNindex(currentUrl)
        └─ 商品頁面功能
             ├─ getProductId() → 取得商品 ID
             ├─ getProduct() → 驗證是否為商品頁
+            ├─ comparePanel.setProduct() → 記下目前商品，價格歷史面板底部的「一鍵比價」用
             ├─ mltIframe.build() → FrontendSender.send("open_mlt")
-            └─ dragIframe.build() → 建立價格歷史 iframe + 拖拽功能
+            └─ dragIframe.build() → 建立價格歷史 iframe + 拖拽功能（面板底部是「一鍵比價」和「降價通知我」）
 ```
 
 ---
@@ -152,6 +154,9 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `util` | `ga` | 發送 GA 事件 |
 | `util` | `create_tab` | 開新分頁 |
 | `api` | `get_mlt` | 取得 MLT 推薦 |
+| `api` | `get_compare_presets` | 一鍵比價面板的搜尋 preset（格式見 `libs/comparePresets.js`；打 `COMPARE_API`，沒填就是正式站） |
+| `api` | `refine_compare_preset` | 一鍵比價面板的條件列：照使用者拿掉的條件和打的字重搜一組（`{COMPARE_API}/refine`） |
+| port `compare_chat` | （`chrome.runtime.connect`） | 一鍵比價面板的 AI 助理：送一則訊息，背景頁用主站的 BG_AT 打 sparrowhawk，SSE 事件從 port 一個一個送回來（`libs/compareChatStream.js`；打哪個網址見 `libs/compareChat.js` 的 `chatUrl`） |
 | `api` | `get_store_desc` | 取得商店描述 |
 | `cashback` | `mark_activity` | 更新返現活動 timestamp |
 | `cashback` | `cancel_cashback` | 取消返現 |
@@ -171,7 +176,11 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `open_mlt` | 開啟 MLT 推薦元件 |
 | `open_store_desc` | 開啟商店資訊 |
 | `open_store_detail` | 開啟商店詳情 |
-| `is_ready` | 問前端程式是否已載入（以圖搜尋面板，`FrontendSender.post`） |
+| `is_ready` | 問前端程式是否已載入（以圖搜尋、一鍵比價面板，`FrontendSender.post`） |
+| `open_compare` | 開一鍵比價面板（價格歷史面板底部的「一鍵比價」，`content/comparePanel.js`） |
+| `close_compare` | 關一鍵比價面板（SPA 換商品時） |
+| `compare_login_done` | 登入同步完成（`login_synced`）：比價面板停在「需要登入」時重新比價；條件重搜要登入的，還停在同一組就再送一次 |
+| `compare_chat_event` | AI 助理這一輪的事件（`{turn, event}`），內容腳本從 port 收到就轉給面板 |
 
 ### Frontend → Content（content.listener.js）
 
@@ -186,6 +195,10 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `set_mlt_close` / `set_mlt_open` | 設定 MLT 摺疊 |
 | `ga` | GA 事件 |
 | `mlt_ready` | MLT 元件就緒 |
+| `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`）。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送 |
+| `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度。節流同 `compare_presets` |
+| `compare_chat` | 一鍵比價面板問 AI 助理一則；欄位先用 `chatRequest` 整理過，商品和頁面網址用內容腳本自己的。先回「收到了」，事件之後用 `compare_chat_event` 送 |
+| `compare_login` | 比價服務或 AI 助理回 401 時面板上的「登入 BigGo」：開登入視窗（只在服務回過要登入之後，幾秒內只開一次，登入完成前最多開 3 次） |
 
 ---
 

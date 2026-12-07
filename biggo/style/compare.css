@@ -1,0 +1,1263 @@
+/* 一鍵比價面板（AI 比價助理，frontend/svelte/compare）。掛在 shadow DOM 裡，不受網站樣式影響 */
+:host {
+  all: initial;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* 顏色都用變數，深色主題只換這一組（在檔案最後）。深色的色票跟 BigGo 網站的深色主題同一組（同 imageSearch.css） */
+.panel {
+  color-scheme: light;
+  /* --teal 是字、框線、圖示用的；--teal-fill 是按鈕底色（深色主題時兩個不一樣：字要亮、底要暗） */
+  --teal: #00857f;
+  --teal-fill: #00857f;
+  --on-teal: #ffffff;
+  /* 淺綠底上的字用深一點的綠，對比才夠 */
+  --teal-strong: #006b66;
+  --teal-soft: #e1f4f2;
+  --teal-line: #6cc5bf;
+  --ink: #1f2d3a;
+  --ink-2: #54657a;
+  --ink-3: #8b97a8;
+  --line: #e3e8f0;
+  --line-strong: #d3dbe6;
+  --wash: #f6f8fc;
+  /* 面板本身、上面的卡片（對話泡泡、比價方式、列表的每一列、輸入框） */
+  --surface: #ffffff;
+  --card: #ffffff;
+  --hover: #f1f4f7;
+  --icon-strong: #3c4a56;
+  --chip: #eceff4;
+  --code: #eef1f6;
+  --variant: #f4f6fb;
+  --send-off: #b7cbca;
+  --skeleton: #eef1f6;
+  --skeleton-hi: #f7f9fc;
+  /* 商店圖示多半是白底的，深色主題也維持白底 */
+  --logo-bg: #ffffff;
+  --warn: #a4470f;
+  --warn-soft: #fff4ec;
+  --warn-icon: #b4541a;
+  --shadow: rgba(31, 45, 58, 0.16);
+  --shadow-weak: rgba(31, 45, 58, 0.06);
+  --flash: rgba(0, 133, 127, 0.28);
+  --cond-hover: rgba(0, 107, 102, 0.12);
+  /* 沒有商店圖示時的字母徽章（6 種顏色輪流）和商品的小標籤 */
+  --tone-0-bg: #fde6ed; --tone-0: #a3123c;
+  --tone-1-bg: #ffecd9; --tone-1: #8f4300;
+  --tone-2-bg: #e8ecf2; --tone-2: #3b4a5c;
+  --tone-3-bg: #ffe6dc; --tone-3: #9c3510;
+  --tone-4-bg: #e2edff; --tone-4: #1d4b9e;
+  --tone-5-bg: #def2e8; --tone-5: #1b6542;
+  --tag-good-bg: #e0f4e6; --tag-good: #1b6537;
+  --tag-promo-bg: #fff1cc; --tag-promo: #6e4a00;
+  --tag-info-bg: #e3eeff; --tag-info: #1d4b9e;
+
+  /* 左邊的對話要夠寬才讀得順，右邊的清單也不要被擠窄 */
+  width: min(1160px, 100vw);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface);
+  border-left: solid 1px var(--line-strong);
+  box-shadow: -8px 0 24px 0 var(--shadow);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  animation: slide-in 0.22s ease-out;
+  /* 開啟時焦點放在面板本身（方便按 Esc 和 Tab），不需要畫框 */
+  outline: none;
+}
+
+@keyframes slide-in {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: var(--teal);
+  text-decoration: none;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+.spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: solid 2px currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-hi) 50%, var(--skeleton) 100%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* ---------- 標題列 ---------- */
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: solid 1px var(--line);
+}
+
+.logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.title {
+  flex: none;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.head-actions {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  column-gap: 4px;
+}
+
+.open-link {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.open-link:hover, .close:hover {
+  background-color: var(--hover);
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--icon-strong);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ---------- 左邊：跟 AI 的對話 ---------- */
+.chat {
+  flex: none;
+  /* 視窗不夠寬時跟著縮，右邊的清單至少還有一半多 */
+  width: clamp(300px, 38%, 440px);
+  display: flex;
+  flex-direction: column;
+  background-color: var(--wash);
+  border-right: solid 1px var(--line);
+}
+
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  row-gap: 14px;
+}
+
+.source {
+  align-self: center;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  padding: 4px 12px;
+  border: solid 1px var(--line);
+  /* 商店名稱長的時候會折成兩行，圓角不能用膠囊形 */
+  border-radius: 14px;
+  background-color: var(--card);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.source svg {
+  flex: none;
+  color: var(--teal);
+}
+
+.source span {
+  text-align: center;
+  /* 中文在空白處換行（「從 PChome 24h購物」／「商品頁發起「一鍵比價」」），不要從「一鍵比價」中間斷開 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.msg {
+  display: flex;
+  align-items: flex-start;
+  column-gap: 8px;
+}
+
+.avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--teal-soft);
+  color: var(--teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bubble {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  border: solid 1px var(--line);
+  border-radius: 4px 12px 12px 12px;
+  background-color: var(--card);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.status.ok svg {
+  color: var(--teal);
+}
+
+.status.warn {
+  color: var(--warn);
+}
+
+.intro {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.status + .presets {
+  margin-top: 12px;
+}
+
+.presets {
+  display: flex;
+  flex-direction: column;
+  row-gap: 8px;
+}
+
+.preset-skeleton {
+  height: 52px;
+  border-radius: 8px;
+}
+
+.preset {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  column-gap: 8px;
+  padding: 8px 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  background-color: var(--card);
+  text-align: left;
+}
+
+.preset:hover {
+  border-color: var(--teal-line);
+}
+
+.preset.on {
+  background-color: var(--teal-soft);
+  border-color: var(--teal);
+}
+
+.preset-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preset-top {
+  display: flex;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.preset-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset.on .preset-label {
+  color: var(--teal-strong);
+}
+
+.preset-price {
+  flex: none;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.preset-sub {
+  display: flex;
+  column-gap: 4px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+
+.preset-desc {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-count {
+  flex: none;
+}
+
+.presets-note {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.preset-mark {
+  flex: none;
+  display: flex;
+  color: var(--ink-3);
+}
+
+.preset.on .preset-mark {
+  color: var(--teal);
+}
+
+/* ---------- AI 助理的對話 ---------- */
+/* 使用者問的：靠右的綠色泡泡 */
+.msg.mine {
+  justify-content: flex-end;
+}
+
+.mine-bubble {
+  flex: 0 1 auto;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-color: var(--teal-fill);
+  border-radius: 12px 4px 12px 12px;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answer {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.md p, .md ul, .md ol {
+  margin: 0 0 8px;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md ul, .md ol {
+  padding-left: 18px;
+}
+
+.md li + li {
+  margin-top: 2px;
+}
+
+.md code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background-color: var(--code);
+  font-size: 12px;
+}
+
+.md a, .item-link {
+  color: var(--teal-strong);
+  font-weight: bold;
+  text-decoration: underline;
+  text-decoration-color: var(--teal-line);
+  text-underline-offset: 2px;
+}
+
+button.item-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  /* font: inherit 會把上面的粗體蓋掉 */
+  font-weight: bold;
+  text-align: inherit;
+}
+
+.answer .md + .status, .answer .ai-set + .status {
+  margin-top: 8px;
+}
+
+/* AI 重新搜尋的結果：跟 preset 一樣的卡片 */
+.answer .ai-set {
+  margin-top: 10px;
+}
+
+/* 沒送出去的原因（要登入、額度用完、上一則還在回） */
+.chat-error {
+  flex: none;
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: var(--warn-soft);
+  color: var(--warn);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.chat-error span {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-login {
+  flex: none;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.chat-disclaimer {
+  margin: 6px 4px 0;
+  color: var(--ink-3);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* 輸入框：AI 助理。build 時沒設定時停用 */
+.composer {
+  flex: none;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-top: solid 1px var(--line);
+}
+
+.composer-box {
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  padding: 4px 4px 4px 14px;
+  border: solid 1px var(--line-strong);
+  border-radius: 999px;
+  background-color: var(--card);
+}
+
+.composer-box:focus-within {
+  border-color: var(--teal);
+}
+
+.composer input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.composer input::placeholder {
+  color: var(--ink-2);
+}
+
+.composer input:disabled {
+  cursor: not-allowed;
+}
+
+.send {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.send:disabled {
+  background-color: var(--send-off);
+  cursor: not-allowed;
+}
+
+/* ---------- 右邊：比價結果 ---------- */
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.main-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  row-gap: 10px;
+  padding: 14px 20px 12px;
+  border-bottom: solid 1px var(--line);
+}
+
+.main-title-row {
+  display: flex;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.main-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.main-h {
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.main-sub {
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill {
+  flex: none;
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background-color: var(--teal-soft);
+  color: var(--teal-strong);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.seg {
+  flex: none;
+  display: flex;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background-color: var(--card);
+  font-size: 12.5px;
+}
+
+.seg button + button {
+  border-left: solid 1px var(--line-strong);
+}
+
+.seg button.on {
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+  font-weight: bold;
+}
+
+/* 條件列：這一組用的條件（chip）＋加條件的輸入框 */
+.refine {
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 5px 5px 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 10px;
+  background-color: var(--card);
+}
+
+.refine:focus-within {
+  border-color: var(--teal);
+}
+
+.refine.busy {
+  background-color: var(--wash);
+}
+
+.refine-icon {
+  flex: none;
+  display: flex;
+  color: var(--ink-2);
+}
+
+.cond {
+  flex: none;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  column-gap: 2px;
+  padding: 3px 3px 3px 9px;
+  border-radius: 6px;
+  background-color: var(--teal-soft);
+  color: var(--teal-strong);
+  font-size: 12.5px;
+}
+
+.cond-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cond-remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--teal-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cond-remove:hover {
+  background-color: var(--cond-hover);
+}
+
+.refine input {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 2px;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.refine input::placeholder {
+  color: var(--ink-2);
+}
+
+.refine-reset {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--chip);
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.refine-submit {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.refine-reset:disabled, .refine-submit:disabled, .cond-remove:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.refine-msg {
+  color: var(--warn);
+  font-size: 12px;
+}
+
+/* 條件重搜要登入：說明和「登入 BigGo」按鈕排一列 */
+.refine-login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.list-count {
+  flex: none;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: bold;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.report-top {
+  flex: none;
+  margin-left: auto;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--teal-strong);
+  font-size: 12.5px;
+  font-weight: bold;
+}
+
+.report-top:hover {
+  text-decoration: underline;
+}
+
+.filter {
+  display: flex;
+  align-items: center;
+  column-gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 999px;
+  background-color: var(--card);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.filter svg {
+  display: none;
+}
+
+.filter.on {
+  border-color: var(--teal-line);
+  color: var(--teal-strong);
+}
+
+.filter.on svg {
+  display: block;
+}
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 20px 20px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  row-gap: 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: solid 1px var(--line);
+  border-radius: 12px;
+  background-color: var(--card);
+  color: inherit;
+}
+
+a.row:hover {
+  border-color: var(--teal-line);
+  box-shadow: 0 2px 8px 0 var(--shadow-weak);
+}
+
+/* 從 AI 回覆裡的連結指過來的那一列：亮一下 */
+.row {
+  transition: box-shadow 0.4s, border-color 0.4s;
+}
+
+.row.flash, .row.current.flash {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px var(--flash);
+}
+
+/* 使用者正在看的這一件 */
+.row.current {
+  border-color: var(--teal-line);
+  box-shadow: 0 0 0 1px var(--teal-line);
+}
+
+/* AI 標成規格不同（例如記憶體不一樣）：列出來僅供參考 */
+.row.variant {
+  background-color: var(--variant);
+}
+
+.badge {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  overflow: hidden;
+}
+
+.badge img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  object-fit: contain;
+  background-color: var(--logo-bg);
+  border: solid 1px var(--line);
+  border-radius: 8px;
+}
+
+.tone-0 { background-color: var(--tone-0-bg); color: var(--tone-0); }
+.tone-1 { background-color: var(--tone-1-bg); color: var(--tone-1); }
+.tone-2 { background-color: var(--tone-2-bg); color: var(--tone-2); }
+.tone-3 { background-color: var(--tone-3-bg); color: var(--tone-3); }
+.tone-4 { background-color: var(--tone-4-bg); color: var(--tone-4); }
+.tone-5 { background-color: var(--tone-5-bg); color: var(--tone-5); }
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  row-gap: 2px;
+}
+
+/* 店名＋標籤放不下時標籤換行，不要把店名和標籤都截掉 */
+.row-head {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 3px;
+}
+
+.store {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  flex: none;
+  max-width: 160px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag.muted { background-color: var(--chip); color: var(--ink-2); }
+.tag.good { background-color: var(--tag-good-bg); color: var(--tag-good); }
+.tag.promo { background-color: var(--tag-promo-bg); color: var(--tag-promo); }
+.tag.info { background-color: var(--tag-info-bg); color: var(--tag-info); }
+/* 回饋：跟贈品、優惠（promo）同一個樣式 */
+.tag.cashback { background-color: var(--tag-promo-bg); color: var(--tag-promo); }
+
+.row-title {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note {
+  display: flex;
+  column-gap: 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.row.current .note {
+  color: var(--teal-strong);
+}
+
+.note svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--teal);
+}
+
+.note span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.row-price {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.amount {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.diff {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.diff.cheaper {
+  color: var(--teal-strong);
+  font-weight: bold;
+}
+
+.go {
+  flex: none;
+  min-width: 80px;
+  min-height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  background-color: var(--card);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+a.row:hover .go, button.go:hover {
+  border-color: var(--teal);
+  color: var(--teal-strong);
+}
+
+.row-skeleton .sk-badge {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.row-skeleton .row-main {
+  row-gap: 6px;
+}
+
+.sk-line {
+  height: 10px;
+  width: 90%;
+}
+
+.sk-line.short {
+  width: 35%;
+  height: 12px;
+}
+
+.sk-line.mid {
+  width: 60%;
+}
+
+.sk-price {
+  flex: none;
+  width: 90px;
+  height: 24px;
+}
+
+.filtered-empty {
+  padding: 24px 0 0;
+  text-align: center;
+}
+
+.report-link {
+  all: unset;
+  display: block;
+  margin: 12px auto 0;
+  min-height: 44px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  line-height: 44px;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.report-link:hover {
+  color: var(--ink);
+}
+
+.report-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---------- 沒結果、出錯、要登入 ---------- */
+.state-message {
+  min-height: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  row-gap: 12px;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.state-message .warn-icon {
+  color: var(--warn-icon);
+}
+
+.message-title {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.primary, .secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 220px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-weight: bold;
+}
+
+.primary {
+  border: 0;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+}
+
+.secondary {
+  border: solid 1px var(--line-strong);
+}
+
+/*
+ * 系統關掉動畫時（例如 GNOME 的「動畫」關掉，Chrome 會當成 prefers-reduced-motion: reduce）停掉滑入和骨架的閃光。
+ * 轉圈不停：它是在告訴使用者「還在等」（後端要跑十幾秒），停住看起來像當掉，只是轉慢一點
+ */
+@media (prefers-reduced-motion: reduce) {
+  .panel, .skeleton { animation: none; }
+  .spinner { animation-duration: 1.6s; }
+}
+
+/* ---------- 視窗不夠寬：對話縮成上面一排 preset，輸入框先收起來 ---------- */
+@media (max-width: 719px) {
+  .panel {
+    border-left: 0;
+  }
+
+  .body {
+    flex-direction: column;
+  }
+
+  .chat {
+    width: auto;
+    border-right: 0;
+    border-bottom: solid 1px var(--line);
+  }
+
+  .chat-scroll {
+    flex: none;
+    padding: 10px 12px;
+    overflow: visible;
+  }
+
+  .source, .avatar, .intro, .presets-note, .composer, .msg.mine, .msg.reply, .chat-error {
+    display: none;
+  }
+
+  .bubble {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .presets {
+    flex-direction: row;
+    overflow-x: auto;
+    column-gap: 8px;
+  }
+
+  .status + .presets, .intro + .presets {
+    margin-top: 8px;
+  }
+
+  .preset, .preset-skeleton {
+    flex: none;
+    width: 200px;
+  }
+
+  .row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .row-main {
+    flex-basis: calc(100% - 48px);
+  }
+
+  .row-price {
+    margin-left: 48px;
+    margin-right: auto;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- 深色主題：跟著系統（瀏覽器）的深色設定，色票同 imageSearch.css ---------- */
+@media (prefers-color-scheme: dark) {
+  .panel {
+    color-scheme: dark;
+    /* 捲軸也要是深色的（有的系統不會跟著 color-scheme 換） */
+    scrollbar-color: #5a5b6b transparent;
+    --teal: #6dcdd1;
+    --teal-fill: #09828b;
+    --teal-strong: #6dcdd1;
+    --teal-soft: #104349;
+    --teal-line: #0e595f;
+    --ink: #f6f8fd;
+    --ink-2: #cdd3e3;
+    --ink-3: #9a9fb0;
+    --line: #3d3d4d;
+    --line-strong: #4a4b5c;
+    --wash: #1e1e28;
+    --surface: #15171d;
+    --card: #262633;
+    --hover: #2e2e3e;
+    --icon-strong: #dce2f2;
+    --chip: #2e2e3e;
+    --code: #2e2e3e;
+    --variant: #20222c;
+    --send-off: #2f4a4c;
+    --skeleton: #262633;
+    --skeleton-hi: #2e2e3e;
+    --warn: #f3a46b;
+    --warn-soft: #3a291c;
+    --warn-icon: #f3a46b;
+    --shadow: rgba(0, 0, 0, 0.5);
+    --shadow-weak: rgba(0, 0, 0, 0.3);
+    --flash: rgba(109, 205, 209, 0.35);
+    --cond-hover: rgba(109, 205, 209, 0.16);
+    --tone-0-bg: #4a1a2a; --tone-0: #ff9bb5;
+    --tone-1-bg: #4a2e14; --tone-1: #ffbf80;
+    --tone-2-bg: #2e3440; --tone-2: #c5cfdc;
+    --tone-3-bg: #4a2418; --tone-3: #ffab8a;
+    --tone-4-bg: #1c2c4a; --tone-4: #9cc0ff;
+    --tone-5-bg: #173a2a; --tone-5: #8fd9b2;
+    --tag-good-bg: #173a22; --tag-good: #8fd9a0;
+    --tag-promo-bg: #3d3214; --tag-promo: #f5cf6b;
+    --tag-info-bg: #1c2c4a; --tag-info: #9cc0ff;
+  }
+}

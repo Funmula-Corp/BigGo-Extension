@@ -1,0 +1,69 @@
+import assert from "node:assert/strict"
+import { before, after, beforeEach, test } from "node:test"
+import { resolve } from "node:path"
+import { createServer } from "vite"
+
+// 假的 JWT（只有到期時間，沒有簽章）：只用來讓 siteAuth 判斷「還沒過期」，請求都送到下面假的 fetch
+const b64 = value => Buffer.from(JSON.stringify(value)).toString("base64url")
+const fakeJwt = `${b64({ alg: "none" })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`
+
+let server, siteAuth, data, calls, status
+
+before(async () => {
+  globalThis.chrome = {
+    runtime: { lastError: undefined },
+    cookies: { getAll(query, done) { done([{ value: fakeJwt }]) } },
+    storage: {
+      local: { get(keys, done) { done(Object.fromEntries(keys.map(k => [k, data[k]]))) } },
+      onChanged: { addListener() {} },
+    },
+  }
+  server = await createServer({
+    configFile: false, envFile: false, server: { middlewareMode: true, watch: null, ws: false },
+    resolve: { alias: {
+      "@": resolve("biggo/js"), "@shared": resolve("biggo/js/core/shared"),
+      "@background": resolve("biggo/js/libs"), "@core": resolve("biggo/js/core")
+    } },
+  })
+  siteAuth = await server.ssrLoadModule("/biggo/js/libs/siteAuth.js")
+})
+
+after(() => server?.close())
+
+let originalFetch
+beforeEach(() => {
+  data = { login_status: true }
+  calls = []
+  status = 403
+  originalFetch ??= globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url, auth: init.headers?.Authorization || "" })
+    return new Response(JSON.stringify({ error: "forbidden" }), { status, headers: { "Content-Type": "application/json" } })
+  }
+})
+
+after(() => { globalThis.fetch = originalFetch })
+
+const read = res => res.json().catch(() => null)
+
+test("an API that needs login reports a 403 as it is, not as logged out", async () => {
+  const res = await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, read })
+  assert.equal(res.status, 403)
+  assert.equal(res.asUser, true)
+  assert.deepEqual(res.data, { error: "forbidden" })
+  assert.equal(calls.length, 1, "403 is not retried: a fresh login would not help")
+  assert.equal(calls[0].auth, `Bearer ${fakeJwt}`)
+})
+
+test("an API that needs login is not sent when the extension is logged out", async () => {
+  data = {}
+  const res = await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, read })
+  assert.deepEqual(res, { status: 0, data: null, asUser: false })
+  assert.equal(calls.length, 0)
+})
+
+test("an API that allows anonymous use falls back to anonymous after a 403", async () => {
+  const res = await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", read })
+  assert.equal(res.asUser, false)
+  assert.deepEqual(calls.map(c => c.auth), [`Bearer ${fakeJwt}`, ""])
+})
