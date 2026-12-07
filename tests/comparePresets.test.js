@@ -39,6 +39,7 @@ test('compare service: 502 (nothing found) reports its status, not login', () =>
     assert.equal(data.error, true)
     assert.equal(data.login, false)
     assert.equal(data.status, 502)
+    assert.equal(data.empty, true)
     assert.deepEqual(data.presets, [])
   }))
 
@@ -48,11 +49,17 @@ test('compare service: network failure and non-JSON bodies are errors without a 
     assert.equal(data.error, true)
     assert.equal('requestId' in data, false)
   })
+  // 閘道、上游掛掉時的 502 不是服務的回應：算出錯（面板給重試），不是「找不到」
   await withFetch(() => new Response('<html>bad gateway</html>', { status: 502 }), async () => {
     const data = await fetchComparePresets(API, {})
     assert.equal(data.error, true)
     assert.equal(data.status, 502)
     assert.equal('requestId' in data, false)
+    assert.equal('empty' in data, false)
+  })
+  await withFetch(() => new Response('upstream connect error or disconnect/reset before headers', { status: 502 }), async () => {
+    const data = await fetchComparePresets(API, {})
+    assert.equal('empty' in data, false)
   })
 })
 

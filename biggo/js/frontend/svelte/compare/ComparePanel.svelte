@@ -125,11 +125,14 @@
   let showList = $derived(!!active && (phase === "results" || !!active.ai))
 
   const numberFormat = new Intl.NumberFormat("en-US")
-  // 有小數的價差（美金、新幣這些有分的幣別）固定兩位：$0.50，不寫成 $0.5
   const centsFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  /** 金額的數字：整數照原樣（1,290），有小數的（美金、新幣這些有分的幣別）固定兩位：19.90、0.50，不寫成 19.9、0.5 */
+  function amountText(n) {
+    return Number.isInteger(n) ? numberFormat.format(n) : centsFormat.format(n)
+  }
   function price(value) {
     const n = toPrice(value)
-    return Number.isFinite(n) ? numberFormat.format(n) : ""
+    return Number.isFinite(n) ? amountText(n) : ""
   }
 
   function priceOrInf(item) {
@@ -172,7 +175,7 @@
       const n = toPrice(item.price)
       if (n > 0 && (!best || n < best.n)) best = { n, symbol: item.symbol || "" }
     }
-    return best && `${best.symbol}${numberFormat.format(best.n)}`
+    return best && `${best.symbol}${amountText(best.n)}`
   }
 
   /** 跟目前這件比貴多少、便宜多少。幣別不同或沒有價格就不比 */
@@ -184,7 +187,7 @@
     // 用「分」來算：不能四捨五入到整數（有分的幣別差 $0.50 會變成同價），也避開小數相減的誤差（20.49 - 19.99）
     const cents = Math.round(n * 100) - Math.round(baseline * 100)
     const abs = Math.abs(cents) / 100
-    const amount = `${item.symbol || current?.symbol || ""}${Number.isInteger(abs) ? numberFormat.format(abs) : centsFormat.format(abs)}`
+    const amount = `${item.symbol || current?.symbol || ""}${amountText(abs)}`
     if (cents > 0) return { cls: "pricier", text: fill(text.pricier, amount) }
     if (cents < 0) return { cls: "cheaper", text: fill(text.cheaper_by, amount) }
     return { cls: "", text: text.same_price }
@@ -195,7 +198,7 @@
     const min = toPrice(preset.minPrice) > 0 ? toPrice(preset.minPrice) : 0
     const max = toPrice(preset.maxPrice) > 0 ? toPrice(preset.maxPrice) : 0
     const symbol = plain(current?.symbol) || plain(preset.items.find(item => plain(item.symbol))?.symbol)
-    const money = n => `${symbol}${numberFormat.format(n)}`
+    const money = n => `${symbol}${amountText(n)}`
     if (min && max) return `${money(min)}–${money(max)}`
     if (min) return fill(text.price_min, money(min))
     if (max) return fill(text.price_max, money(max))
@@ -212,9 +215,11 @@
         out.push({ id, text: label })
       }
     }
+    // 價格區間先留位置再截其他條件：重搜時價格條件照樣會送，chip 被截掉的話使用者看不到也拿不掉
     const range = priceRange(preset)
-    if (range) out.push({ id: "price", text: range })
-    return out.slice(0, MAX_CONDITIONS)
+    const chips = out.slice(0, range ? MAX_CONDITIONS - 1 : MAX_CONDITIONS)
+    if (range) chips.push({ id: "price", text: range })
+    return chips
   }
 
   /**
@@ -444,8 +449,8 @@
       ga("price_compare", "panel_login", "")
       return
     }
-    // 502：服務認不出這件商品、什麼都找不到，重試也一樣，當成沒結果
-    if (data && data.error && data.status === 502) {
+    // 服務自己回的 502：認不出這件商品、什麼都找不到，重試也一樣，當成沒結果。閘道回的 502 走下面的錯誤，給重試
+    if (data && data.error && data.empty) {
       phase = "empty"
       ga("price_compare", "panel_results", "empty")
       return
@@ -513,9 +518,9 @@
     }
     const next = data && !data.error ? cleanPreset(data.preset) : null
     if (!next) {
-      // 502 或成功但一筆都沒有：照這些條件找不到。422：打的字不是這一組能用的條件（例如「改看 iPhone」），
-      // 重試也一樣，請使用者換個說法。其他是服務出錯
-      const result = data && data.status === 422 ? "invalid" : data && (data.status === 502 || !data.error) ? "empty" : "error"
+      // 服務回的 502 或成功但一筆都沒有：照這些條件找不到。422：打的字不是這一組能用的條件（例如「改看 iPhone」），
+      // 重試也一樣，請使用者換個說法。其他是服務出錯（包括閘道回的 502）
+      const result = data && data.status === 422 ? "invalid" : data && (data.empty || !data.error) ? "empty" : "error"
       refineError = { invalid: text.refine_invalid, empty: text.refine_empty, error: text.refine_failed }[result]
       ga("price_compare", "refine_result", result)
       return

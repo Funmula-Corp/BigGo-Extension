@@ -8,7 +8,8 @@
  * {
  *   requestId?: string,                 // 這次請求的代號（16 碼 hex，錯誤也有）。回報問題時帶上，後端對得到 log
  *   error?: true,                       // 請求失敗（跟「沒有結果」分開，面板會給重試）
- *   status?: number,                    // 失敗時的 HTTP 狀態；502 是什麼都找不到，面板當成沒結果、不給重試
+ *   status?: number,                    // 失敗時的 HTTP 狀態
+ *   empty?: true,                       // 服務自己回的 502：認不出商品、什麼都找不到，面板當成沒結果、不給重試（fetchComparePresets 加的）
  *   login?: true,                       // 服務回 401（沒登入）：面板顯示「登入 BigGo」
  *   current: {                          // 目前這件商品，當基準價格；沒認出來是 null
  *     price, symbol, title?,
@@ -102,7 +103,7 @@ const FETCH_TIMEOUT_MS = 15000
 
 /**
  * 打一鍵比價服務（POST JSON）。身分靠 extension.biggo.com 的登入 cookie（BGEXT_SSID），瀏覽器自己帶。
- * 失敗都回 error 和 status：401 是沒登入（login: true），502 是認不出商品、什麼都找不到（面板當成沒結果），
+ * 失敗都回 error 和 status：401 是沒登入（login: true），服務自己回的 502 是認不出商品、什麼都找不到（empty: true，面板當成沒結果），
  * 其他是服務出錯或連不上。
  * @param {string} url COMPARE_API
  * @param {{nindex: string, id: string, lang: string, page?: {url?: string, title?: string, image?: string}}} body
@@ -124,7 +125,10 @@ export async function fetchComparePresets(url, body) {
       const text = key => data && typeof data[key] === "string" ? data[key] : ""
       // 錯誤也帶 requestId：使用者回報時後端對得到 log
       const requestId = text("requestId")
-      return failed({ status: res.status, message: text("message"), login: res.status === 401, ...(requestId ? { requestId } : {}) })
+      // 服務的回應一定是 JSON 而且帶 requestId。閘道在部署中、上游掛掉時回的 502 是純文字或 HTML，
+      // 那是服務出錯（面板給重試），不能當成「找不到」：同一件商品再開面板也不會重比
+      const empty = res.status === 502 && !!requestId
+      return failed({ status: res.status, message: text("message"), login: res.status === 401, ...(empty ? { empty } : {}), ...(requestId ? { requestId } : {}) })
     }
     return data
   } catch (e) {

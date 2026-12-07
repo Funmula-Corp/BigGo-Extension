@@ -254,8 +254,10 @@ function chatAvailable(asked) {
  * @returns {Promise<boolean>} 面板有沒有接手
  */
 export async function open() {
-  if (!product) return false
-  ga("price_compare", "open", product.nindex)
+  // 開頭就記下這件商品：下面等前端、查商店資料的時候，SPA 換網址（leave）會把 product 清掉或換成別的
+  const asked = product
+  if (!asked) return false
+  ga("price_compare", "open", asked.nindex)
 
   const ready = await Promise.race([
     FrontendSender.post("is_ready").then(Boolean).catch(() => false),
@@ -263,15 +265,18 @@ export async function open() {
   ])
 
   if (!ready) {
-    const region = getNindexRegion(product.nindex)
+    const region = getNindexRegion(asked.nindex)
     const query = encodeURIComponent(pageInfo().title)
     send("util", "create_tab", `https://${getRegionDomain(region)}/s/?q=${query}`)
-    ga("price_compare", "open_fallback", product.nindex)
+    ga("price_compare", "open_fallback", asked.nindex)
     return false
   }
 
   listen()
-  FrontendSender.send("open_compare", { product, page: pageInfo(), store: await storeInfo(product.nindex), chat: chatAvailable(product) })
+  const store = await storeInfo(asked.nindex)
+  // 等的時候換到別的商品（或還沒認出新網址的商品）：不開，面板跟它要資料也只會拿到目前這一頁的
+  if (!sameProduct(product, asked)) return false
+  FrontendSender.send("open_compare", { product: asked, page: pageInfo(), store, chat: chatAvailable(asked) })
   return true
 }
 
