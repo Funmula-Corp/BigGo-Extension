@@ -70,7 +70,8 @@ npm run build:safari   # Safari (MV2)
 - **三個執行環境。** Background、content script 與 Svelte frontend 透過 Bridge 訊息傳遞層
   溝通。動到跨環境程式碼前，請先讀
   [`docs/workflow-content-message.md`](./docs/workflow-content-message.md)。
-- **目前尚未設定測試框架。** 請在 PR 中描述你的手動測試步驟（哪些站台、哪些瀏覽器）。
+- **測試。** 單元測試在 `tests/`，用 Node 內建的 test runner 執行：`node --test tests/*.test.js`。
+  瀏覽器裡的行為沒有自動化測試，請在 PR 中描述你的手動測試步驟（哪些站台、哪些瀏覽器）。
 
 ## Commit 訊息
 

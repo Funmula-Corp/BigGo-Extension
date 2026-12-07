@@ -178,6 +178,15 @@ export function arrayBufferToBase64(arrayBuffer) {
  */
 export const IMAGE_SEARCH_UPLOAD_URL = "https://biggo.com.tw/api/v1/spa/app/imagesearch"
 
+/**
+ * 這個歷史價格 id 是不是這件商品底下的規格。多規格商品（不同顏色、容量…）每個規格有自己的歷史價格，
+ * id 的格式是「nindex-商品 id-規格」
+ */
+export function isSpecOf(spec, nindex, id) {
+  const prefix = `${nindex}-${id}-`
+  return typeof spec === "string" && spec.length > prefix.length && spec.startsWith(prefix)
+}
+
 export function base64ToArrayBuffer(base64) {
   const binaryString = atob(base64)
   const len = binaryString.length

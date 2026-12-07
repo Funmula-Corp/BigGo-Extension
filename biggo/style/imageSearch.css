@@ -7,15 +7,56 @@
   box-sizing: border-box;
 }
 
+/* 顏色都用變數，深色主題只換這一組（在檔案最後）。深色的色票跟 BigGo 網站的深色主題同一組 */
 .panel {
+  color-scheme: light;
+  --surface: #ffffff;
+  --surface-raised: #fefeff;
+  --surface-side: #f4f6f6;
+  --surface-sunken: #f6f8f8;
+  --surface-hover: #f1f4f4;
+  --skeleton: #eef1f1;
+  --text: #24343f;
+  --text-weak: #5a6b6f;
+  --text-medium: #3c4a4d;
+  --text-control: #4b4c5c;
+  --text-strong: #1c2526;
+  --accent: #00857f;
+  --accent-fill: #00857f;
+  --on-accent: #ffffff;
+  --accent-soft: #e6f6f5;
+  --accent-strong: #00655f;
+  --accent-border: #9fd9d6;
+  --border: #dde3e3;
+  --border-weak: #e8eded;
+  --border-strong: #b9c5c6;
+  --line: rgba(205, 211, 227, 0.5);
+  --line-strong: rgba(205, 211, 227, 0.9);
+  --control: rgba(205, 211, 227, 0.3);
+  --control-hover: rgba(205, 211, 227, 0.5);
+  --price: #d42d48;
+  --up: #b7103a;
+  --down: #2c8d22;
+  --icon: #6d7e98;
+  --icon-hover: #4b5b73;
+  --float: rgba(255, 255, 255, 0.94);
+  --float-hover: #eef2f6;
+  --backdrop: rgba(36, 52, 63, 0.4);
+  --mask: rgba(255, 255, 255, 0.6);
+  --shadow-menu: rgba(61, 61, 77, 0.2);
+  --shadow-control: rgba(205, 211, 227, 0.3);
+  --dialog-border: transparent;
+  --chart-axis: #6f7284;
+  --chart-hover: #f7dda1;
+  --tip: #1e1e28;
   width: min(920px, 100vw);
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #ffffff;
-  border-left: solid 1px #dde3e3;
+  background-color: var(--surface);
+  border-left: solid 1px var(--border);
   box-shadow: -8px 0 24px 0 rgba(36, 52, 63, 0.16);
-  color: #24343f;
+  color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
   font-size: 14px;
   line-height: 1.5;
@@ -41,17 +82,17 @@ button {
 }
 
 a {
-  color: #00857f;
+  color: var(--accent);
   text-decoration: none;
 }
 
 button:focus-visible, a:focus-visible {
-  outline: 2px solid #00857f;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .muted {
-  color: #5a6b6f;
+  color: var(--text-weak);
 }
 
 /* ---------- 標題列 ---------- */
@@ -61,7 +102,7 @@ button:focus-visible, a:focus-visible {
   align-items: center;
   column-gap: 10px;
   padding: 8px 8px 8px 20px;
-  border-bottom: solid 1px #e8eded;
+  border-bottom: solid 1px var(--border-weak);
 }
 
 .logo {
@@ -83,7 +124,7 @@ button:focus-visible, a:focus-visible {
 }
 
 .open-link:hover, .close:hover {
-  background-color: #f1f4f4;
+  background-color: var(--surface-hover);
 }
 
 .close {
@@ -95,7 +136,7 @@ button:focus-visible, a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #3c4a4d;
+  color: var(--text-medium);
 }
 
 /* ---------- 左邊：圖片與範圍 ---------- */
@@ -110,8 +151,8 @@ button:focus-visible, a:focus-visible {
   /* 260 的圖 + 左右各 20 的留白 + 1px 邊線 */
   width: 301px;
   padding: 20px;
-  background-color: #f4f6f6;
-  border-right: solid 1px #e8eded;
+  background-color: var(--surface-side);
+  border-right: solid 1px var(--border-weak);
   display: flex;
   flex-direction: column;
   row-gap: 16px;
@@ -124,8 +165,8 @@ button:focus-visible, a:focus-visible {
   width: 260px;
   height: 260px;
   border-radius: 8px;
-  background-color: #ffffff;
-  border: solid 1px #dde3e3;
+  background-color: var(--surface);
+  border: solid 1px var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -148,7 +189,7 @@ button:focus-visible, a:focus-visible {
 
 .crop {
   position: absolute;
-  border: solid 2px #00857f;
+  border: solid 2px var(--accent);
   border-radius: 4px;
   /* 框外面蓋一層淡淡的陰影，看得出選了哪一塊 */
   box-shadow: 0 0 0 2000px rgba(36, 52, 63, 0.28);
@@ -162,7 +203,7 @@ button:focus-visible, a:focus-visible {
   height: 14px;
   border-radius: 50%;
   background-color: #ffffff;
-  border: solid 2px #00857f;
+  border: solid 2px var(--accent);
   touch-action: none;
 }
 
@@ -177,7 +218,7 @@ button:focus-visible, a:focus-visible {
 
 .hint {
   font-size: 13px;
-  color: #5a6b6f;
+  color: var(--text-weak);
   margin-bottom: 8px;
 }
 
@@ -191,31 +232,31 @@ button:focus-visible, a:focus-visible {
   min-height: 36px;
   padding: 0 14px;
   font-size: 13px;
-  background-color: #ffffff;
+  background-color: var(--surface);
 }
 
 .chips button {
-  border: solid 1px #b9c5c6;
+  border: solid 1px var(--border-strong);
   border-radius: 8px;
 }
 
 .chips button.on, .seg button.on {
-  background-color: #00857f;
-  border-color: #00857f;
-  color: #ffffff;
+  background-color: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 .current {
   margin-top: auto;
   padding: 12px;
   border-radius: 8px;
-  background-color: #ffffff;
-  border: solid 1px #dde3e3;
+  background-color: var(--surface);
+  border: solid 1px var(--border);
 }
 
 .current-label {
   font-size: 12px;
-  color: #5a6b6f;
+  color: var(--text-weak);
 }
 
 .current-price {
@@ -226,7 +267,9 @@ button:focus-visible, a:focus-visible {
 /* ---------- 右邊：結果 ---------- */
 .main {
   flex: 1;
+  /* 兩個都要：寬視窗時 .body 是橫排（min-width），窄視窗改直排（min-height），少了結果清單就不會捲 */
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -242,7 +285,7 @@ button:focus-visible, a:focus-visible {
 
 .seg {
   display: flex;
-  border: solid 1px #b9c5c6;
+  border: solid 1px var(--border-strong);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -252,7 +295,7 @@ button:focus-visible, a:focus-visible {
 }
 
 .seg button + button {
-  border-left: solid 1px #b9c5c6;
+  border-left: solid 1px var(--border-strong);
 }
 
 .scroll {
@@ -278,7 +321,7 @@ button:focus-visible, a:focus-visible {
 .skeleton {
   height: 250px;
   border-radius: 8px;
-  background-color: #eef1f1;
+  background-color: var(--skeleton);
 }
 
 .card-wrap {
@@ -292,19 +335,19 @@ button:focus-visible, a:focus-visible {
   row-gap: 6px;
   padding: 10px;
   border-radius: 8px;
-  border: solid 1px #e8eded;
-  color: #24343f;
+  border: solid 1px var(--border-weak);
+  color: var(--text);
 }
 
 .card:hover {
-  border-color: #9fd9d6;
+  border-color: var(--accent-border);
   box-shadow: 0 3px 8px 0 rgba(36, 52, 63, 0.1);
 }
 
 .card-img {
   height: 150px;
   border-radius: 6px;
-  background-color: #f6f8f8;
+  background-color: var(--surface-sunken);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -338,15 +381,15 @@ button:focus-visible, a:focus-visible {
 .amount {
   font-size: 17px;
   font-weight: bold;
-  color: #d42d48;
+  color: var(--price);
 }
 
 .cheaper {
   flex: none;
   padding: 2px 5px;
   border-radius: 3px;
-  background-color: #e6f6f5;
-  color: #00655f;
+  background-color: var(--accent-soft);
+  color: var(--accent-strong);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -356,7 +399,7 @@ button:focus-visible, a:focus-visible {
   align-items: center;
   column-gap: 4px;
   font-size: 12px;
-  color: #5a6b6f;
+  color: var(--text-weak);
   min-height: 18px;
 }
 
@@ -382,7 +425,7 @@ button:focus-visible, a:focus-visible {
 
 .see-all {
   margin-top: 16px;
-  border: solid 1px #00857f;
+  border: solid 1px var(--accent);
 }
 
 .report-link {
@@ -393,18 +436,18 @@ button:focus-visible, a:focus-visible {
   padding: 0 12px;
   box-sizing: border-box;
   line-height: 44px;
-  color: #55666a;
+  color: var(--text-weak);
   font-size: 13px;
   text-decoration: underline;
   cursor: pointer;
 }
 
 .report-link:hover {
-  color: #1c2526;
+  color: var(--text-strong);
 }
 
 .report-link:focus-visible {
-  outline: 2px solid #00857f;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -428,17 +471,17 @@ button:focus-visible, a:focus-visible {
 .primary {
   min-width: 220px;
   border: 0;
-  background-color: #00857f;
-  color: #ffffff;
+  background-color: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 .secondary {
   min-width: 220px;
-  border: solid 1px #b9c5c6;
+  border: solid 1px var(--border-strong);
 }
 
 /* ---------- 歷史價格（PriceHistory.svelte） ---------- */
-/* 疊在卡片圖片的左下角：卡片 padding 10、圖片高 150 */
+/* 疊在卡片圖片的左下角：卡片 padding 10、圖片高 150。圖示跟 BigGo 網站的歷史價格按鈕同一組 */
 .history-btn {
   position: absolute;
   left: 16px;
@@ -446,10 +489,10 @@ button:focus-visible, a:focus-visible {
   width: 36px;
   height: 36px;
   padding: 0;
-  border: solid 1px #dde3e3;
+  border: solid 1px var(--border);
   border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.94);
-  color: #00857f;
+  background-color: var(--float);
+  color: var(--icon);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -457,8 +500,9 @@ button:focus-visible, a:focus-visible {
 }
 
 .history-btn:hover {
-  background-color: #e6f6f5;
-  border-color: #9fd9d6;
+  background-color: var(--float-hover);
+  border-color: var(--border-strong);
+  color: var(--icon-hover);
 }
 
 .panel {
@@ -470,19 +514,21 @@ button:focus-visible, a:focus-visible {
   inset: 0;
   z-index: 1;
   padding: 16px;
-  background-color: rgba(36, 52, 63, 0.4);
+  background-color: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+/* 尺寸和排版跟 BigGo 網站的歷史價格視窗一樣：740 × 496，左半圖表、右半明細 */
 .history {
-  width: min(720px, 100%);
-  max-height: 100%;
+  width: min(740px, 100%);
+  height: min(496px, 100%);
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  background-color: #ffffff;
+  border: solid 1px var(--dialog-border);
+  border-radius: 10px;
+  background-color: var(--surface);
   box-shadow: 0 8px 32px 0 rgba(36, 52, 63, 0.28);
   outline: none;
   overflow: hidden;
@@ -492,21 +538,22 @@ button:focus-visible, a:focus-visible {
   flex: none;
   display: flex;
   align-items: center;
-  column-gap: 8px;
-  padding: 14px 20px;
-  border-bottom: solid 1px #e8eded;
+  padding: 13px 15px;
+  border-bottom: solid 1px var(--border);
 }
 
 .history-store {
   flex: none;
-  height: 16px;
+  height: 14px;
+  margin-right: 7px;
 }
 
 .history-store-name {
   flex: none;
   max-width: 30%;
-  font-size: 13px;
-  color: #5a6b6f;
+  padding-right: 8px;
+  font-size: 12px;
+  color: var(--text-weak);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -515,21 +562,40 @@ button:focus-visible, a:focus-visible {
 .history-title {
   flex: 1;
   min-width: 0;
-  font-weight: bold;
+  font-size: 16px;
+  line-height: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 右上角的關閉：圖示跟面板的一樣；用負的外距讓標題列維持原本的高度 */
+.history-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -5px -7px -5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-medium);
+}
+
+.history-close:hover {
+  background-color: var(--surface-hover);
+}
+
 .history-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  /* 清單只有幾列時不要被拉到跟圖表一樣高 */
-  align-items: flex-start;
-  column-gap: 16px;
-  padding: 16px 20px;
-  overflow-y: auto;
+  column-gap: 15px;
+  padding: 24px 16px;
+  overflow: hidden;
 }
 
 .history-message {
@@ -546,154 +612,438 @@ button:focus-visible, a:focus-visible {
 .history-retry {
   min-height: 36px;
   padding: 0 16px;
-  border: solid 1px #b9c5c6;
+  border: solid 1px var(--border-strong);
   border-radius: 8px;
-  background-color: #ffffff;
+  background-color: var(--surface);
 }
 
 .history-chart {
-  flex: 1.2;
+  flex: 1 1 0;
   min-width: 0;
+}
+
+/* 瀏覽器視窗很矮、視窗放不下原本的高度時：左半邊自己捲（右半邊的明細本來就會捲） */
+@media (max-height: 539px) {
+  .history-chart {
+    overflow-y: auto;
+  }
+}
+
+/* 沒有圖可以畫、但有規格選單：選單留在上面，底下整塊放訊息 */
+.history-chart.solo {
   display: flex;
   flex-direction: column;
-  row-gap: 8px;
 }
 
-.history-range {
+.history-filter {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: 10px;
 }
 
-.history-range select {
-  min-height: 32px;
-  padding: 0 8px;
-  border: solid 1px #b9c5c6;
+/* 下拉選單（HistorySelect.svelte）：chip 是期間、box 是規格 */
+.select {
+  position: relative;
+}
+
+.select.chip {
+  flex: none;
+  margin-left: auto;
+}
+
+.select.box {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* 沒有規格選單時，只標出規格名稱 */
+.spec-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-weak);
+  font-size: 14px;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-btn {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 4px;
+  max-width: 100%;
+  height: 28px;
+  padding: 6px 8px;
+  border: 0;
   border-radius: 8px;
-  background-color: #ffffff;
-  color: inherit;
-  font: inherit;
+  background-color: var(--control);
+  color: var(--text-control);
   font-size: 13px;
+  line-height: 16px;
 }
 
-/* 圖是固定座標等比例縮放：窄視窗時圖表獨佔一列會被放大，限制寬度讓刻度的字維持跟內文差不多大 */
-.history-chart svg {
-  display: block;
+.select-btn:hover {
+  background-color: var(--control-hover);
+}
+
+.select.box .select-btn {
+  padding: 3px 6px 3px 8px;
+  border: solid 1px var(--border);
+  border-radius: 5px;
+  background-color: transparent;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.select.box .select-btn:hover {
+  background-color: var(--control);
+}
+
+.select-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-btn .chevron {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.select-btn .chevron.open {
+  transform: rotateX(180deg);
+}
+
+.select-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 2;
+  border-radius: 6px;
+  background-color: var(--surface-raised);
+  box-shadow: 0 8px 32px 0 var(--shadow-menu);
+  outline: none;
+}
+
+.select.chip .select-menu {
+  right: 0;
+  min-width: 100%;
+  padding: 8px 0;
+}
+
+/* 規格可能很多、名稱很長：固定寬度、超過高度就捲 */
+.select.box .select-menu {
+  left: 0;
+  width: 300px;
+  max-width: calc(100vw - 64px);
+  max-height: 192px;
+  overflow-y: auto;
+}
+
+.select-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
   width: 100%;
-  max-width: 420px;
-  height: auto;
-  margin: 0 auto;
+  min-height: 33px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text-control);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
 }
 
-.history-chart .grid-line {
-  stroke: #e8eded;
+.select.box .select-menu button {
+  padding: 10px 12px;
+  border-bottom: solid 1px var(--line);
+}
+
+.select-menu button:hover, .select-menu button:focus-visible {
+  background-color: var(--control);
+  outline-offset: -2px;
+}
+
+.option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.option-note {
+  flex: none;
+  font-weight: 600;
+}
+
+.select.box [aria-checked="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.select-menu .check {
+  flex: none;
+  color: #00bdc2;
+}
+
+/* 換規格讀取中：圖表留著，上面蓋一層 */
+.history-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--mask);
+}
+
+.spinner {
+  width: 36px;
+  height: 36px;
+  border: solid 3px var(--line-strong);
+  border-top-color: #00c5c7;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 圖表照這一塊實際的大小畫（元件裡量），所以高度在這裡定 */
+.history-plot {
+  position: relative;
+  height: 256px;
+  margin-bottom: 8px;
+  display: flex;
+  touch-action: pan-y;
+}
+
+.history-plot svg {
+  position: relative;
+  display: block;
+}
+
+/* 線底下的漸層：元件把它裁成跟線一樣的階梯形 */
+.history-plot .area {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  background-image: linear-gradient(rgba(0, 217, 219, 0.5), rgba(0, 217, 219, 0));
+  pointer-events: none;
+}
+
+.history-plot .watermark {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  height: 22px;
+  pointer-events: none;
+}
+
+.history-plot .grid-line {
+  stroke: var(--line);
   stroke-width: 1;
 }
 
-.history-chart .axis {
-  fill: #5a6b6f;
-  font-size: 11px;
+.history-plot .tick {
+  stroke: var(--line-strong);
+  stroke-width: 1;
 }
 
-.history-chart .line {
+.history-plot .axis {
+  fill: var(--chart-axis);
+  font-size: 13px;
+}
+
+.history-plot .line {
   fill: none;
-  stroke: #00857f;
+  stroke: #00c5c7;
   stroke-width: 2;
-  stroke-linejoin: round;
 }
 
-.history-chart .area {
-  fill: rgba(0, 133, 127, 0.1);
+.history-plot .hover-line {
+  stroke: var(--chart-hover);
+  stroke-width: 2;
+}
+
+.history-plot .hover-halo {
+  fill: rgba(0, 197, 199, 0.1);
+}
+
+.history-plot .hover-dot {
+  fill: #00c5c7;
+}
+
+/* 指到的那個點的價格和時間 */
+.tip {
+  position: absolute;
+  padding: 7px 11px;
+  border-radius: 6px;
+  background-color: var(--tip);
+  color: #fefeff;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tip.at-right {
+  transform: translate(22px, -50%);
+}
+
+.tip.at-left {
+  transform: translate(calc(-100% - 22px), -50%);
+}
+
+.tip::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  border-style: solid;
+  border-color: transparent;
+}
+
+.tip.at-right::after {
+  left: -9px;
+  border-width: 6px 10px 6px 0;
+  border-right-color: var(--tip);
+}
+
+.tip.at-left::after {
+  right: -9px;
+  border-width: 6px 0 6px 10px;
+  border-left-color: var(--tip);
+}
+
+.tip-price {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.tip-date {
+  font-size: 12px;
+  line-height: 15px;
 }
 
 .history-stats {
   display: flex;
-  column-gap: 24px;
-  padding-top: 8px;
-  border-top: solid 1px #e8eded;
+  height: 40px;
+  font-size: 12px;
+  line-height: 20px;
 }
 
-.stat-label {
-  font-size: 12px;
-  color: #5a6b6f;
+.history-stats .stat {
+  flex: 1;
+  min-width: 0;
+}
+
+.stat-separator {
+  flex: none;
+  width: 1px;
+  margin: 0 20px;
+  background-color: var(--line);
 }
 
 .stat-value {
-  font-size: 17px;
-  font-weight: bold;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .up {
-  color: #d42d48;
+  color: var(--up);
 }
 
 .down {
-  color: #0f7b3e;
+  color: var(--down);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .history-list {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
-  max-height: 300px;
   margin: 0;
   padding: 0;
   list-style: none;
   overflow-y: auto;
-  border: solid 1px #e8eded;
-  border-radius: 8px;
 }
 
 .history-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 64px;
+  grid-template-columns: 40% 32% 28%;
   align-items: center;
-  column-gap: 8px;
-  padding: 8px 12px;
-  font-size: 13px;
+  height: 40px;
+  border-bottom: solid 1px var(--line);
   font-variant-numeric: tabular-nums;
 }
 
-.history-list li + li {
-  border-top: solid 1px #f1f4f4;
-}
-
 .history-list .when {
-  color: #5a6b6f;
+  font-size: 14px;
+  color: var(--text-weak);
+  text-align: center;
 }
 
 .history-list .price {
-  font-weight: bold;
+  padding-right: 2px;
+  font-size: 16px;
+  font-weight: 600;
   text-align: right;
+  white-space: nowrap;
 }
 
 .history-list .diff {
-  font-size: 12px;
-  color: #5a6b6f;
+  display: flex;
+  align-items: center;
+  column-gap: 2px;
+  padding-left: 4px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
-.history-list .diff.up {
-  color: #d42d48;
-}
-
-.history-list .diff.down {
-  color: #0f7b3e;
+.history-list .diff svg, .history-list .no-arrow {
+  flex: none;
+  width: 12px;
+  height: 12px;
 }
 
 .history-foot {
   flex: none;
   display: flex;
   justify-content: flex-end;
-  column-gap: 8px;
-  padding: 12px 20px;
-  border-top: solid 1px #e8eded;
+  column-gap: 14px;
+  padding: 12px 15px;
+  border-top: solid 1px var(--border);
 }
 
 .history-foot .primary, .history-foot .secondary {
-  min-width: 120px;
-  background-color: #ffffff;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: normal;
+  line-height: 22px;
 }
 
 .history-foot .primary {
-  background-color: #00857f;
+  box-shadow: 0 3px 7px 0 rgba(0, 133, 127, 0.36);
+}
+
+.history-foot .secondary {
+  border-color: var(--border);
+  background-color: var(--surface-raised);
+  color: var(--text-control);
+  box-shadow: 0 3px 7px 0 var(--shadow-control);
 }
 
 /* ---------- 視窗不夠寬：面板佔滿，圖片縮到上面一列 ---------- */
@@ -719,7 +1069,7 @@ button:focus-visible, a:focus-visible {
     column-gap: 16px;
     padding: 12px 20px;
     border-right: 0;
-    border-bottom: solid 1px #e8eded;
+    border-bottom: solid 1px var(--border-weak);
     overflow: visible;
   }
 
@@ -738,19 +1088,80 @@ button:focus-visible, a:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .history-body {
-    flex-direction: column;
-    /* 直排時圖表和清單要撐滿寬度 */
-    align-items: stretch;
-    row-gap: 16px;
+  /* 跟 BigGo 網站的手機版一樣：圖表在上、明細在下，整個內容一起捲 */
+  .history {
+    height: auto;
+    max-height: 100%;
   }
 
-  .history-list {
-    max-height: none;
+  .history-body {
+    flex-direction: column;
+    padding: 15px;
+    overflow-y: auto;
+  }
+
+  .history-chart, .history-list {
+    flex: none;
     overflow-y: visible;
+  }
+
+  .history-chart {
+    padding-bottom: 15px;
+    border-bottom: solid 1px var(--border);
+  }
+
+  .history-plot {
+    height: 200px;
   }
 
   .current {
     display: none;
+  }
+}
+
+/* ---------- 深色主題：跟著系統（瀏覽器）的深色設定 ---------- */
+@media (prefers-color-scheme: dark) {
+  .panel {
+    color-scheme: dark;
+    /* 捲軸也要是深色的（有的系統不會跟著 color-scheme 換） */
+    scrollbar-color: #5a5b6b transparent;
+    --surface: #15171d;
+    --surface-raised: #262633;
+    --surface-side: #1e1e28;
+    --surface-sunken: #262633;
+    --surface-hover: #262633;
+    --skeleton: #2e2e3e;
+    --text: #f6f8fd;
+    --text-weak: #cdd3e3;
+    --text-medium: #cdd3e3;
+    --text-control: #cdd3e3;
+    --text-strong: #ffffff;
+    --accent: #6dcdd1;
+    --accent-fill: #09828b;
+    --accent-soft: #104349;
+    --accent-strong: #6dcdd1;
+    --accent-border: #0e595f;
+    --border: #3d3d4d;
+    --border-weak: #2e2e3e;
+    --border-strong: #5a5b6b;
+    --line: rgba(61, 61, 77, 0.7);
+    --line-strong: #3d3d4d;
+    --control: rgba(61, 61, 77, 0.5);
+    --control-hover: rgba(61, 61, 77, 0.9);
+    --price: #f96c8f;
+    --up: #f96c8f;
+    --down: #66b55c;
+    --icon: #b0b5c5;
+    --icon-hover: #dce2f2;
+    --float: rgba(38, 38, 51, 0.94);
+    --float-hover: #2e2e3e;
+    --backdrop: rgba(0, 0, 0, 0.6);
+    --mask: rgba(21, 23, 29, 0.6);
+    --shadow-menu: rgba(13, 15, 18, 0.7);
+    --shadow-control: rgba(13, 15, 18, 0.5);
+    --dialog-border: #3d3d4d;
+    --chart-axis: #b0b5c5;
+    --chart-hover: #b37d00;
+    --tip: #0d0f12;
   }
 }

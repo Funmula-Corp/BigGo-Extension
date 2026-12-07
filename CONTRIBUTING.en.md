@@ -80,8 +80,9 @@ code consistent with the surrounding files.
   frontend communicate through the Bridge message-passing layer. Read
   [`docs/workflow-content-message.md`](./docs/workflow-content-message.md)
   before touching cross-context code.
-- **No test framework is configured yet.** Please describe manual testing steps
-  in your PR (which sites, which browsers).
+- **Tests.** Unit tests live in `tests/` and run with Node's built-in test runner:
+  `node --test tests/*.test.js`. Behavior in the browser has no automated tests, so
+  please describe manual testing steps in your PR (which sites, which browsers).
 
 ## Commit messages
 
