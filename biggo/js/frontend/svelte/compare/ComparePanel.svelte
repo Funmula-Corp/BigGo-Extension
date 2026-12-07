@@ -125,6 +125,8 @@
   let showList = $derived(!!active && (phase === "results" || !!active.ai))
 
   const numberFormat = new Intl.NumberFormat("en-US")
+  // 有小數的價差（美金、新幣這些有分的幣別）固定兩位：$0.50，不寫成 $0.5
+  const centsFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   function price(value) {
     const n = toPrice(value)
     return Number.isFinite(n) ? numberFormat.format(n) : ""
@@ -179,10 +181,12 @@
     if (item.symbol && current?.symbol && item.symbol !== current.symbol) return null
     const n = toPrice(item.price)
     if (!(n > 0)) return null
-    const d = Math.round(n - baseline)
-    const amount = `${item.symbol || current?.symbol || ""}${numberFormat.format(Math.abs(d))}`
-    if (d > 0) return { cls: "pricier", text: fill(text.pricier, amount) }
-    if (d < 0) return { cls: "cheaper", text: fill(text.cheaper_by, amount) }
+    // 用「分」來算：不能四捨五入到整數（有分的幣別差 $0.50 會變成同價），也避開小數相減的誤差（20.49 - 19.99）
+    const cents = Math.round(n * 100) - Math.round(baseline * 100)
+    const abs = Math.abs(cents) / 100
+    const amount = `${item.symbol || current?.symbol || ""}${Number.isInteger(abs) ? numberFormat.format(abs) : centsFormat.format(abs)}`
+    if (cents > 0) return { cls: "pricier", text: fill(text.pricier, amount) }
+    if (cents < 0) return { cls: "cheaper", text: fill(text.cheaper_by, amount) }
     return { cls: "", text: text.same_price }
   }
 

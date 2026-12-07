@@ -11,13 +11,12 @@
  */
 
 import { isBiggoHost } from "../../../core/shared/regionDomain.js"
-
-const SLUG = /^[a-z0-9_]{1,60}$/
+import { NINDEX } from "../../../libs/compareChat.js"
 
 /** item:<nindex>/<id> 拆開；格式不對回 null */
 export function parseItemHref(href) {
   const m = /^item:([^/\s]+)\/(\S+)$/.exec(href)
-  if (!m || !SLUG.test(m[1])) return null
+  if (!m || !NINDEX.test(m[1])) return null
   try {
     const id = decodeURIComponent(m[2])
     return id ? { nindex: m[1], id } : null

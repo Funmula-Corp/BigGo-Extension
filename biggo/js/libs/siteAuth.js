@@ -218,6 +218,11 @@ try {
   })
 } catch(e) {}
 
+/** 剛確認帳號中心是登入的（使用者從登入視窗回來）：不用等冷卻，下一個請求就換新 */
+export function resetRefreshCooldown() {
+  refreshFailedAt = 0
+}
+
 async function refresh(deadline, rejected) {
   if(Date.now() - refreshFailedAt < REFRESH_FAIL_COOLDOWN_MS) {
     return false

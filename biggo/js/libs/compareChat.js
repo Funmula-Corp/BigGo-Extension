@@ -67,6 +67,11 @@ export const STREAM_EVENTS = ["start", "delta", "tool_calls", "tool_result", "pr
 export const END_EVENTS = ["done", "error", "http_error", "no_login"]
 
 const SLUG = /^[a-z0-9_]{1,60}$/
+/**
+ * nindex（{region}_{type}_{name}）。網站名稱除了英數字、底線，還有 - 和 .（例如 tw_pec_rakuraku-jp、tw_bid_seller.pcstore）。
+ * 回覆裡的 item: 連結（chatMarkdown.js）也用這個認
+ */
+export const NINDEX = /^[a-z]{2,5}_[a-z0-9]+_[a-z0-9_.-]{1,50}$/
 const HEX = /^[0-9a-f]{8,64}$/
 const SESSION = /^[0-9a-zA-Z-]{8,64}$/
 const MATCHES = ["same", "variant", "unrelated"]
@@ -97,7 +102,7 @@ function chatItem(item) {
   const nindex = str(item.nindex, 60)
   const id = str(item.id, 200)
   const title = str(item.title, 300)
-  if (!SLUG.test(nindex) || !id || !title) return null
+  if (!NINDEX.test(nindex) || !id || !title) return null
   return compact({
     nindex,
     id,

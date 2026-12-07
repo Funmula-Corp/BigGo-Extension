@@ -75,6 +75,19 @@ test('item links round-trip through itemKey', () => {
   assert.equal(parseItemHref('https://evil.test/'), null)
 })
 
+test('nindexes with - and . (real site names) are kept', () => {
+  const names = ['tw_pec_rakuraku-jp', 'tw_bid_seller.pcstore', 'thai_pec_se-ed']
+  const items = names.map((nindex, i) => ({ nindex, id: String(i), title: `item ${i}` }))
+  const body = chatRequest({ message: 'hi', context: { preset: { id: 'p', items } } }, { product, page })
+  assert.deepEqual(body.context.preset.items.map(item => item.nindex), names)
+  for (const nindex of names) {
+    assert.deepEqual(parseItemHref(`item:${itemKey(nindex, 'a1')}`), { nindex, id: 'a1' }, nindex)
+  }
+  for (const nindex of ['evil', 'tw_ec', 'TW_ec_momo', 'tw_ec_mo mo', 'tw_ec_']) {
+    assert.equal(parseItemHref(`item:${nindex}/1`), null, nindex)
+  }
+})
+
 test('item links with parentheses in the id', () => {
   // encodeURIComponent 不編括號：itemKey 自己編，連結才不會在 ) 斷掉
   assert.equal(itemKey('tw_ec_momo', 'a(b)'), 'tw_ec_momo/a%28b%29')

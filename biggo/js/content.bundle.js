@@ -245,7 +245,10 @@ async function bindRuntimeListener() {
 
     if(request.type === "login_success") {
       onLoginSuccess(location.host.includes("biggo"))
-      // 比價面板停在「需要登入」的話重新比價
+    }
+
+    // 登入同步完成（每個分頁都會收到，原本就登入、token 沒變的也有）：比價面板停在「需要登入」的話重新比價
+    if(request.type === "login_synced") {
       comparePanel.loginDone()
     }
 

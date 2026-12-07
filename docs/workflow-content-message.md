@@ -32,7 +32,8 @@ content.bundle.js IIFE
   │    └─ chrome.runtime.onMessage.addListener()
   │         處理 background → content 訊息：
   │         ├─ store_detail → FrontendSender.send("open_store_detail")
-  │         └─ login_success → onLoginSuccess()
+  │         ├─ login_success → onLoginSuccess()（剛登入，只送使用中的分頁）
+  │         └─ login_synced → comparePanel.loginDone()（登入同步完成，每個分頁都送；原本就登入、token 沒變的也有）
   │
   └─ onceTrigger(buildPageFeature)
        └─ 頁面可見後執行一次
@@ -178,7 +179,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `is_ready` | 問前端程式是否已載入（以圖搜尋、一鍵比價面板，`FrontendSender.post`） |
 | `open_compare` | 開一鍵比價面板（價格歷史面板底部的「一鍵比價」，`content/comparePanel.js`） |
 | `close_compare` | 關一鍵比價面板（SPA 換商品時） |
-| `compare_login_done` | 登入完成（`login_success`）：比價面板停在「需要登入」時重新比價；條件重搜要登入的，還停在同一組就再送一次 |
+| `compare_login_done` | 登入同步完成（`login_synced`）：比價面板停在「需要登入」時重新比價；條件重搜要登入的，還停在同一組就再送一次 |
 | `compare_chat_event` | AI 助理這一輪的事件（`{turn, event}`），內容腳本從 port 收到就轉給面板 |
 
 ### Frontend → Content（content.listener.js）

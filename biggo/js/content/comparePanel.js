@@ -232,7 +232,7 @@ function listen() {
     port.postMessage(body)
     reply({ ok: true })
   })
-  // 服務回 401（沒登入）時面板上的「登入 BigGo」。登入完成會收到 login_success（loginDone）。
+  // 服務回 401（沒登入）時面板上的「登入 BigGo」。登入同步完成會收到 login_synced（loginDone），原本就登入的也會。
   // 頁面上的腳本也能送這個訊息，所以只在服務回了「要登入」之後才開登入視窗，幾秒內只開一次，登入完成前最多開 LOGIN_MAX 次
   rev.onMessage("compare_login", () => {
     const now = Date.now()
@@ -275,7 +275,11 @@ export async function open() {
   return true
 }
 
-/** 登入完成（背景頁送的 login_success）：面板開過的話通知它，停在「需要登入」時會重新比價 */
+/**
+ * 登入同步完成（背景頁送的 login_synced）：面板開過的話通知它，停在「需要登入」時會重新比價。
+ * 外掛原本就登入、token 沒變的也會送（比價服務的 session 過期，使用者按「登入 BigGo」馬上被導回來），
+ * 不然面板會一直停在「需要登入」，按到 LOGIN_MAX 次之後按鈕就沒反應
+ */
 export function loginDone() {
   compareLoginAsked = false
   chatLoginAsked = false
