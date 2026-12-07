@@ -210,11 +210,14 @@
     return out.slice(0, MAX_CONDITIONS)
   }
 
-  /** 條件列的 chip。AI 重新搜尋的那一組本來只有關鍵字：沒有其他條件時把關鍵字當成一個拿不掉的 chip */
+  /**
+   * 條件列的 chip。AI 重新搜尋的那一組本來只有關鍵字：沒有其他條件時把關鍵字當成一個 chip，
+   * 它的叉叉是「不看這一組」（closeAiSet），不是拿掉條件重搜
+   */
   function setConditions(preset) {
     const chips = conditionChips(preset)
     const query = plain(preset.query)
-    if (preset.ai && chips.length === 0 && query) return [{ id: "query", text: query, fixed: true }]
+    if (preset.ai && chips.length === 0 && query) return [{ id: "query", text: query, closesSet: true }]
     return chips
   }
 
@@ -746,6 +749,20 @@
     if (scrollEl) scrollEl.scrollTop = 0
   }
 
+  /** AI 搜尋那一組的關鍵字 chip 按了叉叉：右邊切回原本選的比價組。聊天裡那張卡片還在，點了可以再看 */
+  async function closeAiSet() {
+    if (activeAi < 0 || refiningId) return
+    ga("price_compare", "assistant_set_close", aiSets[activeAi]?.id || "")
+    activeAi = -1
+    refineText = ""
+    refineError = ""
+    if (scrollEl) scrollEl.scrollTop = 0
+    // 叉叉跟著 chip 一起消失，焦點移到切回去的那一組的分頁（比價沒有結果時沒有分頁，就留在面板上）
+    await tick()
+    const tab = phase === "results" ? tabsEl?.querySelectorAll("[role=tab]")[activeIndex] : null
+    ;(tab || panelEl)?.focus()
+  }
+
   /** 右邊切到 AI 重新搜尋的某一組 */
   function selectAi(index) {
     if (index === activeAi || !aiSets[index]) return
@@ -1037,9 +1054,9 @@
             <form class="refine" class:busy={refining} aria-label={text.refine_label} onsubmit={submitRefine} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
               <span class="refine-icon">{@render icon("filter", 16)}</span>
               {#each conditions as condition (condition.id)}
-                <span class="cond" class:fixed={condition.fixed}>
+                <span class="cond">
                   <span class="cond-text" title={condition.text}>{condition.text}</span>
-                  {#if !condition.fixed}<button type="button" class="cond-remove" disabled={refining} aria-label={fill(text.refine_remove, condition.text)} title={fill(text.refine_remove, condition.text)} onclick={() => removeCondition(condition.id)}>{@render icon("close", 10)}</button>{/if}
+                  <button type="button" class="cond-remove" disabled={refining} aria-label={fill(text.refine_remove, condition.text)} title={fill(text.refine_remove, condition.text)} onclick={() => condition.closesSet ? closeAiSet() : removeCondition(condition.id)}>{@render icon("close", 10)}</button>
                 </span>
               {/each}
               <input
@@ -1055,6 +1072,8 @@
             </form>
             {#if refineError}<div class="refine-msg" role="alert">{refineError}</div>{/if}
             <div class="filters-row">
+              <!-- 列表有幾筆：篩選之後的，跟左邊卡片上的數字一樣（目前這件不算） -->
+              <span class="list-count">{fill(text.count, shown.length)}</span>
               <div class="filters">
                 {#if hasStockInfo}
                   <button type="button" class="filter" class:on={hideOutOfStock} aria-pressed={hideOutOfStock}
