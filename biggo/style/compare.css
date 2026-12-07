@@ -7,8 +7,13 @@
   box-sizing: border-box;
 }
 
+/* 顏色都用變數，深色主題只換這一組（在檔案最後）。深色的色票跟 BigGo 網站的深色主題同一組（同 imageSearch.css） */
 .panel {
+  color-scheme: light;
+  /* --teal 是字、框線、圖示用的；--teal-fill 是按鈕底色（深色主題時兩個不一樣：字要亮、底要暗） */
   --teal: #00857f;
+  --teal-fill: #00857f;
+  --on-teal: #ffffff;
   /* 淺綠底上的字用深一點的綠，對比才夠 */
   --teal-strong: #006b66;
   --teal-soft: #e1f4f2;
@@ -19,15 +24,45 @@
   --line: #e3e8f0;
   --line-strong: #d3dbe6;
   --wash: #f6f8fc;
+  /* 面板本身、上面的卡片（對話泡泡、比價方式、列表的每一列、輸入框） */
+  --surface: #ffffff;
+  --card: #ffffff;
+  --hover: #f1f4f7;
+  --icon-strong: #3c4a56;
+  --chip: #eceff4;
+  --code: #eef1f6;
+  --variant: #f4f6fb;
+  --send-off: #b7cbca;
+  --skeleton: #eef1f6;
+  --skeleton-hi: #f7f9fc;
+  /* 商店圖示多半是白底的，深色主題也維持白底 */
+  --logo-bg: #ffffff;
+  --warn: #a4470f;
+  --warn-soft: #fff4ec;
+  --warn-icon: #b4541a;
+  --shadow: rgba(31, 45, 58, 0.16);
+  --shadow-weak: rgba(31, 45, 58, 0.06);
+  --flash: rgba(0, 133, 127, 0.28);
+  --cond-hover: rgba(0, 107, 102, 0.12);
+  /* 沒有商店圖示時的字母徽章（6 種顏色輪流）和商品的小標籤 */
+  --tone-0-bg: #fde6ed; --tone-0: #a3123c;
+  --tone-1-bg: #ffecd9; --tone-1: #8f4300;
+  --tone-2-bg: #e8ecf2; --tone-2: #3b4a5c;
+  --tone-3-bg: #ffe6dc; --tone-3: #9c3510;
+  --tone-4-bg: #e2edff; --tone-4: #1d4b9e;
+  --tone-5-bg: #def2e8; --tone-5: #1b6542;
+  --tag-good-bg: #e0f4e6; --tag-good: #1b6537;
+  --tag-promo-bg: #fff1cc; --tag-promo: #6e4a00;
+  --tag-info-bg: #e3eeff; --tag-info: #1d4b9e;
 
   /* 左邊的對話要夠寬才讀得順，右邊的清單也不要被擠窄 */
   width: min(1160px, 100vw);
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #ffffff;
+  background-color: var(--surface);
   border-left: solid 1px var(--line-strong);
-  box-shadow: -8px 0 24px 0 rgba(31, 45, 58, 0.16);
+  box-shadow: -8px 0 24px 0 var(--shadow);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
   font-size: 14px;
@@ -85,7 +120,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .skeleton {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(90deg, #eef1f6 0%, #f7f9fc 50%, #eef1f6 100%) 0 0 / 200% 100%;
+  background: linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-hi) 50%, var(--skeleton) 100%) 0 0 / 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
@@ -127,7 +162,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 }
 
 .open-link:hover, .close:hover {
-  background-color: #f1f4f7;
+  background-color: var(--hover);
 }
 
 .close {
@@ -139,7 +174,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #3c4a56;
+  color: var(--icon-strong);
 }
 
 .body {
@@ -180,7 +215,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   border: solid 1px var(--line);
   /* 商店名稱長的時候會折成兩行，圓角不能用膠囊形 */
   border-radius: 14px;
-  background-color: #ffffff;
+  background-color: var(--card);
   color: var(--ink-2);
   font-size: 12px;
 }
@@ -221,7 +256,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   padding: 12px;
   border: solid 1px var(--line);
   border-radius: 4px 12px 12px 12px;
-  background-color: #ffffff;
+  background-color: var(--card);
 }
 
 .status {
@@ -237,7 +272,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 }
 
 .status.warn {
-  color: #a4470f;
+  color: var(--warn);
 }
 
 .intro {
@@ -270,7 +305,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   padding: 8px 10px;
   border: solid 1px var(--line-strong);
   border-radius: 8px;
-  background-color: #ffffff;
+  background-color: var(--card);
   text-align: left;
 }
 
@@ -361,10 +396,10 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   flex: 0 1 auto;
   max-width: 85%;
   padding: 8px 12px;
-  border-color: var(--teal);
+  border-color: var(--teal-fill);
   border-radius: 12px 4px 12px 12px;
-  background-color: var(--teal);
-  color: #ffffff;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -396,7 +431,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .md code {
   padding: 0 4px;
   border-radius: 4px;
-  background-color: #eef1f6;
+  background-color: var(--code);
   font-size: 12px;
 }
 
@@ -434,8 +469,8 @@ button.item-link {
   margin: 0 12px 8px;
   padding: 8px 10px;
   border-radius: 8px;
-  background-color: #fff4ec;
-  color: #a4470f;
+  background-color: var(--warn-soft);
+  color: var(--warn);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -454,8 +489,8 @@ button.item-link {
   padding: 4px 10px;
   border: 0;
   border-radius: 6px;
-  background-color: var(--teal);
-  color: #ffffff;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
   font-size: 12px;
   font-weight: bold;
 }
@@ -482,7 +517,7 @@ button.item-link {
   padding: 4px 4px 4px 14px;
   border: solid 1px var(--line-strong);
   border-radius: 999px;
-  background-color: #ffffff;
+  background-color: var(--card);
 }
 
 .composer-box:focus-within {
@@ -515,15 +550,15 @@ button.item-link {
   height: 32px;
   border: 0;
   border-radius: 50%;
-  background-color: var(--teal);
-  color: #ffffff;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .send:disabled {
-  background-color: #b7cbca;
+  background-color: var(--send-off);
   cursor: not-allowed;
 }
 
@@ -593,7 +628,7 @@ button.item-link {
   min-height: 34px;
   padding: 0 12px;
   border: 0;
-  background-color: #ffffff;
+  background-color: var(--card);
   font-size: 12.5px;
 }
 
@@ -602,8 +637,8 @@ button.item-link {
 }
 
 .seg button.on {
-  background-color: var(--teal);
-  color: #ffffff;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
   font-weight: bold;
 }
 
@@ -618,7 +653,7 @@ button.item-link {
   padding: 5px 5px 5px 10px;
   border: solid 1px var(--line-strong);
   border-radius: 10px;
-  background-color: #ffffff;
+  background-color: var(--card);
 }
 
 .refine:focus-within {
@@ -669,7 +704,7 @@ button.item-link {
 }
 
 .cond-remove:hover {
-  background-color: rgba(0, 107, 102, 0.12);
+  background-color: var(--cond-hover);
 }
 
 .refine input {
@@ -694,7 +729,7 @@ button.item-link {
   height: 28px;
   border: 0;
   border-radius: 50%;
-  background-color: #eceff4;
+  background-color: var(--chip);
   color: var(--ink-2);
   display: flex;
   align-items: center;
@@ -707,8 +742,8 @@ button.item-link {
   height: 34px;
   border: 0;
   border-radius: 8px;
-  background-color: var(--teal);
-  color: #ffffff;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -720,7 +755,7 @@ button.item-link {
 }
 
 .refine-msg {
-  color: #a4470f;
+  color: var(--warn);
   font-size: 12px;
 }
 
@@ -767,7 +802,7 @@ button.item-link {
   padding: 0 10px;
   border: solid 1px var(--line-strong);
   border-radius: 999px;
-  background-color: #ffffff;
+  background-color: var(--card);
   color: var(--ink-2);
   font-size: 12px;
 }
@@ -809,13 +844,13 @@ button.item-link {
   padding: 12px 14px;
   border: solid 1px var(--line);
   border-radius: 12px;
-  background-color: #ffffff;
+  background-color: var(--card);
   color: inherit;
 }
 
 a.row:hover {
   border-color: var(--teal-line);
-  box-shadow: 0 2px 8px 0 rgba(31, 45, 58, 0.06);
+  box-shadow: 0 2px 8px 0 var(--shadow-weak);
 }
 
 /* 從 AI 回覆裡的連結指過來的那一列：亮一下 */
@@ -825,7 +860,7 @@ a.row:hover {
 
 .row.flash, .row.current.flash {
   border-color: var(--teal);
-  box-shadow: 0 0 0 3px rgba(0, 133, 127, 0.28);
+  box-shadow: 0 0 0 3px var(--flash);
 }
 
 /* 使用者正在看的這一件 */
@@ -836,7 +871,7 @@ a.row:hover {
 
 /* AI 標成規格不同（例如記憶體不一樣）：列出來僅供參考 */
 .row.variant {
-  background-color: #f4f6fb;
+  background-color: var(--variant);
 }
 
 .badge {
@@ -860,17 +895,17 @@ a.row:hover {
   height: 100%;
   padding: 3px;
   object-fit: contain;
-  background-color: #ffffff;
+  background-color: var(--logo-bg);
   border: solid 1px var(--line);
   border-radius: 8px;
 }
 
-.tone-0 { background-color: #fde6ed; color: #a3123c; }
-.tone-1 { background-color: #ffecd9; color: #8f4300; }
-.tone-2 { background-color: #e8ecf2; color: #3b4a5c; }
-.tone-3 { background-color: #ffe6dc; color: #9c3510; }
-.tone-4 { background-color: #e2edff; color: #1d4b9e; }
-.tone-5 { background-color: #def2e8; color: #1b6542; }
+.tone-0 { background-color: var(--tone-0-bg); color: var(--tone-0); }
+.tone-1 { background-color: var(--tone-1-bg); color: var(--tone-1); }
+.tone-2 { background-color: var(--tone-2-bg); color: var(--tone-2); }
+.tone-3 { background-color: var(--tone-3-bg); color: var(--tone-3); }
+.tone-4 { background-color: var(--tone-4-bg); color: var(--tone-4); }
+.tone-5 { background-color: var(--tone-5-bg); color: var(--tone-5); }
 
 .row-main {
   flex: 1;
@@ -911,12 +946,12 @@ a.row:hover {
   text-overflow: ellipsis;
 }
 
-.tag.muted { background-color: #eceff4; color: var(--ink-2); }
-.tag.good { background-color: #e0f4e6; color: #1b6537; }
-.tag.promo { background-color: #fff1cc; color: #6e4a00; }
-.tag.info { background-color: #e3eeff; color: #1d4b9e; }
+.tag.muted { background-color: var(--chip); color: var(--ink-2); }
+.tag.good { background-color: var(--tag-good-bg); color: var(--tag-good); }
+.tag.promo { background-color: var(--tag-promo-bg); color: var(--tag-promo); }
+.tag.info { background-color: var(--tag-info-bg); color: var(--tag-info); }
 /* 回饋：跟贈品、優惠（promo）同一個樣式 */
-.tag.cashback { background-color: #fff1cc; color: #6e4a00; }
+.tag.cashback { background-color: var(--tag-promo-bg); color: var(--tag-promo); }
 
 .row-title {
   color: var(--ink-2);
@@ -985,7 +1020,7 @@ a.row:hover {
   justify-content: center;
   border: solid 1px var(--line-strong);
   border-radius: 8px;
-  background-color: #ffffff;
+  background-color: var(--card);
   color: var(--ink);
   font-size: 12.5px;
   font-weight: bold;
@@ -1071,7 +1106,7 @@ a.row:hover .go, button.go:hover {
 }
 
 .state-message .warn-icon {
-  color: #b4541a;
+  color: var(--warn-icon);
 }
 
 .message-title {
@@ -1093,8 +1128,8 @@ a.row:hover .go, button.go:hover {
 
 .primary {
   border: 0;
-  background-color: var(--teal);
-  color: #ffffff;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
 }
 
 .secondary {
@@ -1170,5 +1205,51 @@ a.row:hover .go, button.go:hover {
     margin-left: 48px;
     margin-right: auto;
     align-items: flex-start;
+  }
+}
+
+/* ---------- 深色主題：跟著系統（瀏覽器）的深色設定，色票同 imageSearch.css ---------- */
+@media (prefers-color-scheme: dark) {
+  .panel {
+    color-scheme: dark;
+    /* 捲軸也要是深色的（有的系統不會跟著 color-scheme 換） */
+    scrollbar-color: #5a5b6b transparent;
+    --teal: #6dcdd1;
+    --teal-fill: #09828b;
+    --teal-strong: #6dcdd1;
+    --teal-soft: #104349;
+    --teal-line: #0e595f;
+    --ink: #f6f8fd;
+    --ink-2: #cdd3e3;
+    --ink-3: #9a9fb0;
+    --line: #3d3d4d;
+    --line-strong: #4a4b5c;
+    --wash: #1e1e28;
+    --surface: #15171d;
+    --card: #262633;
+    --hover: #2e2e3e;
+    --icon-strong: #dce2f2;
+    --chip: #2e2e3e;
+    --code: #2e2e3e;
+    --variant: #20222c;
+    --send-off: #2f4a4c;
+    --skeleton: #262633;
+    --skeleton-hi: #2e2e3e;
+    --warn: #f3a46b;
+    --warn-soft: #3a291c;
+    --warn-icon: #f3a46b;
+    --shadow: rgba(0, 0, 0, 0.5);
+    --shadow-weak: rgba(0, 0, 0, 0.3);
+    --flash: rgba(109, 205, 209, 0.35);
+    --cond-hover: rgba(109, 205, 209, 0.16);
+    --tone-0-bg: #4a1a2a; --tone-0: #ff9bb5;
+    --tone-1-bg: #4a2e14; --tone-1: #ffbf80;
+    --tone-2-bg: #2e3440; --tone-2: #c5cfdc;
+    --tone-3-bg: #4a2418; --tone-3: #ffab8a;
+    --tone-4-bg: #1c2c4a; --tone-4: #9cc0ff;
+    --tone-5-bg: #173a2a; --tone-5: #8fd9b2;
+    --tag-good-bg: #173a22; --tag-good: #8fd9a0;
+    --tag-promo-bg: #3d3214; --tag-promo: #f5cf6b;
+    --tag-info-bg: #1c2c4a; --tag-info: #9cc0ff;
   }
 }
