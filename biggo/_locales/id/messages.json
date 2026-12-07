@@ -640,7 +640,7 @@
 		"description": "一鍵比價面板"
 	},
 	"compare_empty_desc": {
-		"message": "Toko lain mungkin belum menjual produk ini.",
+		"message": "Produk ini mungkin sudah habis atau tidak dijual lagi di toko lain.",
 		"description": "一鍵比價面板"
 	},
 	"compare_assistant": {

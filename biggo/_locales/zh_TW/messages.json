@@ -652,7 +652,7 @@
 		"description": "一鍵比價面板"
 	},
 	"compare_empty_desc": {
-		"message": "其他賣場目前可能沒有在賣這件商品。",
+		"message": "這件商品在其他賣場可能都已下架或賣光了。",
 		"description": "一鍵比價面板"
 	},
 	"compare_assistant": {
