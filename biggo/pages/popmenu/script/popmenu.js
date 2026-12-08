@@ -283,8 +283,37 @@ function closePopup() {
   msg.send("pop", "close")
 }
 
-// 等分頁回覆「面板開好了」最多多久（內容腳本要等前端程式回應，最多 500ms，再加上查地區）
+// 等分頁回覆「面板開好了」最多多久（內容腳本要等前端程式回應，最多 500ms，再加上查地區、查商店資料）
 const OPEN_SEARCH_TIMEOUT_MS = 3000
+// 等分頁回覆「這一頁有沒有商品」最多多久：popup 的框只等 1.5 秒，要在那之前回
+const HAS_PRODUCT_TIMEOUT_MS = 1000
+
+/** popup 是在哪個分頁上開的（目前視窗的使用中分頁） */
+function activeTab() {
+  return new Promise(resolve => {
+    chrome.tabs.query({active: true, currentWindow: true}, tabs => resolve(tabs && tabs[0]))
+  })
+}
+
+/**
+ * 問目前分頁最上層的內容腳本（content.bundle.js 的 runtime.onMessage）。
+ * 新分頁、chrome:// 頁這些內容腳本跑不進去的頁面，內容腳本還沒載入（擴充功能剛更新、分頁還沒重新整理），或逾時都回 null
+ * @returns {Promise<any>}
+ */
+async function askTab(message, timeout) {
+  const tab = await activeTab()
+  if(!tab || typeof tab.id !== "number" || tab.id < 0) {
+    return null
+  }
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(null), timeout)
+    chrome.tabs.sendMessage(tab.id, message, {frameId: 0}, res => {
+      void chrome.runtime.lastError
+      clearTimeout(timer)
+      resolve(res || null)
+    })
+  })
+}
 
 /**
  * 首頁的搜尋框（has_feature 的 compare_search）：在目前分頁打開一鍵比價面板直接搜尋（content/comparePanel.js 的 openSearch）。
@@ -293,20 +322,8 @@ const OPEN_SEARCH_TIMEOUT_MS = 3000
  * @param {string} query searchQuery 整理過的關鍵字
  */
 async function openCompareSearch(query) {
-  const tab = await new Promise(resolve => {
-    chrome.tabs.query({active: true, currentWindow: true}, tabs => resolve(tabs && tabs[0]))
-  })
-  let ok = false
-  if(tab && typeof tab.id === "number" && tab.id >= 0) {
-    ok = await new Promise(resolve => {
-      const timer = setTimeout(() => resolve(false), OPEN_SEARCH_TIMEOUT_MS)
-      chrome.tabs.sendMessage(tab.id, {type: "open_compare_search", data: {query}}, {frameId: 0}, res => {
-        void chrome.runtime.lastError
-        clearTimeout(timer)
-        resolve(!!(res && res.ok))
-      })
-    })
-  }
+  const res = await askTab({type: "open_compare_search", data: {query}}, OPEN_SEARCH_TIMEOUT_MS)
+  const ok = !!(res && res.ok)
   ga("popup", "compare_search", ok ? "panel" : "biggo")
   if(ok) {
     closePopup()
@@ -316,6 +333,19 @@ async function openCompareSearch(query) {
   msg.send("util", "new_tab", {url: `https://${getRegionDomain(region)}/s/${encodeURIComponent(query)}/`})
   // 新分頁打開後 Chrome 會自己關掉 popup；Safari 不會，這裡自己關
   setTimeout(closePopup, 100)
+}
+
+/**
+ * 「一鍵搜尋當頁商品」（has_feature 的 compare_product）：在目前分頁打開這件商品的一鍵比價面板（content/comparePanel.js 的 open）。
+ * 內容腳本有回就關 popup：面板開好了，或網站的 CSP 擋掉前端程式時內容腳本已經自己改開 BigGo 搜尋（新分頁）。
+ * 沒回（內容腳本跟背景頁斷線）就留著 popup
+ */
+async function openCompareProduct() {
+  const res = await askTab({type: "open_compare_product"}, OPEN_SEARCH_TIMEOUT_MS)
+  ga("popup", "compare_product", res ? (res.ok ? "panel" : "fallback") : "no_reply")
+  if(res) {
+    closePopup()
+  }
 }
 
 window.addEventListener("load", async (e) => {
@@ -380,6 +410,26 @@ window.addEventListener("load", async (e) => {
       await openCompareSearch(query)
     } finally {
       searching = false
+    }
+  })
+  // 「一鍵搜尋當頁商品」：一樣只收這兩個框送的。框只在回 true 時顯示按鈕；回覆送回發問的框
+  ListenInternal("has_current_product", async (_data, reply, source) => {
+    if(!iframeWindows.includes(source)) {
+      return
+    }
+    const res = await askTab({type: "has_current_product"}, HAS_PRODUCT_TIMEOUT_MS)
+    reply(!!(res && res.ok))
+  }, iframeWindows)
+  let openingProduct = false
+  ListenInternal("open_compare_product", async (_data, _reply, source) => {
+    if(!iframeWindows.includes(source) || openingProduct) {
+      return
+    }
+    openingProduct = true
+    try {
+      await openCompareProduct()
+    } finally {
+      openingProduct = false
     }
   })
   document.getElementById("close").addEventListener("click", closePopup)

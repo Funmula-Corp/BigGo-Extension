@@ -245,6 +245,18 @@ async function bindRuntimeListener() {
       return true
     }
 
+    // popup 的「一鍵搜尋當頁商品」（popmenu.js）：先問這一頁認不認得出商品（認得出 popup 才顯示按鈕），按了在這個分頁開比價面板。
+    // open() 開不了面板（前端程式被 CSP 擋掉）時會自己改開 BigGo 搜尋這件商品，回 {ok: false}
+    if(request.type === "has_current_product") {
+      sendResponse({ ok: comparePanel.hasProduct() })
+      return false
+    }
+    if(request.type === "open_compare_product") {
+      comparePanel.open()
+        .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }))
+      return true
+    }
+
     if(request.type === "store_detail") {
       const {name, image, descHTML} = request.data
       FrontendSender.send("open_store_detail", {name, image, descHTML})

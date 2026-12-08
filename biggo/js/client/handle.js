@@ -28,6 +28,20 @@ function newTab(url, ...param) {
 }
 
 /**
+ * popup 的框要給 popup 本身處理的訊息：Chrome、Firefox 上框裡的頁面把訊息送給自己的視窗，由框裡的這支 content script 收到
+ *（Safari 才直接送給外層的 popup），這裡轉給外層；真正處理的是 popup 自己（popmenu.js 用同名的 handler 蓋掉這幾個）。
+ * 要回覆的由 popup 直接送回框裡的頁面（`{type: "<type>_reply"}`），這裡不回。
+ * 只送給外掛自己的頁面：BigGo 的頁面被別的網站嵌進 iframe 時，外層收不到
+ */
+function relayToPopup(type, data) {
+  if(window.parent === window) {
+    return
+  }
+  const origin = new URL(chrome.runtime.getURL("")).origin
+  window.parent.postMessage({source: "_biggo_", type, msg: data}, origin)
+}
+
+/**
  * @param {{send: (key: string, method: any, data?: any)=>void, post: (key: string, method: any, data?: any)=>Promise<any>}} msg 跟bg溝通的物件
  * @returns {Record<string, (data: any, reply: (msg: any):void)=>any}
  */
@@ -202,17 +216,21 @@ export default function(){
         "price_watch",
         // popup 的搜尋框改成在目前分頁開一鍵比價面板搜尋（open_compare_search，見下面和 popmenu.js）
         "compare_search",
+        // popup 的「一鍵搜尋當頁商品」：目前分頁是商品頁時，在那個分頁開這件商品的一鍵比價面板
+        //（has_current_product、open_compare_product，見下面和 popmenu.js）
+        "compare_product",
       ].includes(f))
     },
-    // popup 的搜尋框。Chrome、Firefox 上 popup 裡的頁面把訊息送給自己的視窗，由 iframe 裡的這支 content script 收到
-    // （Safari 才直接送給外層的 popup），這裡轉給外層；真正開面板的是 popup 自己（popmenu.js 用同名的 handler 蓋掉這個）。
-    // 只送給外掛自己的頁面：BigGo 的頁面被別的網站嵌進 iframe 時，外層收不到
+    // popup 的搜尋框：在目前分頁開一鍵比價面板搜尋
     open_compare_search(data) {
-      if(window.parent === window) {
-        return
-      }
-      const origin = new URL(chrome.runtime.getURL("")).origin
-      window.parent.postMessage({source: "_biggo_", type: "open_compare_search", msg: data}, origin)
+      relayToPopup("open_compare_search", data)
+    },
+    // popup 的「一鍵搜尋當頁商品」：目前分頁認不認得出商品（回布林值，認得出才顯示按鈕）、按了在那個分頁開比價面板
+    has_current_product(data) {
+      relayToPopup("has_current_product", data)
+    },
+    open_compare_product(data) {
+      relayToPopup("open_compare_product", data)
     },
     // popup 的商店頁（/popmenu/store.php）沒登入時的「啟用回饋」
     r_with_login(nindex) {

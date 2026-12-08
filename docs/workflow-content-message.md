@@ -32,6 +32,8 @@ content.bundle.js IIFE
   │    └─ chrome.runtime.onMessage.addListener()
   │         處理 background → content 訊息：
   │         ├─ open_compare_search → comparePanel.openSearch()（popup 的搜尋框，見「八、Popup 搜尋框」；回 {ok}）
+  │         ├─ has_current_product → 回 {ok: comparePanel.hasProduct()}（popup 的「一鍵搜尋當頁商品」，見「九」）
+  │         ├─ open_compare_product → comparePanel.open()（同上；回 {ok}）
   │         ├─ store_detail → FrontendSender.send("open_store_detail")
   │         ├─ login_success → onLoginSuccess()（剛登入，只送使用中的分頁）
   │         └─ login_synced → comparePanel.loginDone()（登入同步完成，每個分頁都送；原本就登入、token 沒變的也有）
@@ -296,3 +298,31 @@ home.php（iframe）
 - 沒有基準價格、條件列、回報問題。AI 助理的情境帶 `search`（前 20 筆、排序、價格範圍、總數），不帶 `current`、`preset`、`page`。
 - 搜尋模式跟這一頁是什麼商品無關：SPA 換網址、換商品都不關面板。從價格歷史面板按「一鍵比價」會換回商品模式，
   搜尋結果記在面板的快取裡（key 是地區＋關鍵字），同一個搜尋再開一次直接顯示。
+
+## 九、Popup「一鍵搜尋當頁商品」→ 一鍵比價面板（商品模式）
+
+popup 在商品頁上多一顆按鈕：首頁（`popmenu/home.php`）在搜尋框正下面，有返現的商店頁（`popmenu/store.php`）在最下面。
+按了在目前分頁打開這件商品的一鍵比價面板，跟價格歷史面板上的「一鍵比價」一樣。舊版外掛不認得，所以先問 feature flag；
+框跟 popup 之間的轉送跟「八」一樣（Chrome、Firefox 由框裡的 `client/handle.js` 轉給外層，Safari 框裡的頁面直接送）。
+
+```
+home.php／store.php（iframe）
+  ├─ has_feature("compare_product")（client/handle.js）
+  │    └─ false 或逾時 → 不顯示按鈕
+  ├─ has_current_product（BigGo.post，要回覆）
+  │    └─ popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的）
+  │         ├─ chrome.tabs.sendMessage(使用中的分頁, {type: "has_current_product"}, {frameId: 0})
+  │         │    └─ content.bundle.js → {ok: comparePanel.hasProduct()}（認得出這一頁的商品）
+  │         └─ 回覆 true／false 送回發問的框（{type: "has_current_product_reply", msg}）；
+  │            分頁沒回（沒有內容腳本）或 1 秒逾時是 false。框只等 1.5 秒，沒回或不是 true 就不顯示按鈕
+  └─ open_compare_product（BigGo.send，不用回覆）
+       └─ popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的，同時只跑一個）→ openCompareProduct()
+            ├─ chrome.tabs.sendMessage(使用中的分頁, {type: "open_compare_product"}, {frameId: 0})
+            │    └─ content.bundle.js → comparePanel.open()
+            │         ├─ 開好面板回 {ok: true}
+            │         └─ 前端程式被 CSP 擋掉：內容腳本自己開 BigGo 搜尋這件商品（新分頁），回 {ok: false}
+            ├─ 有回就關 popup
+            └─ 3 秒沒回（內容腳本跟背景頁斷線）→ popup 留著
+```
+
+比價本身（打 LLM）的節流跟價格歷史面板開的一樣：同一件商品已經在比或比好了，面板不會重來。
