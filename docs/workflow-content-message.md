@@ -259,8 +259,11 @@ popup 首頁（extension.biggo.com 的 `popmenu/home.php`，放在 `pages/popmen
 home.php（iframe）
   ├─ has_feature("compare_search")（biggo.internal，client/handle.js）
   │    └─ false 或逾時 → 照舊 new_tab BigGo 搜尋頁
-  └─ open_compare_search {query}（只有 popup 接：popmenu.js 的 ListenInternal，只收 popup 自己的 iframe 送的）
-       └─ popmenu.js openCompareSearch(query)
+  └─ open_compare_search {query}
+       │    Chrome、Firefox：頁面送給自己的視窗，框裡的 biggo.internal.listener（client/handle.js）轉給外層 popup
+       │    （window.parent.postMessage，targetOrigin 是外掛自己的 origin；不在框裡就不轉）
+       │    Safari：頁面直接送給外層 popup
+       └─ popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的）→ openCompareSearch(query)
             ├─ chrome.tabs.sendMessage(使用中的分頁, {type: "open_compare_search", data: {query}}, {frameId: 0})
             │    └─ content.bundle.js → comparePanel.openSearch(query)
             │         ├─ 關鍵字用 searchQuery 整理（trim、200 個 code point、只有點的不收），地區用外掛設定的（getRegion）

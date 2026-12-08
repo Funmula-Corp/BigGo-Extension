@@ -200,9 +200,19 @@ export default function(){
         "review_prompt_v2",
         "report_issue",
         "price_watch",
-        // popup 的搜尋框改成在目前分頁開一鍵比價面板搜尋（open_compare_search，只有 popup 接，見 popmenu.js）
+        // popup 的搜尋框改成在目前分頁開一鍵比價面板搜尋（open_compare_search，見下面和 popmenu.js）
         "compare_search",
       ].includes(f))
+    },
+    // popup 的搜尋框。Chrome、Firefox 上 popup 裡的頁面把訊息送給自己的視窗，由 iframe 裡的這支 content script 收到
+    // （Safari 才直接送給外層的 popup），這裡轉給外層；真正開面板的是 popup 自己（popmenu.js 用同名的 handler 蓋掉這個）。
+    // 只送給外掛自己的頁面：BigGo 的頁面被別的網站嵌進 iframe 時，外層收不到
+    open_compare_search(data) {
+      if(window.parent === window) {
+        return
+      }
+      const origin = new URL(chrome.runtime.getURL("")).origin
+      window.parent.postMessage({source: "_biggo_", type: "open_compare_search", msg: data}, origin)
     },
     // popup 的商店頁（/popmenu/store.php）沒登入時的「啟用回饋」
     r_with_login(nindex) {

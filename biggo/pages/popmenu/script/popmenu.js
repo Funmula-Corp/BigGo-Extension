@@ -367,7 +367,8 @@ window.addEventListener("load", async (e) => {
   })
 
   ListenInternal("close", closePopup)
-  // 只收 popup 自己這兩個框送的；BigGo 網站上的頁面（biggo.internal.listener）沒有這個訊息
+  // 只收 popup 自己這兩個框送的：Safari 上框裡的頁面直接送來；Chrome、Firefox 是框裡的 content script 轉來（client/handle.js），
+  // 來源一樣是框的視窗。這裡蓋掉上面 clientHandle 註冊的同名 handler（那個只負責轉送）
   let searching = false
   ListenInternal("open_compare_search", async (data, _reply, source) => {
     const query = searchQuery(data && data.query)
