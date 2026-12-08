@@ -55,7 +55,7 @@
   --tag-promo-bg: #fff1cc; --tag-promo: #6e4a00;
   --tag-info-bg: #e3eeff; --tag-info: #1d4b9e;
   /* 搜尋結果的返現（BigGo 網站的金色） */
-  --cashback: #906400; --cashback-mark: #d8970a;
+  --cashback: #906400;
 
   /* 左邊的對話要夠寬才讀得順，右邊的清單也不要被擠窄 */
   width: min(1160px, 100vw);
@@ -970,7 +970,8 @@ a.row:hover {
 }
 
 /* ---------- 搜尋結果的一筆（SearchItem.svelte）：BigGo 網站搜尋列表的簡化版 ----------
-   左邊圖片、名稱、價格（返現）、電商；右邊規格選單、歷史價格、前往商品。規格選單的樣式在 priceHistory.css（跟歷史價格視窗共用） */
+   左邊圖片，右邊三排：名稱（獨佔一排）／價格、返現、規格選單／電商＋歷史價格、前往商品。
+   規格選單的樣式在 priceHistory.css（跟歷史價格視窗共用） */
 .sitem {
   display: flex;
   column-gap: 14px;
@@ -1008,12 +1009,25 @@ a.row:hover {
   object-fit: contain;
 }
 
-.sitem-main {
+.sitem-body {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  row-gap: 6px;
+  row-gap: 8px;
+}
+
+/* 第二、三排：放不下時換到下一行（第三排的按鈕靠右） */
+.sitem-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 8px;
+}
+
+.sitem-foot {
+  margin-top: auto;
 }
 
 .sitem-title {
@@ -1048,31 +1062,16 @@ a.row:hover {
   white-space: nowrap;
 }
 
-/* 返現：跟 BigGo 網站一樣是金色的字，前面一個「B」 */
+/* 返現：跟 BigGo 網站一樣是金色的字 */
 .sitem-cashback {
-  display: inline-flex;
-  align-items: center;
-  column-gap: 4px;
   color: var(--cashback);
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.cashback-mark {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  background-color: var(--cashback-mark);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: bold;
-  line-height: 14px;
-  text-align: center;
-}
-
 .sitem-store {
-  margin-top: auto;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1097,30 +1096,14 @@ a.row:hover {
   text-overflow: ellipsis;
 }
 
-.sitem-side {
-  flex: none;
-  max-width: 45%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: space-between;
-  row-gap: 10px;
-}
-
 .spec-select {
-  max-width: 100%;
+  max-width: min(320px, 100%);
   min-width: 0;
   display: flex;
 }
 
-/* 選單在右邊：往左開才不會超出面板 */
-.sitem .spec-select .select.box .select-menu {
-  right: 0;
-  left: auto;
-}
-
 .sitem-actions {
-  margin-top: auto;
+  margin-left: auto;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -1515,34 +1498,10 @@ a.row:hover .go, button.go:hover {
     align-items: flex-start;
   }
 
-  /* 搜尋結果：右邊（規格、歷史價格、前往商品）換到圖片底下一整列 */
-  .sitem {
-    flex-wrap: wrap;
-    row-gap: 10px;
-  }
-
+  /* 搜尋結果：圖片縮小，三排一樣在圖片右邊（放不下的自己換行） */
   .sitem-img {
     width: 72px;
     height: 72px;
-  }
-
-  .sitem-side {
-    flex: 1 1 100%;
-    max-width: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    column-gap: 8px;
-  }
-
-  .sitem .spec-select .select.box .select-menu {
-    right: auto;
-    left: 0;
-  }
-
-  .sitem-actions {
-    margin-left: auto;
   }
 }
 
@@ -1589,6 +1548,6 @@ a.row:hover .go, button.go:hover {
     --tag-good-bg: #173a22; --tag-good: #8fd9a0;
     --tag-promo-bg: #3d3214; --tag-promo: #f5cf6b;
     --tag-info-bg: #1c2c4a; --tag-info: #9cc0ff;
-    --cashback: #f5cf6b; --cashback-mark: #b37a08;
+    --cashback: #f5cf6b;
   }
 }

@@ -1,9 +1,10 @@
 <script>
   /**
    * 一鍵比價面板搜尋模式（popup 的搜尋框打開的）的一筆搜尋結果。比價（商品模式）的列表另外畫，這裡是 BigGo 網站
-   * 搜尋列表的簡化版（biggo-spa 的 ProductItemListPC）：
-   *   左邊：商品圖片、粗體的商品名稱、價格（有返現的標在價格右邊）、電商圖示和名稱
-   *   右邊：多規格商品的規格選單、歷史價格按鈕（寫出漲價、降價多少）、前往商品
+   * 搜尋列表的簡化版（biggo-spa 的 ProductItemListPC）。左邊是商品圖片，右邊三排：
+   *   第一排：粗體的商品名稱，獨佔一整排
+   *   第二排：價格，有返現的標在價格右邊，多規格商品的規格選單再接在後面
+   *   第三排：電商圖示和名稱；右邊是歷史價格按鈕（寫出漲價、降價多少）、前往商品
    * 欄位都來自搜尋服務（/api/llm/compare/search）；historyId、priceDiff、multiple、specs 是後來加的，沒有時退回只顯示基本的。
    */
   import { untrack } from "svelte"
@@ -103,34 +104,34 @@
   <a class="sitem-img" href={href || null} target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" onclick={() => onopen(item)}>
     {#if image}<img src={image} alt="" loading="lazy" onerror={e => e.currentTarget.style.visibility = "hidden"}>{/if}
   </a>
-  <div class="sitem-main">
+  <div class="sitem-body">
     <a class="sitem-title" href={href || null} target="_blank" rel="noopener" title={item.title} onclick={() => onopen(item)}>{item.title}</a>
-    <div class="sitem-price">
-      <span class="sitem-amount">{priceText}</span>
-      {#if cashback}
-        <span class="sitem-cashback"><span class="cashback-mark" aria-hidden="true">B</span>{cashback}</span>
+    <div class="sitem-row">
+      <div class="sitem-price">
+        <span class="sitem-amount">{priceText}</span>
+        {#if cashback}<span class="sitem-cashback">{cashback}</span>{/if}
+      </div>
+      {#if isMulti}
+        <div class="spec-select">
+          <HistorySelect bind:this={selectRef} kind="box" options={specOptions} value={selected?.id ?? ""} label={text.history_spec}
+            placeholder={text.history_spec} display={specDisplay} onselect={chooseSpec} onopen={loadSpecs} />
+        </div>
       {/if}
     </div>
-    {#if storeName}
+    <div class="sitem-row sitem-foot">
       <div class="sitem-store">
-        {#if storeImage}<img src={storeImage} alt="" loading="lazy" onerror={e => e.currentTarget.style.display = "none"}>{/if}
-        <span>{storeName}</span>
+        {#if storeName}
+          {#if storeImage}<img src={storeImage} alt="" loading="lazy" onerror={e => e.currentTarget.style.display = "none"}>{/if}
+          <span>{storeName}</span>
+        {/if}
       </div>
-    {/if}
-  </div>
-  <div class="sitem-side">
-    {#if isMulti}
-      <div class="spec-select">
-        <HistorySelect bind:this={selectRef} kind="box" options={specOptions} value={selected?.id ?? ""} label={text.history_spec}
-          placeholder={text.history_spec} display={specDisplay} onselect={chooseSpec} onopen={loadSpecs} />
+      <div class="sitem-actions">
+        <button type="button" class="sitem-history" title={text.history} onclick={openHistory}>
+          <HistoryIcon trend={history.trend} />
+          <span>{history.label}</span>
+        </button>
+        <a class="sitem-go" href={href || null} target="_blank" rel="noopener" onclick={() => onopen(item)}>{text.go_product}</a>
       </div>
-    {/if}
-    <div class="sitem-actions">
-      <button type="button" class="sitem-history" title={text.history} onclick={openHistory}>
-        <HistoryIcon trend={history.trend} />
-        <span>{history.label}</span>
-      </button>
-      <a class="sitem-go" href={href || null} target="_blank" rel="noopener" onclick={() => onopen(item)}>{text.go_product}</a>
     </div>
   </div>
 </li>
