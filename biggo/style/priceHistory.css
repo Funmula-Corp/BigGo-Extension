@@ -1,0 +1,645 @@
+/*
+ * 歷史價格視窗（frontend/svelte/imageSearch/PriceHistory.svelte、HistorySelect.svelte），以圖搜尋和一鍵比價的面板共用。
+ * 兩個面板的 shadow DOM 都載入這個檔（frontend/imageSearch.js、frontend/compare.js 的 HOST_CSS）。
+ * 顏色變數、字型定在視窗自己身上（.history-backdrop），不靠面板：兩個面板的變數名稱不一樣，
+ * 也各有同名的 class（.primary、.muted、.spinner、.diff…），所以視窗裡用到的通用 class 都限定在 .history-backdrop 底下
+ */
+.history-backdrop {
+  color-scheme: light;
+  --accent: #00857f;
+  --accent-fill: #00857f;
+  --backdrop: rgba(36, 52, 63, 0.4);
+  --border: #dde3e3;
+  --border-strong: #b9c5c6;
+  --chart-axis: #6f7284;
+  --chart-hover: #f7dda1;
+  --control: rgba(205, 211, 227, 0.3);
+  --control-hover: rgba(205, 211, 227, 0.5);
+  --dialog-border: transparent;
+  --down: #2c8d22;
+  --line: rgba(205, 211, 227, 0.5);
+  --line-strong: rgba(205, 211, 227, 0.9);
+  --mask: rgba(255, 255, 255, 0.6);
+  --on-accent: #ffffff;
+  --shadow-control: rgba(205, 211, 227, 0.3);
+  --shadow-menu: rgba(61, 61, 77, 0.2);
+  --surface: #ffffff;
+  --surface-hover: #f1f4f4;
+  --surface-raised: #fefeff;
+  --text: #24343f;
+  --text-control: #4b4c5c;
+  --text-medium: #3c4a4d;
+  --text-weak: #5a6b6f;
+  --tip: #1e1e28;
+  --up: #b7103a;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 16px;
+  background-color: var(--backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history-backdrop .muted {
+  color: var(--text-weak);
+}
+
+/* 尺寸和排版跟 BigGo 網站的歷史價格視窗一樣：740 × 496，左半圖表、右半明細 */
+.history {
+  width: min(740px, 100%);
+  height: min(496px, 100%);
+  display: flex;
+  flex-direction: column;
+  border: solid 1px var(--dialog-border);
+  border-radius: 10px;
+  background-color: var(--surface);
+  box-shadow: 0 8px 32px 0 rgba(36, 52, 63, 0.28);
+  outline: none;
+  overflow: hidden;
+}
+
+.history-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 13px 15px;
+  border-bottom: solid 1px var(--border);
+}
+
+.history-store {
+  flex: none;
+  height: 14px;
+  margin-right: 7px;
+}
+
+.history-store-name {
+  flex: none;
+  max-width: 30%;
+  padding-right: 8px;
+  font-size: 12px;
+  color: var(--text-weak);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 右上角的關閉：圖示跟面板的一樣；用負的外距讓標題列維持原本的高度 */
+.history-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -5px -7px -5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-medium);
+}
+
+.history-close:hover {
+  background-color: var(--surface-hover);
+}
+
+.history-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  column-gap: 15px;
+  padding: 24px 16px;
+  overflow: hidden;
+}
+
+.history-message {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  row-gap: 10px;
+  text-align: center;
+}
+
+.history-retry {
+  min-height: 36px;
+  padding: 0 16px;
+  border: solid 1px var(--border-strong);
+  border-radius: 8px;
+  background-color: var(--surface);
+}
+
+.history-chart {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 瀏覽器視窗很矮、視窗放不下原本的高度時：左半邊自己捲（右半邊的明細本來就會捲） */
+@media (max-height: 539px) {
+  .history-chart {
+    overflow-y: auto;
+  }
+}
+
+/* 沒有圖可以畫、但有規格選單：選單留在上面，底下整塊放訊息 */
+.history-chart.solo {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-filter {
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: 10px;
+}
+
+/* 下拉選單（HistorySelect.svelte）：chip 是期間、box 是規格 */
+.history-backdrop .select {
+  position: relative;
+}
+
+.history-backdrop .select.chip {
+  flex: none;
+  margin-left: auto;
+}
+
+.history-backdrop .select.box {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* 沒有規格選單時，只標出規格名稱 */
+.history-backdrop .spec-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-weak);
+  font-size: 14px;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-backdrop .select-btn {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 4px;
+  max-width: 100%;
+  height: 28px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--control);
+  color: var(--text-control);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.history-backdrop .select-btn:hover {
+  background-color: var(--control-hover);
+}
+
+.history-backdrop .select.box .select-btn {
+  padding: 3px 6px 3px 8px;
+  border: solid 1px var(--border);
+  border-radius: 5px;
+  background-color: transparent;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.history-backdrop .select.box .select-btn:hover {
+  background-color: var(--control);
+}
+
+.history-backdrop .select-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-backdrop .select-btn .chevron {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.history-backdrop .select-btn .chevron.open {
+  transform: rotateX(180deg);
+}
+
+.history-backdrop .select-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 2;
+  border-radius: 6px;
+  background-color: var(--surface-raised);
+  box-shadow: 0 8px 32px 0 var(--shadow-menu);
+  outline: none;
+}
+
+.history-backdrop .select.chip .select-menu {
+  right: 0;
+  min-width: 100%;
+  padding: 8px 0;
+}
+
+/* 規格可能很多、名稱很長：固定寬度、超過高度就捲 */
+.history-backdrop .select.box .select-menu {
+  left: 0;
+  width: 300px;
+  max-width: calc(100vw - 64px);
+  max-height: 192px;
+  overflow-y: auto;
+}
+
+.history-backdrop .select-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  width: 100%;
+  min-height: 33px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text-control);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.history-backdrop .select.box .select-menu button {
+  padding: 10px 12px;
+  border-bottom: solid 1px var(--line);
+}
+
+.history-backdrop .select-menu button:hover, .history-backdrop .select-menu button:focus-visible {
+  background-color: var(--control);
+  outline-offset: -2px;
+}
+
+.history-backdrop .option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-backdrop .option-note {
+  flex: none;
+  font-weight: 600;
+}
+
+.history-backdrop .select.box [aria-checked="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.history-backdrop .select-menu .check {
+  flex: none;
+  color: #00bdc2;
+}
+
+/* 換規格讀取中：圖表留著，上面蓋一層 */
+.history-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--mask);
+}
+
+.history-backdrop .spinner {
+  width: 36px;
+  height: 36px;
+  border: solid 3px var(--line-strong);
+  border-top-color: #00c5c7;
+  border-radius: 50%;
+  animation: history-spin 0.8s linear infinite;
+}
+
+@keyframes history-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 圖表照這一塊實際的大小畫（元件裡量），所以高度在這裡定 */
+.history-plot {
+  position: relative;
+  height: 256px;
+  margin-bottom: 8px;
+  display: flex;
+  touch-action: pan-y;
+}
+
+.history-plot svg {
+  position: relative;
+  display: block;
+}
+
+/* 線底下的漸層：元件把它裁成跟線一樣的階梯形 */
+.history-plot .area {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  background-image: linear-gradient(rgba(0, 217, 219, 0.5), rgba(0, 217, 219, 0));
+  pointer-events: none;
+}
+
+.history-plot .watermark {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  height: 22px;
+  pointer-events: none;
+}
+
+.history-plot .grid-line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.history-plot .tick {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.history-plot .axis {
+  fill: var(--chart-axis);
+  font-size: 13px;
+}
+
+.history-plot .line {
+  fill: none;
+  stroke: #00c5c7;
+  stroke-width: 2;
+}
+
+.history-plot .hover-line {
+  stroke: var(--chart-hover);
+  stroke-width: 2;
+}
+
+.history-plot .hover-halo {
+  fill: rgba(0, 197, 199, 0.1);
+}
+
+.history-plot .hover-dot {
+  fill: #00c5c7;
+}
+
+/* 指到的那個點的價格和時間 */
+.history-backdrop .tip {
+  position: absolute;
+  padding: 7px 11px;
+  border-radius: 6px;
+  background-color: var(--tip);
+  color: #fefeff;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.history-backdrop .tip.at-right {
+  transform: translate(22px, -50%);
+}
+
+.history-backdrop .tip.at-left {
+  transform: translate(calc(-100% - 22px), -50%);
+}
+
+.history-backdrop .tip::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  border-style: solid;
+  border-color: transparent;
+}
+
+.history-backdrop .tip.at-right::after {
+  left: -9px;
+  border-width: 6px 10px 6px 0;
+  border-right-color: var(--tip);
+}
+
+.history-backdrop .tip.at-left::after {
+  right: -9px;
+  border-width: 6px 0 6px 10px;
+  border-left-color: var(--tip);
+}
+
+.history-backdrop .tip-price {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.history-backdrop .tip-date {
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.history-stats {
+  display: flex;
+  height: 40px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.history-stats .stat {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-backdrop .stat-separator {
+  flex: none;
+  width: 1px;
+  margin: 0 20px;
+  background-color: var(--line);
+}
+
+.history-backdrop .stat-value {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.history-backdrop .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.history-list {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.history-list li {
+  display: grid;
+  grid-template-columns: 40% 32% 28%;
+  align-items: center;
+  height: 40px;
+  border-bottom: solid 1px var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-list .when {
+  font-size: 14px;
+  color: var(--text-weak);
+  text-align: center;
+}
+
+.history-list .price {
+  padding-right: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.history-list .diff {
+  display: flex;
+  align-items: center;
+  column-gap: 2px;
+  padding-left: 4px;
+  font-size: 14px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.history-backdrop .up {
+  color: var(--up);
+}
+
+.history-backdrop .down {
+  color: var(--down);
+}
+
+.history-list .diff svg, .history-list .no-arrow {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.history-foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  column-gap: 14px;
+  padding: 12px 15px;
+  border-top: solid 1px var(--border);
+}
+
+.history-foot .primary, .history-foot .secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: normal;
+  line-height: 22px;
+}
+
+.history-foot .primary {
+  border: 0;
+  background-color: var(--accent-fill);
+  color: var(--on-accent);
+  box-shadow: 0 3px 7px 0 rgba(0, 133, 127, 0.36);
+}
+
+.history-foot .secondary {
+  border: solid 1px var(--border);
+  background-color: var(--surface-raised);
+  color: var(--text-control);
+  box-shadow: 0 3px 7px 0 var(--shadow-control);
+}
+
+@media (max-width: 699px) {
+  /* 跟 BigGo 網站的手機版一樣：圖表在上、明細在下，整個內容一起捲 */
+  .history {
+    height: auto;
+    max-height: 100%;
+  }
+
+  .history-body {
+    flex-direction: column;
+    padding: 15px;
+    overflow-y: auto;
+  }
+
+  .history-chart, .history-list {
+    flex: none;
+    overflow-y: visible;
+  }
+
+  .history-chart {
+    padding-bottom: 15px;
+    border-bottom: solid 1px var(--border);
+  }
+
+  .history-plot {
+    height: 200px;
+  }
+}
+
+/* 深色主題：色票跟以圖搜尋面板（imageSearch.css）的同一組 */
+@media (prefers-color-scheme: dark) {
+  .history-backdrop {
+    color-scheme: dark;
+    --accent: #6dcdd1;
+    --accent-fill: #09828b;
+    --backdrop: rgba(0, 0, 0, 0.6);
+    --border: #3d3d4d;
+    --border-strong: #5a5b6b;
+    --chart-axis: #b0b5c5;
+    --chart-hover: #b37d00;
+    --control: rgba(61, 61, 77, 0.5);
+    --control-hover: rgba(61, 61, 77, 0.9);
+    --dialog-border: #3d3d4d;
+    --down: #66b55c;
+    --line: rgba(61, 61, 77, 0.7);
+    --line-strong: #3d3d4d;
+    --mask: rgba(21, 23, 29, 0.6);
+    --shadow-control: rgba(13, 15, 18, 0.5);
+    --shadow-menu: rgba(13, 15, 18, 0.7);
+    --surface: #15171d;
+    --surface-hover: #262633;
+    --surface-raised: #262633;
+    --text: #f6f8fd;
+    --text-control: #cdd3e3;
+    --text-medium: #cdd3e3;
+    --text-weak: #cdd3e3;
+    --tip: #0d0f12;
+    --up: #f96c8f;
+  }
+}

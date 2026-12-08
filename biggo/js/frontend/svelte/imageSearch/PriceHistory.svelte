@@ -19,8 +19,12 @@
   // 沒有回覆（內容腳本失效、背景頁卡住）時 post 不會結束：逾時當成失敗，畫面才能顯示錯誤讓使用者重試
   const TIMEOUT_MS = 15000
 
-  /** @type {{item: object, text: object, onclose: () => void}} */
-  let { item, text, onclose } = $props()
+  /**
+   * request 是跟內容腳本要資料的訊息：以圖搜尋是 image_search_history，一鍵比價是 compare_history。
+   * 兩邊的內容腳本都只查自己列出來的商品
+   * @type {{item: object, text: object, onclose: () => void, request?: string}}
+   */
+  let { item, text, onclose, request = "image_search_history" } = $props()
 
   const DAY = 86400000
   // 跟 BigGo 網站一樣的四個期間
@@ -265,7 +269,7 @@
     }
     // 每個 post 的回覆 key 都帶自己的 hash（Bridge.js 的 wrapData），不會收到別件商品的回覆
     const result = await Promise.race([
-      post("image_search_history", { nindex: item.nindex, id: item.id, spec: target || undefined }),
+      post(request, { nindex: item.nindex, id: item.id, spec: target || undefined }),
       new Promise(resolve => setTimeout(() => resolve(null), TIMEOUT_MS)),
     ])
     if (destroyed || id !== loadId) return
@@ -306,7 +310,7 @@
    * 清單慢或查不到都不影響圖表，只是選單晚一點出現或沒有選單（這時只標出規格名稱）
    */
   async function loadSpecs() {
-    const product = await post("image_search_history", { nindex: item.nindex, id: item.id })
+    const product = await post(request, { nindex: item.nindex, id: item.id })
     if (!destroyed && product?.specs?.length) specs = product.specs
   }
 
