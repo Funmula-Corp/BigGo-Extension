@@ -946,5 +946,17 @@
 	"compare_search_price_clear": {
 		"message": "Clear price range",
 		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：清除價格範圍的按鈕（圖示按鈕的說明）"
+	},
+	"compare_search_query": {
+		"message": "Search products",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：關鍵字輸入框的提示文字和說明，框裡預設是目前的關鍵字，改了按 Enter 重新搜尋"
+	},
+	"compare_search_query_submit": {
+		"message": "Search",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：用輸入框的關鍵字重新搜尋的按鈕（圖示按鈕的說明）"
+	},
+	"compare_search_query_clear": {
+		"message": "Clear keyword",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：清空關鍵字輸入框的按鈕（圖示按鈕的說明），不會重新搜尋"
 	}
 }

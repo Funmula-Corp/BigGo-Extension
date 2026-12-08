@@ -767,19 +767,73 @@ button.item-link {
   gap: 8px;
 }
 
-/* 搜尋模式的價格範圍：兩個輸入框各占一半，不換行 */
+/* 搜尋模式的價格範圍：放在筆數那一列的右邊，比條件列小一號 */
 .price-filter {
-  flex-wrap: nowrap;
+  margin: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 3px 0 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  background-color: var(--card);
+}
+
+.price-filter:focus-within {
+  border-color: var(--teal);
 }
 
 .price-filter input {
-  flex: 1 1 0;
+  width: 64px;
   min-width: 0;
+  padding: 4px 0;
+  text-align: center;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.price-filter input::placeholder {
+  color: var(--ink-2);
 }
 
 .price-sep {
   flex: none;
   color: var(--ink-2);
+}
+
+.price-clear, .price-apply {
+  flex: none;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.price-clear {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--chip);
+  color: var(--ink-2);
+}
+
+.price-apply {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+}
+
+.price-clear:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 /* 搜尋模式列表底部：載入中、載入失敗、到底了。也是往下捲載下一頁的標記 */
@@ -804,6 +858,7 @@ button.item-link {
 
 .filters-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -820,6 +875,12 @@ button.item-link {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* 搜尋模式沒有「回報問題」，價格範圍靠右（沒有筆數的時候也是） */
+.filters:last-child {
+  margin-left: auto;
+  justify-content: flex-end;
 }
 
 .report-top {

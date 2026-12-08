@@ -28,7 +28,7 @@
   import { announceOpen, listenPanel, listenRetry, listenDeliver } from "../../panelBus"
   import { parseMarkdown } from "./chatMarkdown"
   import { itemKey, MAX_MESSAGE } from "@/libs/compareChat"
-  import { searchPrices, SEARCH_MAX_PAGE } from "@/libs/comparePresets"
+  import { searchPrices, searchQuery, SEARCH_MAX_PAGE } from "@/libs/comparePresets"
 
   const PANEL = "compare"
   // 等後端回應的上限。post() 本身不會逾時（原因見 mlt/MoreLikeThis.svelte 的 LOAD_TIMEOUT_MS）
@@ -135,6 +135,9 @@
   let searchFilter = $state({})
   let priceMinText = $state("")
   let priceMaxText = $state("")
+  // 關鍵字輸入框：預設是目前的關鍵字，使用者可以改搜別的（submitQuery）
+  let queryText = $state("")
+  let queryInputEl = $state(null)
   // 每次往下載一頁加一，換搜尋、換排序時讓還沒回來的那一頁作廢
   let moreRun = 0
   let sentinelEl = $state(null)
@@ -362,6 +365,7 @@
       sort_price_desc: ["compare_sort_price_desc"], price_label: ["compare_search_price_label"],
       price_min_input: ["compare_search_price_min"], price_max_input: ["compare_search_price_max"],
       price_apply: ["compare_search_price_apply"], price_clear: ["compare_search_price_clear"],
+      query: ["compare_search_query"], query_submit: ["compare_search_query_submit"], query_clear: ["compare_search_query_clear"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -385,6 +389,8 @@
     chatAvailable = !!param.chat
     const key = nextSearch ? searchKey(nextSearch) : productKey(param.product)
     const same = !!key && key === sessionKey()
+    // 關鍵字輸入框放回這次的關鍵字（使用者打到一半關掉面板、從 popup 再開一次，以這次的為準）
+    if (nextSearch) queryText = nextSearch.query
     // 同一件商品：比完的直接顯示（包括使用者調整過的條件），還在比的等它回來（關掉面板不會取消）；出錯、要登入的重來
     if (!(same && (phase === "results" || phase === "empty" || phase === "loading"))) {
       if (!same) saveCache()
@@ -769,6 +775,24 @@
     searchFilter = next
     ga("price_compare", "search_price", next.minPrice || next.maxPrice ? "set" : "clear")
     loadSearch({ keepChat: true })
+  }
+
+  /**
+   * 用輸入框的關鍵字重新搜尋。關鍵字要交給內容腳本記下來（翻頁、AI 助理都只能用它記的），
+   * 它再跟 popup 開的時候一樣叫面板開這個搜尋（open：存快取、從預設排序和第 1 頁開始）。跟現在的一樣就不重搜
+   */
+  function submitQuery(e) {
+    e.preventDefault()
+    const query = searchQuery(queryText)
+    queryText = query || searchInfo?.query || ""
+    if (!query || query === searchInfo?.query) return
+    ga("price_compare", "search_query", "")
+    send("compare_search_query", { query })
+  }
+
+  function clearQuery() {
+    queryText = ""
+    queryInputEl?.focus()
   }
 
   function clearPrices() {
@@ -1442,14 +1466,12 @@
               {/each}
             </div>
           {:else if searchControls}
-            <!-- 搜尋結果的價格範圍：服務重搜，從第 1 頁開始 -->
-            <form class="refine price-filter" aria-label={text.price_label} onsubmit={applyPrices} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
-              <span class="refine-icon">{@render icon("filter", 16)}</span>
-              <input type="text" inputmode="decimal" maxlength="12" placeholder={text.price_min_input} aria-label={text.price_min_input} bind:value={priceMinText}>
-              <span class="price-sep" aria-hidden="true">–</span>
-              <input type="text" inputmode="decimal" maxlength="12" placeholder={text.price_max_input} aria-label={text.price_max_input} bind:value={priceMaxText}>
-              <button type="button" class="refine-reset" disabled={!hasPriceFilter && !priceMinText && !priceMaxText} aria-label={text.price_clear} title={text.price_clear} onclick={clearPrices}>{@render icon("close", 12)}</button>
-              <button type="submit" class="refine-submit" aria-label={text.price_apply} title={text.price_apply}>{@render icon("send", 16)}</button>
+            <!-- 搜尋模式的關鍵字：預設是目前的關鍵字，改了送出就改搜這個（submitQuery） -->
+            <form class="refine" role="search" aria-label={text.query} onsubmit={submitQuery} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
+              <span class="refine-icon">{@render icon("search", 16)}</span>
+              <input type="text" enterkeyhint="search" maxlength="400" placeholder={text.query} aria-label={text.query} bind:value={queryText} bind:this={queryInputEl}>
+              <button type="button" class="refine-reset" disabled={!queryText} aria-label={text.query_clear} title={text.query_clear} onclick={clearQuery}>{@render icon("close", 12)}</button>
+              <button type="submit" class="refine-submit" disabled={!queryText.trim()} aria-label={text.query_submit} title={text.query_submit}>{@render icon("send", 16)}</button>
             </form>
           {/if}
           {#if showList && mode !== "search"}
@@ -1480,11 +1502,23 @@
               </div>
             {:else if refineError}<div class="refine-msg" role="alert">{refineError}</div>{/if}
           {/if}
-          {#if showList}
+          {#if showList || searchControls}
             <div class="filters-row">
               <!-- 列表有幾筆：篩選之後的，跟左邊卡片上的數字一樣（目前這件不算）。搜尋結果寫上游的總數（估計值） -->
-              <span class="list-count">{active.search && total !== null ? fill(text.search_total, numberFormat.format(total)) : fill(text.count, shown.length)}</span>
+              {#if showList}
+                <span class="list-count">{active.search && total !== null ? fill(text.search_total, numberFormat.format(total)) : fill(text.count, shown.length)}</span>
+              {/if}
               <div class="filters">
+                {#if searchControls}
+                  <!-- 搜尋結果的價格範圍：服務重搜，從第 1 頁開始。沒搜到（沒有列表）也要能改 -->
+                  <form class="price-filter" aria-label={text.price_label} onsubmit={applyPrices} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
+                    <input type="text" inputmode="decimal" maxlength="12" placeholder={text.price_min_input} aria-label={text.price_min_input} bind:value={priceMinText}>
+                    <span class="price-sep" aria-hidden="true">–</span>
+                    <input type="text" inputmode="decimal" maxlength="12" placeholder={text.price_max_input} aria-label={text.price_max_input} bind:value={priceMaxText}>
+                    <button type="button" class="price-clear" disabled={!hasPriceFilter && !priceMinText && !priceMaxText} aria-label={text.price_clear} title={text.price_clear} onclick={clearPrices}>{@render icon("close", 10)}</button>
+                    <button type="submit" class="price-apply" aria-label={text.price_apply} title={text.price_apply}>{@render icon("send", 14)}</button>
+                  </form>
+                {/if}
                 {#if hasStockInfo}
                   <button type="button" class="filter" class:on={hideOutOfStock} aria-pressed={hideOutOfStock}
                     onclick={() => { hideOutOfStock = !hideOutOfStock; ga("price_compare", "filter_oos", hideOutOfStock ? "on" : "off") }}>

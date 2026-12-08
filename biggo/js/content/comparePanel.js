@@ -106,6 +106,11 @@ const COMPARE_INTERVAL_MS = 1500
 const CHAT_INTERVAL_MS = 1500
 // 搜尋模式往下捲載下一頁：一般搜尋，不打 LLM，間隔短一點
 const SEARCH_INTERVAL_MS = 500
+// 搜尋模式在面板上換關鍵字：兩次之間至少隔這麼久，太快的等到時間到再換（只換成最後一次的）。
+// 翻頁的節流是每個關鍵字分開算的，不限制換關鍵字的話，頁面上的腳本可以一次打很多個不同的關鍵字
+const SEARCH_QUERY_INTERVAL_MS = 1000
+let queryTimer = 0
+let lastQueryAt = 0
 const CHAT_TURN = /^[a-z0-9]{6,32}$/
 /** @type {chrome.runtime.Port|null} 正在跑的這一輪 */
 let chatPort = null
@@ -212,6 +217,22 @@ function listen() {
       () => send("api", "search_compare", body))
     compareLoginAsked = !!(result && result.login)
     reply({ ...(result || { error: true, items: [] }), search: { query: asked.query } })
+  })
+  // 搜尋模式：使用者在面板上改搜別的關鍵字。只在搜尋模式收（popup 開過），地區不變；這裡記下新的關鍵字，
+  // 之後的翻頁、AI 助理都只能用它，再跟 popup 開的時候一樣叫面板開這個搜尋（面板那邊會存快取、從第 1 頁開始）
+  rev.onMessage("compare_search_query", (msg, reply) => {
+    const query = searchQuery(msg && msg.query)
+    if (mode !== "search" || !search || !query) return reply({ ok: false })
+    reply({ ok: true })
+    clearTimeout(queryTimer)
+    const wait = Math.max(0, lastQueryAt + SEARCH_QUERY_INTERVAL_MS - Date.now())
+    queryTimer = setTimeout(() => {
+      if (mode !== "search" || !search) return
+      lastQueryAt = Date.now()
+      if (search.query !== query) stopChat()
+      search = { query, region: search.region }
+      FrontendSender.send("open_compare", { search: { ...search }, chat: chatAvailableIn(search.region) })
+    }, wait)
   })
   // AI 助理：問一則。面板送來的欄位先整理過（chatRequest），商品和頁面網址用這裡自己的；搜尋模式用這裡記的關鍵字和地區。
   // 先回覆「收到了」，回應的事件之後一個一個用 compare_chat_event 送過去
@@ -344,6 +365,8 @@ export async function openSearch(value) {
 
   ga("price_compare", "search_open", region)
   listen()
+  // 面板上換關鍵字還在等節流的，以 popup 這次送來的為準
+  clearTimeout(queryTimer)
   // 換成搜尋模式或換了關鍵字：AI 助理還在回上一個（商品或上一次搜尋）的問題就停掉。同一個搜尋再開一次，面板會直接顯示原本的
   if (mode !== "search" || search?.query !== query || search?.region !== region) stopChat()
   mode = "search"

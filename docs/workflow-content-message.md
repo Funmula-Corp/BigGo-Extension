@@ -199,7 +199,8 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `mlt_ready` | MLT 元件就緒 |
 | `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`），搜尋模式時不回。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送 |
 | `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度。節流同 `compare_presets`，搜尋模式時不回 |
-| `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?}`）。關鍵字和地區用內容腳本記的（popup 送來的），面板指定不了。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要），兩次之間至少隔 0.5 秒 |
+| `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?}`）。關鍵字和地區用內容腳本記的（popup 送來的，或 `compare_search_query` 換過的），面板每次要頁都指定不了。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要），兩次之間至少隔 0.5 秒 |
+| `compare_search_query` | 搜尋模式的面板上改搜別的關鍵字（`{query}`）。只在搜尋模式收，關鍵字用 `searchQuery` 整理，地區不變。內容腳本記下新的關鍵字（之後的 `compare_search`、`compare_chat` 只能用它），再送 `open_compare {search}` 叫面板開這個搜尋，跟 popup 開的一樣。翻頁的節流是每個關鍵字分開算的，所以換關鍵字另外限制：兩次之間至少隔 1 秒，太快的等到時間到，只換成最後一次的 |
 | `compare_chat` | 一鍵比價面板問 AI 助理一則；欄位先用 `chatRequest` 整理過，商品和頁面網址用內容腳本自己的（搜尋模式用記下的關鍵字和地區，不帶頁面網址）。先回「收到了」，事件之後用 `compare_chat_event` 送 |
 | `compare_login` | 比價服務或 AI 助理回 401 時面板上的「登入 BigGo」：開登入視窗（只在服務回過要登入之後，幾秒內只開一次，登入完成前最多開 3 次） |
 
@@ -279,7 +280,9 @@ home.php（iframe）
 
 - 右邊是 `compare_search` 回來的搜尋結果，往下捲到底（IntersectionObserver）就要下一頁，跨頁用 nindex＋id 去重。
   一頁濾完可能一筆都不剩但 `hasMore` 還是 true，連續 3 頁沒有新商品就改成「載入更多」按鈕。
-- 排序（relevance／price_asc／price_desc）和價格範圍交給服務重搜，從第 1 頁開始；對話留著。
+- 排序（relevance／price_asc／price_desc）和價格範圍交給服務重搜，從第 1 頁開始；對話留著。價格範圍在筆數那一列的右邊。
+- 條件列的位置是關鍵字輸入框，預設是目前的關鍵字。改了送出就是 `compare_search_query`，等於開一個新的搜尋：
+  排序、價格範圍回到預設（快取裡有這個搜尋就放回當時的），對話也重來。
 - 沒有基準價格、條件列、回報問題。AI 助理的情境帶 `search`（前 20 筆、排序、價格範圍、總數），不帶 `current`、`preset`、`page`。
 - 搜尋模式跟這一頁是什麼商品無關：SPA 換網址、換商品都不關面板。從價格歷史面板按「一鍵比價」會換回商品模式，
   搜尋結果記在面板的快取裡（key 是地區＋關鍵字），同一個搜尋再開一次直接顯示。
