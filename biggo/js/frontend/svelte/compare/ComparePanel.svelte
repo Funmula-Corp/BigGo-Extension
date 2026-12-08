@@ -28,7 +28,7 @@
   import { announceOpen, listenPanel, listenRetry, listenDeliver } from "../../panelBus"
   import { parseMarkdown } from "./chatMarkdown"
   import PriceHistory from "../imageSearch/PriceHistory.svelte"
-  import HistoryIcon from "../imageSearch/HistoryIcon.svelte"
+  import SearchItem from "./SearchItem.svelte"
   import { itemKey, MAX_MESSAGE } from "@/libs/compareChat"
   import { searchPrices, searchQuery, SEARCH_MAX_PAGE } from "@/libs/comparePresets"
 
@@ -372,6 +372,8 @@
       price_min_input: ["compare_search_price_min"], price_max_input: ["compare_search_price_max"],
       price_apply: ["compare_search_price_apply"], price_clear: ["compare_search_price_clear"],
       query: ["compare_search_query"], query_submit: ["compare_search_query_submit"], query_clear: ["compare_search_query_clear"],
+      go_product: ["compare_search_go_product"],
+      diff_up: ["compare_search_price_up", ["{1}"]], diff_down: ["compare_search_price_down", ["{1}"]], diff_stable: ["compare_search_price_stable"],
       // 歷史價格視窗用以圖搜尋的字串（PriceHistory.svelte）
       history: ["imgs_history"], history_loading: ["imgs_history_loading"], history_error: ["imgs_history_error"],
       history_empty: ["imgs_history_empty"], history_no_change: ["imgs_history_no_change"], history_range: ["imgs_history_range"],
@@ -391,11 +393,17 @@
       if (historyItem) {
         e.preventDefault()
         if (!historyView?.closeMenu()) closeHistory()
+      } else if (closeSpecMenu?.()) {
+        // 搜尋結果的規格選單開著：只關選單
+        e.preventDefault()
       } else {
         close()
       }
     }
   }
+
+  // 搜尋結果最後打開的規格選單（SearchItem 交過來的關選單函式，選單已經關了就回 false）
+  let closeSpecMenu = null
 
   function openHistory(e, item) {
     historyOpener = e.currentTarget
@@ -1615,31 +1623,34 @@
                   {@const href = safeUrl(item.url)}
                   {@const note = plain(item.note)}
                   {@const key = itemKey(item.nindex, String(item.id))}
-                  <li data-key={key}>
-                    <a class="row" class:variant={item.match === "variant"} class:flash={highlightKey === key} class:has-history={active.search} href={href || null} target="_blank" rel="noopener" onclick={() => openItem(item)}>
-                      {@render badge(item.store?.name, safeUrl(item.store?.image))}
-                      <span class="row-main">
-                        <span class="row-head">
-                          {#if plain(item.store?.name)}<span class="store">{item.store.name}</span>{/if}
-                          {#each tagsOf(item) as tag}<span class="tag {tag.tone}" title={tag.text}>{tag.text}</span>{/each}
+                  {#if active.search}
+                    <!-- 搜尋結果的一筆另外畫（SearchItem）。這個 each 沒有 key（比價的列表可能重複），換成別件商品時整個重建，選的規格才不會留到別件 -->
+                    {#key key}
+                      <SearchItem {item} {text} flash={highlightKey === key} {fill} {safeUrl}
+                        money={(symbol, value) => `${symbol}${price(value)}`}
+                        onopen={openItem} onhistory={openHistory} onmenu={close => closeSpecMenu = close} />
+                    {/key}
+                  {:else}
+                    <li data-key={key}>
+                      <a class="row" class:variant={item.match === "variant"} class:flash={highlightKey === key} href={href || null} target="_blank" rel="noopener" onclick={() => openItem(item)}>
+                        {@render badge(item.store?.name, safeUrl(item.store?.image))}
+                        <span class="row-main">
+                          <span class="row-head">
+                            {#if plain(item.store?.name)}<span class="store">{item.store.name}</span>{/if}
+                            {#each tagsOf(item) as tag}<span class="tag {tag.tone}" title={tag.text}>{tag.text}</span>{/each}
+                          </span>
+                          <span class="row-title" title={item.title}>{item.title}</span>
+                          {#if note}<span class="note">{@render icon("spark", 12)}<span>{note}</span></span>{/if}
                         </span>
-                        <span class="row-title" title={item.title}>{item.title}</span>
-                        {#if note}<span class="note">{@render icon("spark", 12)}<span>{note}</span></span>{/if}
-                      </span>
-                      <!-- 多規格商品各規格價格不同（搜尋結果的 priceRange）：price 是最便宜的規格，寫「$X 起」 -->
-                      <span class="row-price">
-                        <span class="amount">{ranged ? fill(text.from_price, `${item.symbol || ""}${price(item.price)}`) : `${item.symbol || ""}${price(item.price)}`}</span>
-                        {#if diff}<span class="diff {diff.cls}">{diff.text}</span>{/if}
-                      </span>
-                      <span class="go">{text.go_store}</span>
-                    </a>
-                    {#if active.search}
-                      <!-- 搜尋結果的歷史價格：跟以圖搜尋同一個按鈕、同一個視窗。整列是連結，按鈕不能放在裡面，所以疊在列的右邊 -->
-                      <button type="button" class="row-history" aria-label={text.history} title={text.history} onclick={e => openHistory(e, item)}>
-                        <HistoryIcon />
-                      </button>
-                    {/if}
-                  </li>
+                        <!-- 多規格商品各規格價格不同（搜尋結果的 priceRange）：price 是最便宜的規格，寫「$X 起」 -->
+                        <span class="row-price">
+                          <span class="amount">{ranged ? fill(text.from_price, `${item.symbol || ""}${price(item.price)}`) : `${item.symbol || ""}${price(item.price)}`}</span>
+                          {#if diff}<span class="diff {diff.cls}">{diff.text}</span>{/if}
+                        </span>
+                        <span class="go">{text.go_store}</span>
+                      </a>
+                    </li>
+                  {/if}
                 {/each}
               </ul>
               {#if shown.length === 0 && !active.search}

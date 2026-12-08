@@ -958,5 +958,21 @@
 	"compare_search_query_clear": {
 		"message": "Clear keyword",
 		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：清空關鍵字輸入框的按鈕（圖示按鈕的說明），不會重新搜尋"
+	},
+	"compare_search_go_product": {
+		"message": "Go to product",
+		"description": "一鍵比價面板的搜尋結果：每一筆商品的按鈕，前往商品頁（要短）"
+	},
+	"compare_search_price_up": {
+		"message": "Up $1",
+		"description": "一鍵比價面板的搜尋結果：歷史價格按鈕上，最近一次漲價多少，$1 是金額（含幣別符號）"
+	},
+	"compare_search_price_down": {
+		"message": "Down $1",
+		"description": "一鍵比價面板的搜尋結果：歷史價格按鈕上，最近一次降價多少，$1 是金額（含幣別符號）"
+	},
+	"compare_search_price_stable": {
+		"message": "No change",
+		"description": "一鍵比價面板的搜尋結果：歷史價格按鈕上，價格沒有變動"
 	}
 }

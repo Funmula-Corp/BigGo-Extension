@@ -55,7 +55,12 @@ export function refineUrl(api) {
  *   {q, lang, region, page, sort, minPrice?, maxPrice?}。一般搜尋（不打 LLM），一頁最多 25 筆，往下捲再要下一頁。
  *   要登入（BGEXT_SSID）；服務不限流，靠內容腳本節流（同一個搜尋同時一頁、間隔 500ms）。
  * 回應：{requestId, query, suggestedQuery?, page, hasMore, total, moreUrl?, items: Array<Item>}
- *   Item 跟上面的一樣，但沒有 match、note、tags；多一個選填的 priceRange: {min, max}（多規格商品，price 是最便宜的規格）。
+ *   Item 跟上面的一樣，但沒有 match、note、tags；多這些選填的欄位（面板的 SearchItem.svelte 有才畫，沒有就不畫）：
+ *     priceRange?: {min, max}           // 多規格商品各規格價格不同，price 是最便宜的規格
+ *     historyId?: string                // 歷史價格的 id。多規格商品是預設規格的（「nindex-id-規格」），打開歷史價格時直接看這個規格
+ *     priceDiff?: number                // 最近一次價格變動多少（正的是漲價），歷史價格按鈕上寫「漲價 $X／降價 $X」
+ *     multiple?: {title, price}         // 多規格商品的預設規格（規格選單上顯示的那個）
+ *     specs?: Array<{title, price, historyId}>  // 多規格商品的規格清單。沒給時點開規格選單才查（compare_history 回的 specs）
  *   suggestedQuery：原字查不到時上游改用建議字重搜，這時列表是建議字的結果。
  *   total 是上游的總數（估計值，含被濾掉的），hasMore 看上游還有沒有下一頁（最多 200 頁）。
  *   同一頁裡不會重複，跨頁可能會（上游同分的順序會變），面板自己用 nindex＋id 去重。

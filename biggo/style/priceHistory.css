@@ -2,9 +2,10 @@
  * 歷史價格視窗（frontend/svelte/imageSearch/PriceHistory.svelte、HistorySelect.svelte），以圖搜尋和一鍵比價的面板共用。
  * 兩個面板的 shadow DOM 都載入這個檔（frontend/imageSearch.js、frontend/compare.js 的 HOST_CSS）。
  * 顏色變數、字型定在視窗自己身上（.history-backdrop），不靠面板：兩個面板的變數名稱不一樣，
- * 也各有同名的 class（.primary、.muted、.spinner、.diff…），所以視窗裡用到的通用 class 都限定在 .history-backdrop 底下
+ * 也各有同名的 class（.primary、.muted、.spinner、.diff…），所以視窗裡用到的通用 class 都限定在 .history-backdrop 底下。
+ * 下拉選單（HistorySelect.svelte）另外給一鍵比價搜尋結果的規格選單用（包在 .spec-select 裡），顏色變數也一起定在它身上
  */
-.history-backdrop {
+.history-backdrop, .spec-select {
   color-scheme: light;
   --accent: #00857f;
   --accent-fill: #00857f;
@@ -32,6 +33,9 @@
   --text-weak: #5a6b6f;
   --tip: #1e1e28;
   --up: #b7103a;
+}
+
+.history-backdrop {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
   font-size: 14px;
@@ -173,17 +177,17 @@
   margin-bottom: 10px;
 }
 
-/* 下拉選單（HistorySelect.svelte）：chip 是期間、box 是規格 */
-.history-backdrop .select {
+/* 下拉選單（HistorySelect.svelte）：chip 是期間、box 是規格。一鍵比價搜尋結果的規格選單（.spec-select）也用這一組 */
+:is(.history-backdrop, .spec-select) .select {
   position: relative;
 }
 
-.history-backdrop .select.chip {
+:is(.history-backdrop, .spec-select) .select.chip {
   flex: none;
   margin-left: auto;
 }
 
-.history-backdrop .select.box {
+:is(.history-backdrop, .spec-select) .select.box {
   flex: 0 1 auto;
   min-width: 0;
 }
@@ -199,7 +203,7 @@
   white-space: nowrap;
 }
 
-.history-backdrop .select-btn {
+:is(.history-backdrop, .spec-select) .select-btn {
   display: inline-flex;
   align-items: center;
   column-gap: 4px;
@@ -214,11 +218,11 @@
   line-height: 16px;
 }
 
-.history-backdrop .select-btn:hover {
+:is(.history-backdrop, .spec-select) .select-btn:hover {
   background-color: var(--control-hover);
 }
 
-.history-backdrop .select.box .select-btn {
+:is(.history-backdrop, .spec-select) .select.box .select-btn {
   padding: 3px 6px 3px 8px;
   border: solid 1px var(--border);
   border-radius: 5px;
@@ -227,27 +231,27 @@
   font-size: 14px;
 }
 
-.history-backdrop .select.box .select-btn:hover {
+:is(.history-backdrop, .spec-select) .select.box .select-btn:hover {
   background-color: var(--control);
 }
 
-.history-backdrop .select-label {
+:is(.history-backdrop, .spec-select) .select-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.history-backdrop .select-btn .chevron {
+:is(.history-backdrop, .spec-select) .select-btn .chevron {
   flex: none;
   transition: transform 0.15s;
 }
 
-.history-backdrop .select-btn .chevron.open {
+:is(.history-backdrop, .spec-select) .select-btn .chevron.open {
   transform: rotateX(180deg);
 }
 
-.history-backdrop .select-menu {
+:is(.history-backdrop, .spec-select) .select-menu {
   position: absolute;
   top: calc(100% + 4px);
   z-index: 2;
@@ -257,14 +261,14 @@
   outline: none;
 }
 
-.history-backdrop .select.chip .select-menu {
+:is(.history-backdrop, .spec-select) .select.chip .select-menu {
   right: 0;
   min-width: 100%;
   padding: 8px 0;
 }
 
 /* 規格可能很多、名稱很長：固定寬度、超過高度就捲 */
-.history-backdrop .select.box .select-menu {
+:is(.history-backdrop, .spec-select) .select.box .select-menu {
   left: 0;
   width: 300px;
   max-width: calc(100vw - 64px);
@@ -272,7 +276,7 @@
   overflow-y: auto;
 }
 
-.history-backdrop .select-menu button {
+:is(.history-backdrop, .spec-select) .select-menu button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -288,33 +292,33 @@
   white-space: nowrap;
 }
 
-.history-backdrop .select.box .select-menu button {
+:is(.history-backdrop, .spec-select) .select.box .select-menu button {
   padding: 10px 12px;
   border-bottom: solid 1px var(--line);
 }
 
-.history-backdrop .select-menu button:hover, .history-backdrop .select-menu button:focus-visible {
+:is(.history-backdrop, .spec-select) .select-menu button:hover, :is(.history-backdrop, .spec-select) .select-menu button:focus-visible {
   background-color: var(--control);
   outline-offset: -2px;
 }
 
-.history-backdrop .option-label {
+:is(.history-backdrop, .spec-select) .option-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.history-backdrop .option-note {
+:is(.history-backdrop, .spec-select) .option-note {
   flex: none;
   font-weight: 600;
 }
 
-.history-backdrop .select.box [aria-checked="true"] {
+:is(.history-backdrop, .spec-select) .select.box [aria-checked="true"] {
   color: var(--accent);
   font-weight: 600;
 }
 
-.history-backdrop .select-menu .check {
+:is(.history-backdrop, .spec-select) .select-menu .check {
   flex: none;
   color: #00bdc2;
 }
@@ -614,7 +618,7 @@
 
 /* 深色主題：色票跟以圖搜尋面板（imageSearch.css）的同一組 */
 @media (prefers-color-scheme: dark) {
-  .history-backdrop {
+  .history-backdrop, .spec-select {
     color-scheme: dark;
     --accent: #6dcdd1;
     --accent-fill: #09828b;
