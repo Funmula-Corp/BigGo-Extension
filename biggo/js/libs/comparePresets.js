@@ -50,6 +50,69 @@ export function refineUrl(api) {
   return `${String(api).replace(/\/+$/, "")}/refine`
 }
 
+/**
+ * 搜尋模式（popup 的搜尋框開的面板）：POST {COMPARE_API}/search（searchUrl），body 是 searchRequest() 整理過的
+ *   {q, lang, region, page, sort, minPrice?, maxPrice?}。一般搜尋（不打 LLM），一頁最多 25 筆，往下捲再要下一頁。
+ *   要登入（BGEXT_SSID）；服務不限流，靠內容腳本節流（同一個搜尋同時一頁、間隔 500ms）。
+ * 回應：{requestId, query, suggestedQuery?, page, hasMore, total, moreUrl?, items: Array<Item>}
+ *   Item 跟上面的一樣，但沒有 match、note、tags；多一個選填的 priceRange: {min, max}（多規格商品，price 是最便宜的規格）。
+ *   suggestedQuery：原字查不到時上游改用建議字重搜，這時列表是建議字的結果。
+ *   total 是上游的總數（估計值，含被濾掉的），hasMore 看上游還有沒有下一頁（最多 200 頁）。
+ *   同一頁裡不會重複，跨頁可能會（上游同分的順序會變），面板自己用 nindex＋id 去重。
+ *   沒結果是 200、items: []；這一頁濾完可能 0 筆但 hasMore 還是 true。
+ * 錯誤：{requestId, error: true, message}，status 400 格式不對、401 沒登入、415、429 上游太忙、503 上游失敗。
+ */
+export function searchUrl(api) {
+  return `${String(api).replace(/\/+$/, "")}/search`
+}
+
+export const SEARCH_SORTS = ["relevance", "price_asc", "price_desc"]
+/** 搜尋服務收的地區（外掛設定的地區代碼，泰國是 th）。其他的服務回 400，popup 照舊開 BigGo 搜尋頁 */
+export const SEARCH_REGIONS = ["tw", "th", "sg", "my", "ph", "hk", "id", "jp", "vn", "in", "au", "mx", "br", "us"]
+export const SEARCH_MAX_PAGE = 200
+export const MAX_QUERY = 200
+
+/**
+ * 使用者打的關鍵字：去頭尾空白、最多 200 字（服務以 code point 算，用 Array.from 截，不會把 emoji 切成半個）。
+ * 空的、只有點的（放進網址路徑會變成 . 或 ..）回空字串
+ */
+export function searchQuery(value) {
+  const q = typeof value === "string" ? Array.from(value.trim()).slice(0, MAX_QUERY).join("").trim() : ""
+  return /^\.*$/.test(q) ? "" : q
+}
+
+const MAX_PRICE = 1e9
+
+/**
+ * 搜尋的價格範圍：大於 0 的數字才算（0、空的都是沒設），最多兩位小數，上限至少 1（服務的規定）。
+ * 下限比上限高就對調（服務不對調，會回 400）
+ * @returns {{minPrice?: number, maxPrice?: number}}
+ */
+export function searchPrices(minValue, maxValue) {
+  const num = value => typeof value === "number" && Number.isFinite(value) && value > 0 && value <= MAX_PRICE ? Math.round(value * 100) / 100 : 0
+  let min = num(minValue)
+  let max = num(maxValue)
+  if (min && max && min > max) [min, max] = [max, min]
+  if (max && max < 1) max = 0
+  return { ...(min ? { minPrice: min } : {}), ...(max ? { maxPrice: max } : {}) }
+}
+
+/**
+ * 面板要的那一頁整理成要送給服務的欄位。關鍵字和地區用內容腳本自己記的（popup 送來的），
+ * 面板只能選頁數、排序和價格範圍
+ * @param {any} msg 面板送的 {page, sort, minPrice?, maxPrice?}
+ * @param {{query: string, region: string}} search 內容腳本記的這次搜尋
+ * @returns {{q: string, region: string, page: number, sort: string, minPrice?: number, maxPrice?: number}|null} 格式不對回 null
+ */
+export function searchRequest(msg, search) {
+  const q = searchQuery(search && search.query)
+  const region = search && typeof search.region === "string" ? search.region : ""
+  const page = msg && msg.page
+  if (!q || !region || !Number.isInteger(page) || page < 1 || page > SEARCH_MAX_PAGE) return null
+  const sort = SEARCH_SORTS.includes(msg.sort) ? msg.sort : "relevance"
+  return { q, region, page, sort, ...searchPrices(msg.minPrice, msg.maxPrice) }
+}
+
 const SLUG = /^[a-z0-9_]{1,40}$/
 const REQUEST_ID = /^[0-9a-f]{8,64}$/
 const MAX_INSTRUCTION = 100

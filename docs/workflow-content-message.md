@@ -31,6 +31,7 @@ content.bundle.js IIFE
   ├─ bindRuntimeListener()
   │    └─ chrome.runtime.onMessage.addListener()
   │         處理 background → content 訊息：
+  │         ├─ open_compare_search → comparePanel.openSearch()（popup 的搜尋框，見「八、Popup 搜尋框」；回 {ok}）
   │         ├─ store_detail → FrontendSender.send("open_store_detail")
   │         ├─ login_success → onLoginSuccess()（剛登入，只送使用中的分頁）
   │         └─ login_synced → comparePanel.loginDone()（登入同步完成，每個分頁都送；原本就登入、token 沒變的也有）
@@ -156,7 +157,8 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `api` | `get_mlt` | 取得 MLT 推薦 |
 | `api` | `get_compare_presets` | 一鍵比價面板的搜尋 preset（格式見 `libs/comparePresets.js`；打 `COMPARE_API`，沒填就是正式站） |
 | `api` | `refine_compare_preset` | 一鍵比價面板的條件列：照使用者拿掉的條件和打的字重搜一組（`{COMPARE_API}/refine`） |
-| port `compare_chat` | （`chrome.runtime.connect`） | 一鍵比價面板的 AI 助理：送一則訊息，背景頁用主站的 BG_AT 打 sparrowhawk，SSE 事件從 port 一個一個送回來（`libs/compareChatStream.js`；打哪個網址見 `libs/compareChat.js` 的 `chatUrl`） |
+| `api` | `search_compare` | 一鍵比價面板的搜尋模式：一般搜尋的某一頁（`{COMPARE_API}/search`，body 是 `searchRequest` 整理過的 `{q, region, page, sort, minPrice?, maxPrice?}`，背景頁補 `lang`） |
+| port `compare_chat` | （`chrome.runtime.connect`） | 一鍵比價面板的 AI 助理：送一則訊息，背景頁用主站的 BG_AT 打 sparrowhawk，SSE 事件從 port 一個一個送回來（`libs/compareChatStream.js`；打哪個網址見 `libs/compareChat.js` 的 `chatUrl`，地區用 `context.current.nindex`，搜尋模式用 `context.search.region`） |
 | `api` | `get_store_desc` | 取得商店描述 |
 | `cashback` | `mark_activity` | 更新返現活動 timestamp |
 | `cashback` | `cancel_cashback` | 取消返現 |
@@ -177,8 +179,8 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `open_store_desc` | 開啟商店資訊 |
 | `open_store_detail` | 開啟商店詳情 |
 | `is_ready` | 問前端程式是否已載入（以圖搜尋、一鍵比價面板，`FrontendSender.post`） |
-| `open_compare` | 開一鍵比價面板（價格歷史面板底部的「一鍵比價」，`content/comparePanel.js`） |
-| `close_compare` | 關一鍵比價面板（SPA 換商品時） |
+| `open_compare` | 開一鍵比價面板（價格歷史面板底部的「一鍵比價」，`content/comparePanel.js`）。`{product, page, store, chat}`；搜尋模式是 `{search: {query, region}, chat}`，沒有 `product` |
+| `close_compare` | 關一鍵比價面板（SPA 換商品時；搜尋模式不關） |
 | `compare_login_done` | 登入同步完成（`login_synced`）：比價面板停在「需要登入」時重新比價；條件重搜要登入的，還停在同一組就再送一次 |
 | `compare_chat_event` | AI 助理這一輪的事件（`{turn, event}`），內容腳本從 port 收到就轉給面板 |
 
@@ -195,9 +197,10 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `set_mlt_close` / `set_mlt_open` | 設定 MLT 摺疊 |
 | `ga` | GA 事件 |
 | `mlt_ready` | MLT 元件就緒 |
-| `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`）。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送 |
-| `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度。節流同 `compare_presets` |
-| `compare_chat` | 一鍵比價面板問 AI 助理一則；欄位先用 `chatRequest` 整理過，商品和頁面網址用內容腳本自己的。先回「收到了」，事件之後用 `compare_chat_event` 送 |
+| `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`），搜尋模式時不回。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送 |
+| `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度。節流同 `compare_presets`，搜尋模式時不回 |
+| `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?}`）。關鍵字和地區用內容腳本記的（popup 送來的），面板指定不了。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要），兩次之間至少隔 0.5 秒 |
+| `compare_chat` | 一鍵比價面板問 AI 助理一則；欄位先用 `chatRequest` 整理過，商品和頁面網址用內容腳本自己的（搜尋模式用記下的關鍵字和地區，不帶頁面網址）。先回「收到了」，事件之後用 `compare_chat_event` 送 |
 | `compare_login` | 比價服務或 AI 助理回 401 時面板上的「登入 BigGo」：開登入視窗（只在服務回過要登入之後，幾秒內只開一次，登入完成前最多開 3 次） |
 
 ---
@@ -244,3 +247,36 @@ SPA.listen(callback)
        └─ callback()
             └─ 重新執行 buildPageFeature()
 ```
+
+---
+
+## 八、Popup 搜尋框 → 一鍵比價面板（搜尋模式）
+
+popup 首頁（extension.biggo.com 的 `popmenu/home.php`，放在 `pages/popmenu/popmenu.html` 的 iframe 裡）的搜尋框，
+外掛支援時改在目前分頁打開一鍵比價面板直接搜尋，不另開 BigGo 搜尋頁。舊版外掛不認得，所以先問 feature flag。
+
+```
+home.php（iframe）
+  ├─ has_feature("compare_search")（biggo.internal，client/handle.js）
+  │    └─ false 或逾時 → 照舊 new_tab BigGo 搜尋頁
+  └─ open_compare_search {query}（只有 popup 接：popmenu.js 的 ListenInternal，只收 popup 自己的 iframe 送的）
+       └─ popmenu.js openCompareSearch(query)
+            ├─ chrome.tabs.sendMessage(使用中的分頁, {type: "open_compare_search", data: {query}}, {frameId: 0})
+            │    └─ content.bundle.js → comparePanel.openSearch(query)
+            │         ├─ 關鍵字用 searchQuery 整理（trim、200 個 code point、只有點的不收），地區用外掛設定的（getRegion）
+            │         ├─ 問前端程式 is_ready（500ms）：CSP 擋掉前端程式這類開不了的回 {ok: false}
+            │         ├─ 記下 mode = "search"、search = {query, region}
+            │         └─ FrontendSender.send("open_compare", {search: {query, region}, chat})
+            ├─ 回 {ok: true} → 關 popup
+            └─ 沒回應（新分頁、chrome://、線上應用程式商店、內容腳本還沒載入）、{ok: false}、3 秒逾時
+                 → new_tab https://{地區的 BigGo 網域}/s/{關鍵字}/，跟原本一樣
+```
+
+面板（`frontend/svelte/compare/ComparePanel.svelte`）的搜尋模式：
+
+- 右邊是 `compare_search` 回來的搜尋結果，往下捲到底（IntersectionObserver）就要下一頁，跨頁用 nindex＋id 去重。
+  一頁濾完可能一筆都不剩但 `hasMore` 還是 true，連續 3 頁沒有新商品就改成「載入更多」按鈕。
+- 排序（relevance／price_asc／price_desc）和價格範圍交給服務重搜，從第 1 頁開始；對話留著。
+- 沒有基準價格、條件列、回報問題。AI 助理的情境帶 `search`（前 20 筆、排序、價格範圍、總數），不帶 `current`、`preset`、`page`。
+- 搜尋模式跟這一頁是什麼商品無關：SPA 換網址、換商品都不關面板。從價格歷史面板按「一鍵比價」會換回商品模式，
+  搜尋結果記在面板的快取裡（key 是地區＋關鍵字），同一個搜尋再開一次直接顯示。

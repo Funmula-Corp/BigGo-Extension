@@ -200,6 +200,8 @@ export default function(){
         "review_prompt_v2",
         "report_issue",
         "price_watch",
+        // popup 的搜尋框改成在目前分頁開一鍵比價面板搜尋（open_compare_search，只有 popup 接，見 popmenu.js）
+        "compare_search",
       ].includes(f))
     },
     // popup 的商店頁（/popmenu/store.php）沒登入時的「啟用回饋」

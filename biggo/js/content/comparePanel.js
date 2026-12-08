@@ -1,8 +1,10 @@
 /**
  * 一鍵比價：價格歷史面板底部的「一鍵比價」（content/priceWatchBar.js，由 content/dragIframe.js 接上）打開的面板。
+ * 同一個面板也是 popup 搜尋框的搜尋結果（搜尋模式，openSearch）：在目前這個分頁打開，直接用關鍵字搜尋。
  *
  * 面板跟以圖搜尋一樣是注入頁面的前端程式（frontend/svelte/compare），透過 window.postMessage 跟這裡要資料。
- * 頁面上任何腳本都能送一模一樣的訊息，所以這裡只回「目前這一頁的商品」的資料，不讓面板指定要查哪件商品。
+ * 頁面上任何腳本都能送一模一樣的訊息，所以這裡只回「目前這一頁的商品」的資料，不讓面板指定要查哪件商品；
+ * 搜尋模式也一樣，關鍵字和地區用 popup 送來、這裡記下的，面板只能選頁數、排序和價格範圍。
  */
 import * as FrontendSender from "../prototype/Sender/frontend"
 import Receiver from "../prototype/Receiver/index"
@@ -10,9 +12,9 @@ import ContentReceiver from "../prototype/Receiver/content"
 import { send } from "./messenger"
 import { ga, emailLogin } from "./util"
 import { getNindexRegion } from "../util.shared"
-import { getRegionDomain } from "@shared/region"
+import { getRegion, getRegionDomain } from "@shared/region"
 import { getSiteList } from "@shared/sites"
-import { refineRequest } from "../libs/comparePresets"
+import { refineRequest, searchRequest, searchQuery, SEARCH_REGIONS } from "../libs/comparePresets"
 import { chatRequest, chatUrl, chatRegion, END_EVENTS } from "../libs/compareChat"
 
 /** @type {{nindex: string, id: string}|null} 目前這一頁的商品（不是商品頁就沒有） */
@@ -22,6 +24,11 @@ let product = null
  * 或確定不是商品頁（settle）才決定要不要關面板。同一件商品（選規格、換圖片也會換網址）就不關
  */
 let leaving = null
+// 面板現在是哪一種：product（這一頁的商品）｜search（popup 的搜尋框）。
+// 搜尋模式跟這一頁是什麼商品無關，SPA 換網址也不關面板
+let mode = "product"
+/** @type {{query: string, region: string}|null} 搜尋模式的這次搜尋（popup 送來的關鍵字、外掛設定的地區） */
+let search = null
 
 function sameProduct(a, b) {
   return !!a && !!b && a.nindex === b.nindex && String(a.id) === String(b.id)
@@ -31,7 +38,7 @@ export function setProduct(nindex, id) {
   product = nindex && id ? { nindex, id } : null
   const left = leaving
   leaving = null
-  if (left && !sameProduct(left, product)) close()
+  if (left && !sameProduct(left, product) && mode === "product") close()
 }
 
 /** SPA 換網址：先不認任何商品（面板送來的請求都不收），面板和 AI 助理還在回的這一輪先留著 */
@@ -44,7 +51,7 @@ export function leave() {
 export function settle() {
   if (!leaving) return
   leaving = null
-  close()
+  if (mode === "product") close()
 }
 
 export function hasProduct() {
@@ -97,6 +104,8 @@ let loginOpened = 0
 // 每一種在同一件商品上同時只跑一個，兩次之間至少隔這麼久（比價、條件重搜太快的會等到時間到再送）
 const COMPARE_INTERVAL_MS = 1500
 const CHAT_INTERVAL_MS = 1500
+// 搜尋模式往下捲載下一頁：一般搜尋，不打 LLM，間隔短一點
+const SEARCH_INTERVAL_MS = 500
 const CHAT_TURN = /^[a-z0-9]{6,32}$/
 /** @type {chrome.runtime.Port|null} 正在跑的這一輪 */
 let chatPort = null
@@ -105,22 +114,22 @@ let chatInterrupt = null
 let lastChatAt = 0
 
 /**
- * 比價、條件重搜的節流（每件商品分開算）：一模一樣的請求還在跑就共用結果；同一件商品有別的請求還在跑就不送
- * （回 null，面板當成失敗）；離上一次開始不到 COMPARE_INTERVAL_MS 的等到時間到再送，使用者馬上重試不會被擋。
+ * 比價、條件重搜、搜尋模式翻頁的節流（每件商品、每個搜尋分開算）：一模一樣的請求還在跑就共用結果；
+ * 同一件商品有別的請求還在跑就不送（回 {error, busy}，面板當成失敗；搜尋模式的面板會等一下再要）；
+ * 離上一次開始不到 lane.interval 的等到時間到再送，使用者馬上重試不會被擋。
  * 不同商品不互擋：SPA 換商品時上一件可能還在跑（頁面上的腳本指定不了商品，只能是目前這一頁的）。
  * 一定會 resolve：背景頁沒回應、擴充功能剛更新（sendMessage 直接丟錯）都回 null，面板馬上顯示失敗，不用等到逾時
- * @param {{runs: Map<string, {key: string, promise: Promise<any>}>, lastAt: Map<string, number>}} lane 一種請求一條
- * @param {{nindex: string, id: string}} asked 目前這一頁的商品
- * @param {string} detail 同一件商品的哪個請求（條件重搜的條件）
+ * @param {{interval: number, runs: Map<string, {key: string, promise: Promise<any>}>, lastAt: Map<string, number>}} lane 一種請求一條
+ * @param {string} product 哪件商品（nindex、id）或哪個搜尋（地區、關鍵字）
+ * @param {string} detail 同一件商品的哪個請求（條件重搜的條件、搜尋的頁數和排序）
  * @param {() => Promise<any>} task
  */
-function throttled(lane, asked, detail, task) {
-  const product = `${asked.nindex}\n${asked.id}`
+function throttled(lane, product, detail, task) {
   const key = `${product}\n${detail}`
   const running = lane.runs.get(product)
-  if (running) return running.key === key ? running.promise : Promise.resolve(null)
+  if (running) return running.key === key ? running.promise : Promise.resolve({ error: true, busy: true })
   const now = Date.now()
-  const wait = Math.max(0, (lane.lastAt.get(product) || 0) + COMPARE_INTERVAL_MS - now)
+  const wait = Math.max(0, (lane.lastAt.get(product) || 0) + lane.interval - now)
   lane.lastAt.set(product, now + wait)
   const run = { key, promise: null }
   run.promise = new Promise(resolve => setTimeout(resolve, wait))
@@ -132,8 +141,13 @@ function throttled(lane, asked, detail, task) {
   lane.runs.set(product, run)
   return run.promise
 }
-const presetsLane = { runs: new Map(), lastAt: new Map() }
-const refineLane = { runs: new Map(), lastAt: new Map() }
+const presetsLane = { interval: COMPARE_INTERVAL_MS, runs: new Map(), lastAt: new Map() }
+const refineLane = { interval: COMPARE_INTERVAL_MS, runs: new Map(), lastAt: new Map() }
+const searchLane = { interval: SEARCH_INTERVAL_MS, runs: new Map(), lastAt: new Map() }
+
+function productScope(asked) {
+  return `${asked.nindex}\n${asked.id}`
+}
 
 /** AI 助理的事件轉給面板。turn 是面板給的這一輪代號，面板靠它丟掉過時的事件 */
 function sendChatEvent(turn, event) {
@@ -159,14 +173,15 @@ function listen() {
   listening = true
 
   const rev = Receiver.getReceiver(ContentReceiver)
+  // 比價和條件重搜只在商品模式：搜尋模式的面板跟這一頁是什麼商品無關
   rev.onMessage("compare_presets", async (_, reply) => {
-    const asked = product
+    const asked = mode === "product" ? product : null
     if (!asked) {
       return reply({ error: true, current: null, presets: [] })
     }
     // 頁面標題只是備援：BigGo 查不到這件商品時，服務拿它來找
     const page = { ...pageInfo(), url: location.href.split("#")[0] }
-    const result = await throttled(presetsLane, asked, "",
+    const result = await throttled(presetsLane, productScope(asked), "",
       () => send("api", "get_compare_presets", { ...asked, page }))
     // 背景頁沒有回應（擴充功能剛更新、背景頁出錯）或被節流擋下時當成失敗，面板會給重試
     compareLoginAsked = !!(result && result.login)
@@ -174,27 +189,43 @@ function listen() {
   })
   // 條件列：拿掉條件或打字之後重搜這一組。一樣只查目前這一頁的商品，面板送來的欄位先整理過（refineRequest）
   rev.onMessage("compare_refine", async (msg, reply) => {
-    const asked = product
+    const asked = mode === "product" ? product : null
     const refine = refineRequest(msg)
     if (!asked || !refine) {
       return reply({ error: true, current: null, presets: [], preset: null })
     }
     const page = { ...pageInfo(), url: location.href.split("#")[0] }
-    const result = await throttled(refineLane, asked, JSON.stringify(refine),
+    const result = await throttled(refineLane, productScope(asked), JSON.stringify(refine),
       () => send("api", "refine_compare_preset", { ...asked, page, refine }))
     compareLoginAsked = !!(result && result.login)
     reply({ ...(result || { error: true, current: null, presets: [], preset: null }), product: asked })
   })
-  // AI 助理：問一則。面板送來的欄位先整理過（chatRequest），商品和頁面網址用這裡自己的。
+  // 搜尋模式：搜尋結果的某一頁。關鍵字和地區用 popup 送來、這裡記下的；面板只能選頁數、排序和價格範圍（searchRequest）
+  rev.onMessage("compare_search", async (msg, reply) => {
+    const asked = mode === "search" ? search : null
+    const body = searchRequest(msg, asked)
+    if (!body) {
+      return reply({ error: true, items: [] })
+    }
+    const { q, region, ...detail } = body
+    const result = await throttled(searchLane, `${region}\n${q}`, JSON.stringify(detail),
+      () => send("api", "search_compare", body))
+    compareLoginAsked = !!(result && result.login)
+    reply({ ...(result || { error: true, items: [] }), search: { query: asked.query } })
+  })
+  // AI 助理：問一則。面板送來的欄位先整理過（chatRequest），商品和頁面網址用這裡自己的；搜尋模式用這裡記的關鍵字和地區。
   // 先回覆「收到了」，回應的事件之後一個一個用 compare_chat_event 送過去
   rev.onMessage("compare_chat", (msg, reply) => {
-    const asked = product
+    const searching = mode === "search" ? search : null
+    const asked = searching ? null : product
     const turn = typeof msg?.turn === "string" && CHAT_TURN.test(msg.turn) ? msg.turn : ""
-    if (!chatAvailable(asked)) return reply({ error: "unavailable" })
-    if (!asked || !turn) return reply({ error: "invalid" })
+    if (searching ? !chatAvailableIn(searching.region) : !chatAvailable(asked)) return reply({ error: "unavailable" })
+    if (!(asked || searching) || !turn) return reply({ error: "invalid" })
     const now = Date.now()
     if (chatPort || now - lastChatAt < CHAT_INTERVAL_MS) return reply({ error: "busy" })
-    const body = chatRequest(msg, { product: asked, page: { title: pageInfo().title, url: location.href.split("#")[0] } })
+    const body = searching
+      ? chatRequest(msg, { search: searching })
+      : chatRequest(msg, { product: asked, page: { title: pageInfo().title, url: location.href.split("#")[0] } })
     if (!body) return reply({ error: "invalid" })
 
     let port
@@ -246,7 +277,12 @@ function listen() {
 
 /** 這件商品能不能問 AI 助理：開放的地區（CHAT_REGIONS，正式站打那個地區的 BigGo 網站），或 build 時固定了 HAWK_API */
 function chatAvailable(asked) {
-  return !!asked && !!chatUrl(chatRegion(asked.nindex), { domainOf: getRegionDomain, fixed: process.env.HAWK_API })
+  return !!asked && chatAvailableIn(chatRegion(asked.nindex))
+}
+
+/** 這個地區能不能問 AI 助理（搜尋模式用外掛設定的地區） */
+function chatAvailableIn(region) {
+  return !!chatUrl(region, { domainOf: getRegionDomain, fixed: process.env.HAWK_API })
 }
 
 /**
@@ -276,7 +312,43 @@ export async function open() {
   const store = await storeInfo(asked.nindex)
   // 等的時候換到別的商品（或還沒認出新網址的商品）：不開，面板跟它要資料也只會拿到目前這一頁的
   if (!sameProduct(product, asked)) return false
+  // 從搜尋模式換回這一頁的商品：AI 助理還在回搜尋的問題就停掉
+  if (mode !== "product") stopChat()
+  mode = "product"
+  search = null
   FrontendSender.send("open_compare", { product: asked, page: pageInfo(), store, chat: chatAvailable(asked) })
+  return true
+}
+
+/**
+ * 搜尋模式：popup 的搜尋框送來的關鍵字，在這個分頁開面板直接搜尋（背景頁轉來的 open_compare_search）。
+ * 地區用外掛設定的（跟 popup 原本開 BigGo 搜尋頁一樣）。搜尋服務不收的地區、前端程式被 CSP 擋掉等開不了的情況回 false，
+ * popup 改開 BigGo 搜尋頁
+ * @param {any} value 關鍵字
+ * @returns {Promise<boolean>} 面板有沒有接手
+ */
+export async function openSearch(value) {
+  const query = searchQuery(value)
+  if (!query) return false
+  const region = await getRegion()
+  if (!SEARCH_REGIONS.includes(region)) return false
+
+  const ready = await Promise.race([
+    FrontendSender.post("is_ready").then(Boolean).catch(() => false),
+    new Promise(resolve => setTimeout(() => resolve(false), 500)),
+  ])
+  if (!ready) {
+    ga("price_compare", "search_open_fallback", region)
+    return false
+  }
+
+  ga("price_compare", "search_open", region)
+  listen()
+  // 換成搜尋模式或換了關鍵字：AI 助理還在回上一個（商品或上一次搜尋）的問題就停掉。同一個搜尋再開一次，面板會直接顯示原本的
+  if (mode !== "search" || search?.query !== query || search?.region !== region) stopChat()
+  mode = "search"
+  search = { query, region }
+  FrontendSender.send("open_compare", { search: { query, region }, chat: chatAvailableIn(region) })
   return true
 }
 
@@ -298,4 +370,4 @@ export function close() {
   FrontendSender.send("close_compare")
 }
 
-export default { setProduct, leave, settle, hasProduct, open, close, loginDone }
+export default { setProduct, leave, settle, hasProduct, open, openSearch, close, loginDone }

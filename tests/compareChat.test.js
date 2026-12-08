@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatRequest, chatUrl, chatRegion, createSseParser, itemKey, MAX_MESSAGE } from '../biggo/js/libs/compareChat.js'
+import { chatRequest, chatUrl, chatRegion, chatBodyRegion, createSseParser, itemKey, MAX_MESSAGE } from '../biggo/js/libs/compareChat.js'
 import { parseMarkdown, parseInline, parseItemHref } from '../biggo/js/frontend/svelte/compare/chatMarkdown.js'
 
 const product = { nindex: 'tw_ec_pchome24h', id: 'DMAX00-A900J52LH' }
@@ -170,4 +170,48 @@ test('chat region: unknown nindex is no region, not us', () => {
   const options = { domainOf: r => ({ tw: 'biggo.com.tw', us: 'biggo.com' })[r] || 'biggo.com.tw' }
   assert.equal(chatUrl(chatRegion('weird'), options), '')
   assert.equal(chatUrl(chatRegion('us_pec_amazon'), options), 'https://biggo.com/api/v1/spa/agent/ext/message')
+})
+
+test('search mode: context carries the search, not the page, product or preset', () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ nindex: 'tw_pmall_momoshop', id: String(i), title: `商品 ${i}`, price: 100 + i, symbol: '$' }))
+  const body = chatRequest({
+    message: ' 哪個最划算 ',
+    session_id: 'abcdef12-3456',
+    context: {
+      request_id: 'a1b2c3d4e5f60718',
+      current: { title: '不該出現' },
+      preset: { id: 'single', label: '不該出現', items },
+      search: { query: 'evil', region: 'us', sort: 'price_asc', min_price: 100, max_price: 0, total: 1234, items },
+    },
+  }, { search: { query: 'airpods', region: 'tw' } })
+  assert.equal(body.message, '哪個最划算')
+  assert.equal(body.session_id, 'abcdef12-3456')
+  assert.equal(body.context.request_id, 'a1b2c3d4e5f60718')
+  assert.equal(body.context.current, undefined)
+  assert.equal(body.context.preset, undefined)
+  assert.equal(body.context.page, undefined)
+  const s = body.context.search
+  // 關鍵字和地區用內容腳本的，不用面板送的
+  assert.equal(s.query, 'airpods')
+  assert.equal(s.region, 'tw')
+  assert.equal(s.sort, 'price_asc')
+  assert.equal(s.min_price, 100)
+  assert.equal(s.max_price, undefined)
+  assert.equal(s.total, 1234)
+  assert.equal(s.items.length, 20)
+  assert.equal(chatBodyRegion(body), 'tw')
+})
+
+test('search mode: bad sort and total are dropped; no search and no product is null', () => {
+  const body = chatRequest({ message: 'hi', context: { search: { sort: 'newest', total: -1 } } }, { search: { query: 'x', region: 'jp' } })
+  assert.deepEqual(body.context, { search: { query: 'x', region: 'jp' } })
+  assert.equal(chatRequest({ message: 'hi' }, {}), null)
+  assert.equal(chatRequest({ message: 'hi' }, { search: { query: '', region: 'tw' } }), null)
+})
+
+test('chat body region: product nindex first, then the search region', () => {
+  assert.equal(chatBodyRegion({ context: { current: { nindex: 'thai_pec_lazada' } } }), 'thai')
+  assert.equal(chatBodyRegion({ context: { search: { region: 'sg' } } }), 'sg')
+  assert.equal(chatBodyRegion({ context: {} }), '')
+  assert.equal(chatBodyRegion(null), '')
 })

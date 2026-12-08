@@ -8,7 +8,8 @@ import PopupReceiver from "@/prototype/Receiver/popup"
 import { isLogin as isUserLogin } from "@shared/user"
 import { isActivity, isCashbackRegion } from "@shared/cashback"
 import { getSiteList } from "@shared/sites"
-import { getRegion } from "@shared/region"
+import { getRegion, getRegionDomain } from "@shared/region"
+import { searchQuery } from "@/libs/comparePresets"
 
 // 遠端頁面晚一點才開始載（見 Tab.init），連線先建起來，不要連這段時間也浪費掉
 const preconnect = document.createElement("link")
@@ -282,6 +283,41 @@ function closePopup() {
   msg.send("pop", "close")
 }
 
+// 等分頁回覆「面板開好了」最多多久（內容腳本要等前端程式回應，最多 500ms，再加上查地區）
+const OPEN_SEARCH_TIMEOUT_MS = 3000
+
+/**
+ * 首頁的搜尋框（has_feature 的 compare_search）：在目前分頁打開一鍵比價面板直接搜尋（content/comparePanel.js 的 openSearch）。
+ * 開不了就照舊開 BigGo 搜尋頁：新分頁、chrome:// 頁、線上應用程式商店這些內容腳本跑不進去的頁面，
+ * 內容腳本還沒載入（擴充功能剛更新、分頁還沒重新整理），或網站的 CSP 擋掉前端程式
+ * @param {string} query searchQuery 整理過的關鍵字
+ */
+async function openCompareSearch(query) {
+  const tab = await new Promise(resolve => {
+    chrome.tabs.query({active: true, currentWindow: true}, tabs => resolve(tabs && tabs[0]))
+  })
+  let ok = false
+  if(tab && typeof tab.id === "number" && tab.id >= 0) {
+    ok = await new Promise(resolve => {
+      const timer = setTimeout(() => resolve(false), OPEN_SEARCH_TIMEOUT_MS)
+      chrome.tabs.sendMessage(tab.id, {type: "open_compare_search", data: {query}}, {frameId: 0}, res => {
+        void chrome.runtime.lastError
+        clearTimeout(timer)
+        resolve(!!(res && res.ok))
+      })
+    })
+  }
+  ga("popup", "compare_search", ok ? "panel" : "biggo")
+  if(ok) {
+    closePopup()
+    return
+  }
+  const region = await getRegion()
+  msg.send("util", "new_tab", {url: `https://${getRegionDomain(region)}/s/${encodeURIComponent(query)}/`})
+  // 新分頁打開後 Chrome 會自己關掉 popup；Safari 不會，這裡自己關
+  setTimeout(closePopup, 100)
+}
+
 window.addEventListener("load", async (e) => {
   listenBackground()
 
@@ -331,5 +367,19 @@ window.addEventListener("load", async (e) => {
   })
 
   ListenInternal("close", closePopup)
+  // 只收 popup 自己這兩個框送的；BigGo 網站上的頁面（biggo.internal.listener）沒有這個訊息
+  let searching = false
+  ListenInternal("open_compare_search", async (data, _reply, source) => {
+    const query = searchQuery(data && data.query)
+    if(!iframeWindows.includes(source) || !query || searching) {
+      return
+    }
+    searching = true
+    try {
+      await openCompareSearch(query)
+    } finally {
+      searching = false
+    }
+  })
   document.getElementById("close").addEventListener("click", closePopup)
 })

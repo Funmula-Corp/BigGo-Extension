@@ -866,5 +866,77 @@
 	"price_watch_reached_short": {
 		"message": "Dropped to $1",
 		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"
+	},
+	"compare_search_source": {
+		"message": "ค้นหา “{1}”",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：左邊第一則上面，使用者搜尋的關鍵字。{1} 由程式代入（Safari 的 $1 不能緊貼引號）"
+	},
+	"compare_search_loading": {
+		"message": "กำลังค้นหาสินค้า…",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：等第一頁搜尋結果"
+	},
+	"compare_search_done": {
+		"message": "ค้นหาเสร็จแล้ว",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：搜尋結果回來了"
+	},
+	"compare_search_intro": {
+		"message": "นี่คือผลการค้นหาจาก BigGo เลื่อนลงเพื่อดูเพิ่มเติม",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：搜尋完成後的說明"
+	},
+	"compare_search_suggested": {
+		"message": "ไม่พบผลลัพธ์สำหรับ “{1}” จึงแสดงผลลัพธ์ของ “{2}” แทน",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：原本的關鍵字查不到，BigGo 改用建議的關鍵字搜尋。{1} 是原本的，{2} 是建議的，由程式代入"
+	},
+	"compare_search_results": {
+		"message": "ผลการค้นหา",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：右邊列表的標題"
+	},
+	"compare_search_total": {
+		"message": "ประมาณ {1} รายการ",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：搜尋結果大約幾筆（BigGo 的估計值）。{1} 由程式代入"
+	},
+	"compare_search_empty_title": {
+		"message": "ไม่พบสินค้าที่ตรงกัน",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：什麼都沒搜到"
+	},
+	"compare_search_empty_desc": {
+		"message": "ลองใช้คำค้นอื่น หรือปรับช่วงราคา",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：什麼都沒搜到時的建議"
+	},
+	"compare_search_more_failed": {
+		"message": "โหลดสินค้าเพิ่มไม่สำเร็จ",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：往下捲載入下一頁失敗（下面有「再試一次」）"
+	},
+	"compare_search_load_more": {
+		"message": "โหลดเพิ่ม",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：連續好幾頁都沒有新商品時，改成按鈕讓使用者自己按"
+	},
+	"compare_search_end": {
+		"message": "ไม่มีสินค้าเพิ่มแล้ว",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：列表到底了"
+	},
+	"compare_sort_price_desc": {
+		"message": "ราคาสูงไปต่ำ",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：排序"
+	},
+	"compare_search_price_label": {
+		"message": "ช่วงราคา",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：價格範圍篩選（螢幕報讀用）"
+	},
+	"compare_search_price_min": {
+		"message": "ราคาต่ำสุด",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：價格範圍的下限輸入框"
+	},
+	"compare_search_price_max": {
+		"message": "ราคาสูงสุด",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：價格範圍的上限輸入框"
+	},
+	"compare_search_price_apply": {
+		"message": "ใช้ช่วงราคานี้",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：套用價格範圍的按鈕（圖示按鈕的說明）"
+	},
+	"compare_search_price_clear": {
+		"message": "ล้างช่วงราคา",
+		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：清除價格範圍的按鈕（圖示按鈕的說明）"
 	}
 }

@@ -767,6 +767,41 @@ button.item-link {
   gap: 8px;
 }
 
+/* 搜尋模式的價格範圍：兩個輸入框各占一半，不換行 */
+.price-filter {
+  flex-wrap: nowrap;
+}
+
+.price-filter input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.price-sep {
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* 搜尋模式列表底部：載入中、載入失敗、到底了。也是往下捲載下一頁的標記 */
+.more {
+  min-height: 44px;
+  padding: 12px 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.more-msg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--warn);
+}
+
 .filters-row {
   display: flex;
   align-items: center;

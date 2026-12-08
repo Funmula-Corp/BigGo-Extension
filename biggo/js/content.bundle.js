@@ -238,6 +238,13 @@ async function bindRuntimeListener() {
       return true
     }
 
+    // popup 的搜尋框（popmenu.js）：在這個分頁開一鍵比價面板直接搜尋。回 {ok: false} 的話 popup 改開 BigGo 搜尋頁
+    if(request.type === "open_compare_search") {
+      comparePanel.openSearch(request.data && request.data.query)
+        .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }))
+      return true
+    }
+
     if(request.type === "store_detail") {
       const {name, image, descHTML} = request.data
       FrontendSender.send("open_store_detail", {name, image, descHTML})

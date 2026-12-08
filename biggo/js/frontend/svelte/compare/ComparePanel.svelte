@@ -14,6 +14,10 @@
    *
    * preset 由後端一次整包給（格式見 libs/comparePresets.js），這裡只管畫面。AI 的差異說明、規格不同、標籤、庫存
    * 這些欄位後端有給才顯示，沒給就不畫（篩選也是：資料裡有缺貨或不相關的商品才出現對應的篩選）。
+   *
+   * 搜尋模式（popup 的搜尋框打開的，open 收到 search 沒有 product）：右邊是 BigGo 一般搜尋的結果（POST {COMPARE_API}/search），
+   * 不打 LLM。往下捲自動載入下一頁，排序和價格範圍交給服務重搜（從第 1 頁開始）。沒有基準價格、條件列和回報問題；
+   * AI 助理一樣能問，情境帶的是搜尋結果（chatContext）。關鍵字和地區由內容腳本記著，面板只能選頁數、排序和價格範圍。
    */
   import { tick } from "svelte"
   import { post, send } from "@/prototype/Sender/content"
@@ -24,6 +28,7 @@
   import { announceOpen, listenPanel, listenRetry, listenDeliver } from "../../panelBus"
   import { parseMarkdown } from "./chatMarkdown"
   import { itemKey, MAX_MESSAGE } from "@/libs/compareChat"
+  import { searchPrices, SEARCH_MAX_PAGE } from "@/libs/comparePresets"
 
   const PANEL = "compare"
   // 等後端回應的上限。post() 本身不會逾時（原因見 mlt/MoreLikeThis.svelte 的 LOAD_TIMEOUT_MS）
@@ -43,8 +48,17 @@
   const MAX_TAGS = 3
   // 沒有商店圖示時的字母徽章，照商店名稱固定挑一個顏色（compare.css 的 tone-0 ~ tone-5）
   const BADGE_TONES = 6
+  // 搜尋模式：內容腳本還在跑上一個請求（例如剛換了排序）時隔多久再要一次
+  const BUSY_RETRY_MS = 400
+  // 搜尋模式：濾掉廣告、下架商品後，一頁可能一筆都不剩（hasMore 還是 true）。連續幾頁沒有新商品就不自動往下載，改成按鈕
+  const EMPTY_PAGES = 3
+  // 列表底部離看得到的範圍多近就開始載下一頁
+  const PRELOAD_PX = 400
+  const SEARCH_SORTS = ["relevance", "price_asc", "price_desc"]
 
   let isOpen = $state(false)
+  // product：這一頁的商品（價格歷史面板的「一鍵比價」）｜search：popup 的搜尋框
+  let mode = $state("product")
   // loading｜results｜empty｜error｜login
   let phase = $state("loading")
   let presets = $state([])
@@ -103,7 +117,33 @@
   // 每次調整條件加一，同上
   let refineRun = 0
 
-  let active = $derived(activeAi >= 0 ? aiSets[activeAi] || null : presets[activeIndex] || null)
+  // 搜尋模式：這次搜尋（{query, region}，內容腳本送來的）、載入的商品（跨頁用 nindex＋id 去重）、
+  // 載到第幾頁、還有沒有下一頁、上游的總數（估計值）、上游改搜的建議字
+  let searchInfo = $state(null)
+  let searchItems = $state.raw([])
+  let seen = new Set()
+  let searchPage = 0
+  let hasMore = $state(false)
+  let loadingMore = $state(false)
+  // 往下捲載入下一頁沒成功：failed｜login｜stalled（連續幾頁沒有新商品，改成按鈕）
+  let moreError = $state("")
+  let emptyStreak = 0
+  let total = $state(null)
+  let suggestedQuery = $state("")
+  // 排序（SEARCH_SORTS）和價格範圍（{minPrice?, maxPrice?}，searchPrices 整理過的）由服務重搜；輸入框的字另外記
+  let searchSort = $state("relevance")
+  let searchFilter = $state({})
+  let priceMinText = $state("")
+  let priceMaxText = $state("")
+  // 每次往下載一頁加一，換搜尋、換排序時讓還沒回來的那一頁作廢
+  let moreRun = 0
+  let sentinelEl = $state(null)
+
+  // 搜尋模式右邊的列表也當成一組（search: true），排序、篩選、捲動都照一組的方式畫
+  let searchSet = $derived(mode === "search" && searchInfo
+    ? { id: "search", search: true, label: searchInfo.query, query: searchInfo.query, items: searchItems }
+    : null)
+  let active = $derived(activeAi >= 0 ? aiSets[activeAi] || null : searchSet || presets[activeIndex] || null)
   let model = $derived(plain(current?.model))
   let spec = $derived(plain(current?.spec))
   // 後端給的商品名稱比較乾淨（頁面的 og:title 常常帶著「- 商店名稱」）；還沒回來或沒給時先用頁面的
@@ -113,16 +153,20 @@
   let hasUnrelated = $derived(presets.some(preset => preset.items.some(item => item.match === "unrelated")))
   let shown = $derived.by(() => {
     const items = active ? visible(active.items) : []
-    if (sort !== "price") return items
+    // 搜尋結果是服務排好的（而且只載了一部分），不在這裡重排
+    if (sort !== "price" || active?.search) return items
     return [...items].sort((a, b) => priceOrInf(a) - priceOrInf(b))
   })
   let headMoreUrl = $derived(safeUrl(active?.moreUrl) || (active?.ai ? "" : moreUrl))
   let conditions = $derived(active ? setConditions(active) : [])
+  // 搜尋模式的排序和價格範圍：看的是搜尋結果時才有（AI 重新搜尋的那幾組照舊在這裡排序）。沒搜到也要能改價格範圍
+  let searchControls = $derived(mode === "search" && activeAi < 0 && phase !== "login")
   let refining = $derived(!!refiningId)
   // 有比價結果（或確定找不到）才能問：AI 要看著右邊的列表回答
   let chatEnabled = $derived(chatAvailable && (phase === "results" || phase === "empty"))
   // 右邊顯示列表：有比價結果時，或選了 AI 的一組（比價找不到東西，AI 重新搜尋到了也要能看）
   let showList = $derived(!!active && (phase === "results" || !!active.ai))
+  let hasPriceFilter = $derived(!!(searchFilter.minPrice || searchFilter.maxPrice))
 
   const numberFormat = new Intl.NumberFormat("en-US")
   const centsFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -227,6 +271,11 @@
    * 它的叉叉是「不看這一組」（closeAiSet），不是拿掉條件重搜
    */
   function setConditions(preset) {
+    // 搜尋模式沒有商品，服務不能照條件重搜：AI 那一組只列關鍵字，叉叉是切回搜尋結果
+    if (mode === "search") {
+      const query = plain(preset.query)
+      return preset.ai && query ? [{ id: "query", text: query, closesSet: true }] : []
+    }
     const chips = conditionChips(preset)
     const query = plain(preset.query)
     if (preset.ai && chips.length === 0 && query) return [{ id: "query", text: query, closesSet: true }]
@@ -306,6 +355,13 @@
       chat_failed: ["compare_chat_failed"], chat_interrupted: ["compare_chat_interrupted"], chat_busy: ["compare_chat_busy"],
       chat_budget: ["compare_chat_budget"], chat_login: ["compare_chat_login"],
       chat_set: ["compare_chat_set"], chat_disclaimer: ["compare_chat_disclaimer"],
+      search_source: ["compare_search_source"], search_loading: ["compare_search_loading"], search_done: ["compare_search_done"],
+      search_intro: ["compare_search_intro"], search_suggested: ["compare_search_suggested"], search_results: ["compare_search_results"],
+      search_total: ["compare_search_total"], search_empty_title: ["compare_search_empty_title"], search_empty_desc: ["compare_search_empty_desc"],
+      search_more_failed: ["compare_search_more_failed"], search_load_more: ["compare_search_load_more"], search_end: ["compare_search_end"],
+      sort_price_desc: ["compare_sort_price_desc"], price_label: ["compare_search_price_label"],
+      price_min_input: ["compare_search_price_min"], price_max_input: ["compare_search_price_max"],
+      price_apply: ["compare_search_price_apply"], price_clear: ["compare_search_price_clear"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -320,20 +376,38 @@
   }
 
   /**
-   * 開面板並載入 preset。同一件商品已經在載入或已經有結果時不重來。
-   * @param {{product: {nindex: string, id: string}, page?: {title?: string}, store?: {name?: string, image?: string}}} param
+   * 開面板並載入 preset（或搜尋結果）。同一件商品、同一個搜尋已經在載入或已經有結果時不重來。
+   * @param {{product?: {nindex: string, id: string}, search?: {query: string, region: string}, page?: {title?: string}, store?: {name?: string, image?: string}, chat?: boolean}} param
    */
   export async function open(param) {
+    const nextSearch = param.search ? cleanSearch(param.search) : null
+    if (param.search && !nextSearch) return
     chatAvailable = !!param.chat
-    const next = param.product
-    const key = productKey(next)
-    const same = !!key && key === productKey(product)
+    const key = nextSearch ? searchKey(nextSearch) : productKey(param.product)
+    const same = !!key && key === sessionKey()
     // 同一件商品：比完的直接顯示（包括使用者調整過的條件），還在比的等它回來（關掉面板不會取消）；出錯、要登入的重來
     if (!(same && (phase === "results" || phase === "empty" || phase === "loading"))) {
       if (!same) saveCache()
-      product = next
-      pageTitle = plain(param.page?.title)
-      store = { name: plain(param.store?.name), image: safeUrl(param.store?.image) }
+      if (nextSearch) {
+        mode = "search"
+        searchInfo = nextSearch
+        // 新的搜尋從預設的排序、沒有價格範圍開始（快取裡有的話 restoreCache 會放回使用者當時選的）
+        if (!same) {
+          searchSort = "relevance"
+          searchFilter = {}
+          priceMinText = ""
+          priceMaxText = ""
+        }
+        product = null
+        pageTitle = ""
+        store = { name: "", image: "" }
+      } else {
+        mode = "product"
+        searchInfo = null
+        product = param.product
+        pageTitle = plain(param.page?.title)
+        store = { name: plain(param.store?.name), image: safeUrl(param.store?.image) }
+      }
       if (!same && restoreCache(key)) {
         ga("price_compare", "panel_cached", "")
       } else {
@@ -371,14 +445,33 @@
     return p && p.nindex && p.id ? `${p.nindex}\n${p.id}` : ""
   }
 
-  /** 換商品之前記下目前這件。只記比完的（有結果或確定沒有）；出錯、要登入、還在比的下次重來 */
+  function searchKey(s) {
+    return s && s.query && s.region ? `search\n${s.region}\n${s.query}` : ""
+  }
+
+  /** 面板現在顯示的是哪一件商品、哪一個搜尋（快取的 key） */
+  function sessionKey() {
+    return mode === "search" ? searchKey(searchInfo) : productKey(product)
+  }
+
+  /** 內容腳本送來的搜尋：只用來顯示和當快取的 key，請求時內容腳本用它自己記的 */
+  function cleanSearch(value) {
+    const query = plain(value?.query).slice(0, 400)
+    const region = plain(value?.region).slice(0, 8)
+    return query && region ? { query, region } : null
+  }
+
+  /** 換商品（或換搜尋）之前記下目前這件。只記比完的（有結果或確定沒有）；出錯、要登入、還在比的下次重來 */
   function saveCache() {
-    const key = productKey(product)
+    const key = sessionKey()
     if (!key || (phase !== "results" && phase !== "empty")) return
     cache.delete(key)
     // 還在回的這一輪換商品時會被內容腳本停掉，記成「中斷了」
     const chat = $state.snapshot(messages).map(m => m.id === chatTurn && m.status !== "done" ? { ...m, status: "error", error: "interrupted" } : m)
-    cache.set(key, { ...$state.snapshot({ phase, presets, activeIndex, current, moreUrl, requestId, original, modified, aiSets, activeAi }), messages: chat, sessionId })
+    const searchState = mode === "search"
+      ? { searchItems, searchPage, hasMore, total, suggestedQuery, searchSort, searchFilter: $state.snapshot(searchFilter) }
+      : null
+    cache.set(key, { ...$state.snapshot({ phase, presets, activeIndex, current, moreUrl, requestId, original, modified, aiSets, activeAi }), messages: chat, sessionId, searchState })
     while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value)
   }
 
@@ -399,8 +492,29 @@
     refineText = ""
     refiningId = ""
     clearRefineMsg()
+    resetSearch(saved.searchState)
     resetChat(saved.messages, saved.sessionId, saved.aiSets, saved.activeAi)
     return true
+  }
+
+  /** 搜尋模式的列表狀態：換搜尋、重搜時清空，從快取回來時放回去。正在載的下一頁作廢 */
+  function resetSearch(saved) {
+    moreRun++
+    searchItems = saved ? saved.searchItems : []
+    seen = new Set(searchItems.map(item => itemKey(item.nindex, String(item.id))))
+    searchPage = saved ? saved.searchPage : 0
+    hasMore = saved ? saved.hasMore : false
+    total = saved ? saved.total : null
+    suggestedQuery = saved ? saved.suggestedQuery : ""
+    loadingMore = false
+    moreError = ""
+    emptyStreak = 0
+    if (saved) {
+      searchSort = saved.searchSort
+      searchFilter = saved.searchFilter
+      priceMinText = saved.searchFilter.minPrice ? String(saved.searchFilter.minPrice) : ""
+      priceMaxText = saved.searchFilter.maxPrice ? String(saved.searchFilter.maxPrice) : ""
+    }
   }
 
   listenPanel(PANEL, () => {
@@ -417,11 +531,20 @@
       if (refineKey(active) === pending.key) refine(pending)
     }
     if (isOpen && phase === "login") load()
+    if (isOpen && moreError === "login") {
+      moreError = ""
+      loadMore()
+    }
   })
 
   listenDeliver(PANEL, onChatEvent)
 
-  async function load() {
+  /** 重新載入：商品模式重新比價，搜尋模式重新搜尋（從第 1 頁開始，對話也清掉） */
+  function load() {
+    return mode === "search" ? loadSearch() : loadPresets()
+  }
+
+  async function loadPresets() {
     const run = ++runId
     phase = "loading"
     presets = []
@@ -477,6 +600,184 @@
     }
     const items = preset.items.filter(item => item && typeof item === "object")
     return items.length > 0 ? { ...preset, items } : null
+  }
+
+  /**
+   * 搜尋模式：要第 page 頁（目前的排序、價格範圍）。內容腳本同一個搜尋同時只跑一頁，
+   * 上一個還沒回來（剛換了排序）會回 busy，等一下再要；整個最多等 LOAD_TIMEOUT_MS
+   */
+  async function fetchSearch(page) {
+    const message = $state.snapshot({ page, sort: searchSort, ...searchFilter })
+    const deadline = Date.now() + LOAD_TIMEOUT_MS
+    for (;;) {
+      let timer
+      const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now())) })
+      const data = await Promise.race([post("compare_search", message).catch(() => null), timeout])
+      clearTimeout(timer)
+      if (!(data && data.busy) || Date.now() + BUSY_RETRY_MS >= deadline) return data
+      await new Promise(resolve => setTimeout(resolve, BUSY_RETRY_MS))
+    }
+  }
+
+  /** 服務回的一頁接到列表後面：跨頁可能重複（上游同分的順序會變），用 nindex＋id 去重。回這一頁加了幾筆 */
+  function addPage(data, page) {
+    if (!requestId && typeof data.requestId === "string") requestId = data.requestId
+    const fresh = []
+    for (const item of Array.isArray(data.items) ? data.items : []) {
+      if (!item || typeof item !== "object" || !plain(item.title) || !plain(item.nindex) || item.id == null) continue
+      const key = itemKey(item.nindex, String(item.id))
+      if (seen.has(key)) continue
+      seen.add(key)
+      fresh.push(item)
+    }
+    if (fresh.length) searchItems = [...searchItems, ...fresh]
+    searchPage = page
+    hasMore = data.hasMore === true && page < SEARCH_MAX_PAGE
+    if (page === 1) {
+      total = Number.isInteger(data.total) && data.total >= 0 ? data.total : null
+      suggestedQuery = plain(data.suggestedQuery).slice(0, 200)
+      moreUrl = safeUrl(data.moreUrl)
+    }
+    return fresh.length
+  }
+
+  /**
+   * 搜尋模式：從第 1 頁開始搜。keepChat 是換排序、價格範圍：對話和 AI 搜到的那幾組留著；
+   * 不然是新的搜尋（或重試），全部清掉。第 1 頁濾完一筆都不剩但還有下一頁時，接著要（最多 EMPTY_PAGES 頁）
+   */
+  async function loadSearch({ keepChat = false } = {}) {
+    const run = ++runId
+    phase = "loading"
+    presets = []
+    activeIndex = 0
+    current = null
+    moreUrl = ""
+    requestId = ""
+    refineRun++
+    refineText = ""
+    refiningId = ""
+    clearRefineMsg()
+    original = {}
+    modified = {}
+    resetSearch(null)
+    if (!keepChat) resetChat([], "")
+    if (scrollEl) scrollEl.scrollTop = 0
+
+    let data = null
+    for (let tries = 0; tries < EMPTY_PAGES; tries++) {
+      data = await fetchSearch(searchPage + 1)
+      if (run !== runId) return
+      if (!data || data.error) break
+      addPage(data, searchPage + 1)
+      if (searchItems.length || !hasMore) break
+    }
+
+    if (data && data.login) {
+      phase = "login"
+      ga("price_compare", "search_login", "")
+      return
+    }
+    if (!data || data.error) {
+      phase = "error"
+      ga("price_compare", "search_error", data && data.status ? String(data.status) : "")
+      return
+    }
+    phase = searchItems.length ? "results" : "empty"
+    ga("price_compare", "search_results", searchItems.length ? String(searchItems.length) : "empty")
+    if (phase === "results") checkMore()
+  }
+
+  /** 往下捲到底：載下一頁。一次只載一頁；出錯、要登入、連續幾頁沒有新商品就停，等使用者按 */
+  async function loadMore() {
+    if (mode !== "search" || phase !== "results" || !hasMore || loadingMore || moreError) return
+    const run = ++moreRun
+    const page = searchPage + 1
+    loadingMore = true
+    const data = await fetchSearch(page)
+    if (run !== moreRun) return
+    loadingMore = false
+    if (data && data.login) {
+      moreError = "login"
+      ga("price_compare", "search_more", "login")
+      return
+    }
+    if (!data || data.error) {
+      moreError = "failed"
+      ga("price_compare", "search_more", "error")
+      return
+    }
+    const added = addPage(data, page)
+    ga("price_compare", "search_more", String(page))
+    emptyStreak = added ? 0 : emptyStreak + 1
+    if (emptyStreak >= EMPTY_PAGES && hasMore) {
+      moreError = "stalled"
+      return
+    }
+    checkMore()
+  }
+
+  /** 按了「再試一次」「載入更多」 */
+  function retryMore() {
+    moreError = ""
+    emptyStreak = 0
+    loadMore()
+  }
+
+  /**
+   * 載完一頁之後列表底部還在看得到的範圍裡（這一頁沒幾筆、視窗很高）：IntersectionObserver 不會再通知，自己接著載
+   */
+  async function checkMore() {
+    await tick()
+    if (!sentinelEl || !scrollEl) return
+    const bottom = scrollEl.getBoundingClientRect().bottom + PRELOAD_PX
+    if (sentinelEl.getBoundingClientRect().top <= bottom) loadMore()
+  }
+
+  // 列表底部的標記捲進來就載下一頁（root 是右邊列表自己的捲動區）。切到 AI 那一組時標記不在，回來重新觀察
+  $effect(() => {
+    const el = sentinelEl
+    const root = scrollEl
+    if (!el || !root || typeof IntersectionObserver !== "function") return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) loadMore()
+    }, { root, rootMargin: `0px 0px ${PRELOAD_PX}px 0px` })
+    observer.observe(el)
+    return () => observer.disconnect()
+  })
+
+  function setSearchSort(value) {
+    if (searchSort === value || !SEARCH_SORTS.includes(value)) return
+    searchSort = value
+    ga("price_compare", "search_sort", value)
+    loadSearch({ keepChat: true })
+  }
+
+  /** 價格輸入框的字：去掉千分位逗號；空的、不是數字的當成沒設 */
+  function priceInput(value) {
+    const s = String(value ?? "").replace(/[,\s]/g, "")
+    const n = s ? Number(s) : 0
+    return Number.isFinite(n) ? n : 0
+  }
+
+  /** 套用價格範圍：整理過（對調、兩位小數）放回輸入框，跟現在的一樣就不重搜 */
+  function applyPrices(e) {
+    e.preventDefault()
+    const next = searchPrices(priceInput(priceMinText), priceInput(priceMaxText))
+    priceMinText = next.minPrice ? String(next.minPrice) : ""
+    priceMaxText = next.maxPrice ? String(next.maxPrice) : ""
+    if (next.minPrice === searchFilter.minPrice && next.maxPrice === searchFilter.maxPrice) return
+    searchFilter = next
+    ga("price_compare", "search_price", next.minPrice || next.maxPrice ? "set" : "clear")
+    loadSearch({ keepChat: true })
+  }
+
+  function clearPrices() {
+    priceMinText = ""
+    priceMaxText = ""
+    if (!hasPriceFilter) return
+    searchFilter = {}
+    ga("price_compare", "search_price", "clear")
+    loadSearch({ keepChat: true })
   }
 
   /**
@@ -596,12 +897,27 @@
     return (Math.random().toString(36).slice(2, 10) + Date.now().toString(36)).replace(/[^a-z0-9]/g, "").slice(0, 32)
   }
 
-  /** 送給 AI 的畫面狀態：目前這件和右邊正在看的這一組（套用篩選、排序之後的樣子）。內容腳本會再整理、限制長度 */
+  /**
+   * 送給 AI 的畫面狀態：目前這件和右邊正在看的這一組（套用篩選、排序之後的樣子）。內容腳本會再整理、限制長度。
+   * 搜尋模式帶搜尋結果的前 20 筆（照服務排的順序）和排序、價格範圍；關鍵字和地區內容腳本自己填
+   */
   function chatContext() {
     const slim = item => ({
       nindex: item.nindex, id: item.id, title: item.title, price: item.price, symbol: item.symbol,
       store: { name: plain(item.store?.name) }, match: item.match, note: item.note, cashback: item.cashback || undefined,
     })
+    if (mode === "search") {
+      return {
+        request_id: requestId || undefined,
+        search: {
+          sort: searchSort,
+          min_price: searchFilter.minPrice,
+          max_price: searchFilter.maxPrice,
+          total: total ?? undefined,
+          items: searchItems.slice(0, 20).map(slim),
+        },
+      }
+    }
     const context = {}
     const request = requestOf(showList ? active : null)
     if (request) context.request_id = request
@@ -740,10 +1056,14 @@
     if (phase === "empty" && activeAi < 0) selectAi(index)
   }
 
-  /** 回覆裡的 item: 連結指的是哪一筆：目前這件、比價的某一組、還是 AI 重新搜尋的某一組（後搜的優先） */
+  /** 回覆裡的 item: 連結指的是哪一筆：目前這件、比價的某一組、搜尋結果、還是 AI 重新搜尋的某一組（後搜的優先） */
   function resolveItem(nindex, id) {
     if (product && nindex === product.nindex && id === String(product.id)) return { where: "current" }
     const match = i => i.nindex === nindex && String(i.id) === id
+    if (mode === "search") {
+      const item = searchItems.find(match)
+      if (item) return { where: "search", item }
+    }
     for (let index = aiSets.length - 1; index >= 0; index--) {
       const item = aiSets[index].items.find(match)
       if (item) return { where: "set", index, item }
@@ -760,6 +1080,7 @@
     ga("price_compare", "assistant_item_link", found.where)
     if (found.where === "set") selectAi(found.index)
     if (found.where === "list") select(found.index)
+    if (found.where === "search") activeAi = -1
     if (found.item) {
       if (found.item.match === "unrelated") hideUnrelated = false
       if (found.item.inStock === false) hideOutOfStock = false
@@ -843,6 +1164,10 @@
   function openItem(item) {
     // 只記點了哪個店家和哪一組，不送網址（導購網址裡有商品 id）。
     // AI 重新搜尋的那幾組分開記：導購的 clicklog 都是 f=extension，比價和 AI 的點擊只能靠這裡分
+    if (active?.search) {
+      ga("price_compare", "search_click", item.nindex || "")
+      return
+    }
     if (active?.ai) {
       ga("price_compare", "assistant_click", item.nindex || "")
       ga("price_compare", "assistant_click_from", "set")
@@ -938,14 +1263,27 @@
       <div class="chat">
         <div class="chat-scroll" bind:this={chatScrollEl}>
           <div class="source">
-            {@render icon("bolt", 12)}
-            <span>{store.name ? fill(text.from_store, store.name) : text.from_page}</span>
+            {#if mode === "search"}
+              {@render icon("search", 12)}
+              <span>{fill(text.search_source, searchInfo?.query)}</span>
+            {:else}
+              {@render icon("bolt", 12)}
+              <span>{store.name ? fill(text.from_store, store.name) : text.from_page}</span>
+            {/if}
           </div>
 
           <div class="msg">
             <div class="avatar">{@render icon("spark", 14)}</div>
             <div class="bubble" aria-live="polite">
-              {#if phase === "loading"}
+              {#if mode === "search" && phase === "loading"}
+                <div class="status"><span class="spinner"></span>{text.search_loading}</div>
+              {:else if mode === "search" && phase === "results"}
+                <div class="status ok">{@render icon("check", 12)}{text.search_done}</div>
+                {#if suggestedQuery}<p class="intro">{fill(text.search_suggested, searchInfo?.query, suggestedQuery)}</p>{/if}
+                <p class="intro">{text.search_intro}</p>
+              {:else if mode === "search" && phase === "empty"}
+                <div class="status">{@render icon("search", 12)}{text.search_empty_title}</div>
+              {:else if phase === "loading"}
                 <div class="status"><span class="spinner"></span>{text.identifying}</div>
                 <div class="presets" aria-hidden="true">
                   {#each Array(3) as _}<div class="skeleton preset-skeleton"></div>{/each}
@@ -1070,22 +1408,51 @@
         <div class="main-head">
           <div class="main-title-row">
             <div class="main-title">
-              <div class="main-h">{text.results}</div>
-              {#if phase === "loading"}
+              <div class="main-h">{mode === "search" ? text.search_results : text.results}</div>
+              {#if phase === "loading" && mode !== "search"}
                 <div class="main-sub">{text.searching_desc}</div>
               {/if}
             </div>
             {#if phase === "loading" || refining}
               <div class="pill" role="status"><span class="spinner"></span>{text.searching}</div>
             {/if}
-            {#if showList}
+            {#if showList && !active.search}
               <div class="seg" role="group">
                 <button type="button" class:on={sort === "default"} aria-pressed={sort === "default"} onclick={() => setSort("default")}>{text.sort_default}</button>
                 <button type="button" class:on={sort === "price"} aria-pressed={sort === "price"} onclick={() => setSort("price")}>{text.sort_price}</button>
               </div>
+            {:else if searchControls}
+              <!-- 搜尋結果的排序：服務重搜，從第 1 頁開始 -->
+              <div class="seg" role="group">
+                {#each [["relevance", text.sort_default], ["price_asc", text.sort_price], ["price_desc", text.sort_price_desc]] as [value, label]}
+                  <button type="button" class:on={searchSort === value} aria-pressed={searchSort === value} onclick={() => setSearchSort(value)}>{label}</button>
+                {/each}
+              </div>
             {/if}
           </div>
-          {#if showList}
+          {#if showList && mode === "search" && active.ai}
+            <!-- 搜尋模式的 AI 那一組：服務不能照條件重搜，只列關鍵字，叉叉切回搜尋結果 -->
+            <div class="refine">
+              <span class="refine-icon">{@render icon("search", 16)}</span>
+              {#each conditions as condition (condition.id)}
+                <span class="cond">
+                  <span class="cond-text" title={condition.text}>{condition.text}</span>
+                  <button type="button" class="cond-remove" aria-label={fill(text.refine_remove, condition.text)} title={fill(text.refine_remove, condition.text)} onclick={closeAiSet}>{@render icon("close", 10)}</button>
+                </span>
+              {/each}
+            </div>
+          {:else if searchControls}
+            <!-- 搜尋結果的價格範圍：服務重搜，從第 1 頁開始 -->
+            <form class="refine price-filter" aria-label={text.price_label} onsubmit={applyPrices} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
+              <span class="refine-icon">{@render icon("filter", 16)}</span>
+              <input type="text" inputmode="decimal" maxlength="12" placeholder={text.price_min_input} aria-label={text.price_min_input} bind:value={priceMinText}>
+              <span class="price-sep" aria-hidden="true">–</span>
+              <input type="text" inputmode="decimal" maxlength="12" placeholder={text.price_max_input} aria-label={text.price_max_input} bind:value={priceMaxText}>
+              <button type="button" class="refine-reset" disabled={!hasPriceFilter && !priceMinText && !priceMaxText} aria-label={text.price_clear} title={text.price_clear} onclick={clearPrices}>{@render icon("close", 12)}</button>
+              <button type="submit" class="refine-submit" aria-label={text.price_apply} title={text.price_apply}>{@render icon("send", 16)}</button>
+            </form>
+          {/if}
+          {#if showList && mode !== "search"}
             <!-- 條件列：這一組用的條件，可以拿掉或加條件重搜。AI 重新搜尋的那幾組沒有條件時顯示搜尋的關鍵字 -->
             <form class="refine" class:busy={refining} aria-label={text.refine_label} onsubmit={submitRefine} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
               <span class="refine-icon">{@render icon("filter", 16)}</span>
@@ -1112,9 +1479,11 @@
                 <button type="button" class="chat-login" onclick={login}>{text.login_btn}</button>
               </div>
             {:else if refineError}<div class="refine-msg" role="alert">{refineError}</div>{/if}
+          {/if}
+          {#if showList}
             <div class="filters-row">
-              <!-- 列表有幾筆：篩選之後的，跟左邊卡片上的數字一樣（目前這件不算） -->
-              <span class="list-count">{fill(text.count, shown.length)}</span>
+              <!-- 列表有幾筆：篩選之後的，跟左邊卡片上的數字一樣（目前這件不算）。搜尋結果寫上游的總數（估計值） -->
+              <span class="list-count">{active.search && total !== null ? fill(text.search_total, numberFormat.format(total)) : fill(text.count, shown.length)}</span>
               <div class="filters">
                 {#if hasStockInfo}
                   <button type="button" class="filter" class:on={hideOutOfStock} aria-pressed={hideOutOfStock}
@@ -1129,7 +1498,7 @@
                   </button>
                 {/if}
               </div>
-              <button type="button" class="report-top" onclick={reportIssue}>{text.report_short}</button>
+              {#if mode !== "search"}<button type="button" class="report-top" onclick={reportIssue}>{text.report_short}</button>{/if}
             </div>
           {/if}
         </div>
@@ -1146,7 +1515,7 @@
               {/each}
             </div>
           {:else if showList}
-            <div role="tabpanel" id="biggo-compare-tabpanel" aria-labelledby={active.ai ? null : `biggo-compare-tab-${activeIndex}`} aria-label={active.ai ? active.label : null}>
+            <div role={active.search ? "region" : "tabpanel"} id="biggo-compare-tabpanel" aria-labelledby={active.ai || active.search ? null : `biggo-compare-tab-${activeIndex}`} aria-label={active.ai || active.search ? active.label : null}>
               <ul class="rows">
                 {#if current}
                   <!-- 使用者正在看的這一件：基準價格 -->
@@ -1172,6 +1541,7 @@
                 {/if}
                 {#each shown as item}
                   {@const diff = diffText(item)}
+                  {@const ranged = toPrice(item.priceRange?.max) > toPrice(item.price)}
                   {@const href = safeUrl(item.url)}
                   {@const note = plain(item.note)}
                   {@const key = itemKey(item.nindex, String(item.id))}
@@ -1186,8 +1556,9 @@
                         <span class="row-title" title={item.title}>{item.title}</span>
                         {#if note}<span class="note">{@render icon("spark", 12)}<span>{note}</span></span>{/if}
                       </span>
+                      <!-- 多規格商品各規格價格不同（搜尋結果的 priceRange）：price 是最便宜的規格，寫「$X 起」 -->
                       <span class="row-price">
-                        <span class="amount">{item.symbol}{price(item.price)}</span>
+                        <span class="amount">{ranged ? fill(text.from_price, `${item.symbol || ""}${price(item.price)}`) : `${item.symbol || ""}${price(item.price)}`}</span>
                         {#if diff}<span class="diff {diff.cls}">{diff.text}</span>{/if}
                       </span>
                       <span class="go">{text.go_store}</span>
@@ -1195,8 +1566,30 @@
                   </li>
                 {/each}
               </ul>
-              {#if shown.length === 0}
+              {#if shown.length === 0 && !active.search}
                 <div class="filtered-empty muted">{text.filtered_empty}</div>
+              {/if}
+              {#if active.search}
+                <!-- 捲到這裡（IntersectionObserver）就載下一頁 -->
+                <div class="more" bind:this={sentinelEl}>
+                  {#if loadingMore}
+                    <div class="status" role="status"><span class="spinner"></span>{text.searching}</div>
+                  {:else if moreError === "login"}
+                    <div class="more-msg" role="alert">
+                      <span>{text.login_status}</span>
+                      <button type="button" class="chat-login" onclick={login}>{text.login_btn}</button>
+                    </div>
+                  {:else if moreError === "failed"}
+                    <div class="more-msg" role="alert">
+                      <span>{text.search_more_failed}</span>
+                      <button type="button" class="chat-login" onclick={retryMore}>{text.retry}</button>
+                    </div>
+                  {:else if moreError === "stalled"}
+                    <button type="button" class="secondary" onclick={retryMore}>{text.search_load_more}</button>
+                  {:else if !hasMore}
+                    <span class="muted">{text.search_end}</span>
+                  {/if}
+                </div>
               {/if}
             </div>
           {:else if phase === "login"}
@@ -1208,12 +1601,12 @@
           {:else if phase === "empty"}
             <div class="state-message">
               {@render icon("search", 40)}
-              <div class="message-title">{text.empty_title}</div>
-              <div class="muted">{text.empty_desc}</div>
+              <div class="message-title">{mode === "search" ? text.search_empty_title : text.empty_title}</div>
+              <div class="muted">{mode === "search" ? text.search_empty_desc : text.empty_desc}</div>
               {#if moreUrl}
                 <a class="secondary" href={moreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
               {/if}
-              <button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>
+              {#if mode !== "search"}<button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>{/if}
             </div>
           {:else}
             <div class="state-message" role="alert">
