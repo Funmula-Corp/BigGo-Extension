@@ -15,7 +15,7 @@ const HOST_STYLE = {
   bottom: 0,
   zIndex: "2147483647",
 }
-const HOST_CSS = ["style/compare.css"]
+const HOST_CSS = ["style/compare.css", "style/priceHistory.css"]
 
 let dom = null
 /** @type {{open: (param: object) => void}|null} */

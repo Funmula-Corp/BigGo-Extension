@@ -11,7 +11,7 @@ import Receiver from "../prototype/Receiver/index"
 import ContentReceiver from "../prototype/Receiver/content"
 import { send } from "./messenger"
 import { ga, emailLogin } from "./util"
-import { getNindexRegion } from "../util.shared"
+import { getNindexRegion, isSpecOf } from "../util.shared"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { getSiteList } from "@shared/sites"
 import { refineRequest, searchRequest, searchQuery, SEARCH_REGIONS } from "../libs/comparePresets"
@@ -111,6 +111,16 @@ const SEARCH_INTERVAL_MS = 500
 const SEARCH_QUERY_INTERVAL_MS = 1000
 let queryTimer = 0
 let lastQueryAt = 0
+// 搜尋結果列過的商品（nindex\nid）：歷史價格只查這些，頁面上的腳本不能拿面板去查別的商品。
+// 新的放後面，超過上限丟掉最舊的（往下捲 200 頁會有 5000 筆，留最近的就好）
+const HISTORY_ITEMS_MAX = 1000
+const historyItems = new Set()
+function rememberHistoryItem(nindex, id) {
+  const key = `${nindex}\n${id}`
+  historyItems.delete(key)
+  historyItems.add(key)
+  while (historyItems.size > HISTORY_ITEMS_MAX) historyItems.delete(historyItems.values().next().value)
+}
 const CHAT_TURN = /^[a-z0-9]{6,32}$/
 /** @type {chrome.runtime.Port|null} 正在跑的這一輪 */
 let chatPort = null
@@ -216,7 +226,20 @@ function listen() {
     const result = await throttled(searchLane, `${region}\n${q}`, JSON.stringify(detail),
       () => send("api", "search_compare", body))
     compareLoginAsked = !!(result && result.login)
+    for (const item of Array.isArray(result?.items) ? result.items : []) {
+      if (item && typeof item.nindex === "string" && item.id != null) rememberHistoryItem(item.nindex, String(item.id))
+    }
     reply({ ...(result || { error: true, items: [] }), search: { query: asked.query } })
+  })
+  // 搜尋結果的歷史價格（跟以圖搜尋同一個視窗、同一個來源：背景頁的 image_search_history）。
+  // 只查搜尋結果列過的商品；規格只收那件商品底下的（id 的格式是「nindex-id-規格」），給了別的就當成失敗
+  rev.onMessage("compare_history", async (param, reply) => {
+    const nindex = param?.nindex
+    const id = param?.id == null ? "" : String(param.id)
+    const known = typeof nindex === "string" && !!id && historyItems.has(`${nindex}\n${id}`)
+    const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
+    const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
+    reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
   })
   // 搜尋模式：使用者在面板上改搜別的關鍵字。只在搜尋模式收（popup 開過），地區不變；這裡記下新的關鍵字，
   // 之後的翻頁、AI 助理都只能用它，再跟 popup 開的時候一樣叫面板開這個搜尋（面板那邊會存快取、從第 1 頁開始）

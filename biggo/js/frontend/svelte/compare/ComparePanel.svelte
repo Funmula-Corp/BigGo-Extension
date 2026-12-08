@@ -27,6 +27,8 @@
   import { toPrice } from "../mlt/cheapest"
   import { announceOpen, listenPanel, listenRetry, listenDeliver } from "../../panelBus"
   import { parseMarkdown } from "./chatMarkdown"
+  import PriceHistory from "../imageSearch/PriceHistory.svelte"
+  import HistoryIcon from "../imageSearch/HistoryIcon.svelte"
   import { itemKey, MAX_MESSAGE } from "@/libs/compareChat"
   import { searchPrices, searchQuery, SEARCH_MAX_PAGE } from "@/libs/comparePresets"
 
@@ -138,6 +140,10 @@
   // 關鍵字輸入框：預設是目前的關鍵字，使用者可以改搜別的（submitQuery）
   let queryText = $state("")
   let queryInputEl = $state(null)
+  // 歷史價格視窗（跟以圖搜尋同一個元件）：看的是哪一筆、從哪個按鈕開的（關掉時焦點放回去）
+  let historyItem = $state(null)
+  let historyOpener = null
+  let historyView = $state(null)
   // 每次往下載一頁加一，換搜尋、換排序時讓還沒回來的那一頁作廢
   let moreRun = 0
   let sentinelEl = $state(null)
@@ -366,6 +372,12 @@
       price_min_input: ["compare_search_price_min"], price_max_input: ["compare_search_price_max"],
       price_apply: ["compare_search_price_apply"], price_clear: ["compare_search_price_clear"],
       query: ["compare_search_query"], query_submit: ["compare_search_query_submit"], query_clear: ["compare_search_query_clear"],
+      // 歷史價格視窗用以圖搜尋的字串（PriceHistory.svelte）
+      history: ["imgs_history"], history_loading: ["imgs_history_loading"], history_error: ["imgs_history_error"],
+      history_empty: ["imgs_history_empty"], history_no_change: ["imgs_history_no_change"], history_range: ["imgs_history_range"],
+      history_spec: ["imgs_history_spec"], history_90d: ["imgs_history_90d"], history_180d: ["imgs_history_180d"],
+      history_1y: ["imgs_history_1y"], history_2y: ["imgs_history_2y"], history_high: ["imgs_history_high"],
+      history_low: ["imgs_history_low"], history_now: ["imgs_history_now"], history_view: ["imgs_history_view"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -375,8 +387,26 @@
   function onKeydown(e) {
     if (e.key === "Escape") {
       e.stopPropagation()
-      close()
+      // 這裡在 document 的 capture 階段，比歷史價格視窗先收到：視窗開著就只關視窗，視窗裡的選單（規格、期間）開著就只關選單
+      if (historyItem) {
+        e.preventDefault()
+        if (!historyView?.closeMenu()) closeHistory()
+      } else {
+        close()
+      }
     }
+  }
+
+  function openHistory(e, item) {
+    historyOpener = e.currentTarget
+    historyItem = item
+    ga("price_compare", "history_open", item.nindex)
+  }
+
+  function closeHistory() {
+    historyItem = null
+    historyOpener?.focus()
+    historyOpener = null
   }
 
   /**
@@ -389,6 +419,10 @@
     chatAvailable = !!param.chat
     const key = nextSearch ? searchKey(nextSearch) : productKey(param.product)
     const same = !!key && key === sessionKey()
+    if (!same) {
+      historyItem = null
+      historyOpener = null
+    }
     // 關鍵字輸入框放回這次的關鍵字（使用者打到一半關掉面板、從 popup 再開一次，以這次的為準）
     if (nextSearch) queryText = nextSearch.query
     // 同一件商品：比完的直接顯示（包括使用者調整過的條件），還在比的等它回來（關掉面板不會取消）；出錯、要登入的重來
@@ -439,6 +473,8 @@
   // 關掉不取消還在跑的比價或調整：結果回來就留著，再打開同一件商品直接顯示
   function close() {
     isOpen = false
+    historyItem = null
+    historyOpener = null
     document.removeEventListener("keydown", onKeydown, true)
   }
 
@@ -1580,7 +1616,7 @@
                   {@const note = plain(item.note)}
                   {@const key = itemKey(item.nindex, String(item.id))}
                   <li data-key={key}>
-                    <a class="row" class:variant={item.match === "variant"} class:flash={highlightKey === key} href={href || null} target="_blank" rel="noopener" onclick={() => openItem(item)}>
+                    <a class="row" class:variant={item.match === "variant"} class:flash={highlightKey === key} class:has-history={active.search} href={href || null} target="_blank" rel="noopener" onclick={() => openItem(item)}>
                       {@render badge(item.store?.name, safeUrl(item.store?.image))}
                       <span class="row-main">
                         <span class="row-head">
@@ -1597,6 +1633,12 @@
                       </span>
                       <span class="go">{text.go_store}</span>
                     </a>
+                    {#if active.search}
+                      <!-- 搜尋結果的歷史價格：跟以圖搜尋同一個按鈕、同一個視窗。整列是連結，按鈕不能放在裡面，所以疊在列的右邊 -->
+                      <button type="button" class="row-history" aria-label={text.history} title={text.history} onclick={e => openHistory(e, item)}>
+                        <HistoryIcon />
+                      </button>
+                    {/if}
                   </li>
                 {/each}
               </ul>
@@ -1652,5 +1694,8 @@
         </div>
       </div>
     </div>
+    {#if historyItem}
+      <PriceHistory bind:this={historyView} item={historyItem} {text} request="compare_history" onclose={closeHistory} />
+    {/if}
   </div>
 {/if}

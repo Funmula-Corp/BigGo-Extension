@@ -967,6 +967,39 @@ a.row:hover {
   box-shadow: 0 0 0 3px var(--flash);
 }
 
+/* 搜尋結果的歷史價格按鈕（圖示跟以圖搜尋的一樣，視窗的樣式在 priceHistory.css）。
+   整列是連結，按鈕不能放在裡面，所以疊在列的右邊，列的右邊留出位置 */
+.rows li {
+  position: relative;
+}
+
+.row.has-history {
+  padding-right: 62px;
+}
+
+.row-history {
+  position: absolute;
+  top: 50%;
+  right: 15px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: solid 1px var(--line-strong);
+  border-radius: 50%;
+  background-color: var(--card);
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+}
+
+.row-history:hover {
+  border-color: var(--teal-line);
+  background-color: var(--wash);
+  color: var(--ink);
+}
+
 /* 使用者正在看的這一件 */
 .row.current {
   border-color: var(--teal-line);
@@ -1309,6 +1342,13 @@ a.row:hover .go, button.go:hover {
     margin-left: 48px;
     margin-right: auto;
     align-items: flex-start;
+  }
+
+  /* 價格和「前往商店」換到第二行：按鈕跟著對齊第二行 */
+  .row-history {
+    top: auto;
+    bottom: 13px;
+    transform: none;
   }
 }
 
