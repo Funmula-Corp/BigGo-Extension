@@ -14,7 +14,7 @@ import { searchQuery } from "@/libs/comparePresets"
 // 遠端頁面晚一點才開始載（見 Tab.init），連線先建起來，不要連這段時間也浪費掉
 const preconnect = document.createElement("link")
 preconnect.rel = "preconnect"
-preconnect.href = `https://${process.env.API_DOMAIN}`
+preconnect.href = `https://${process.env.POPUP_DOMAIN}`
 document.head.appendChild(preconnect)
 
 // load 事件之後隔多久才開始載遠端頁面（見 Tab.init）
@@ -55,7 +55,7 @@ class Tab {
   }
 
   url(page) {
-    return `https://${process.env.API_DOMAIN}/popmenu/${page}.php?lang=${this.lang}&browser=${process.env.BROWSER}`
+    return `https://${process.env.POPUP_DOMAIN}/popmenu/${page}.php?lang=${this.lang}&browser=${process.env.BROWSER}`
   }
 
   updateLoading() {
@@ -96,7 +96,7 @@ class Tab {
   }
 
   storeUrl(nindex) {
-    return `https://${process.env.API_DOMAIN}/popmenu/store.php?nindex=${encodeURIComponent(nindex)}&src=extension_router&lang=${this.lang}&browser=${process.env.BROWSER}`
+    return `https://${process.env.POPUP_DOMAIN}/popmenu/store.php?nindex=${encodeURIComponent(nindex)}&src=extension_router&lang=${this.lang}&browser=${process.env.BROWSER}`
   }
 
   /**
