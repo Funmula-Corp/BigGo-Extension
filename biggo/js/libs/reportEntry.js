@@ -4,7 +4,7 @@
  */
 import ga from "./ga"
 import { createContext, reportUrl } from "@shared/reportIssue"
-import { getCurrentTab } from "./util"
+import { getCurrentTab, resolveTrueNindex } from "./util"
 import { getNindexFromURL } from "@shared/sites"
 
 /**
@@ -14,9 +14,12 @@ import { getNindexFromURL } from "@shared/sites"
  */
 export async function openReport({feature, nindex, product_id, request_id, preset_id} = {}, sourceTab) {
   const tab = sourceTab || await getCurrentTab()
-  // popup 裡的頁面（首頁 header、帳號頁）不知道使用者在看哪個賣場，這裡照目前分頁的網址查
+  // popup 裡的頁面（首頁 header、帳號頁）不知道使用者在看哪個賣場，這裡照目前分頁的網址查。
+  // 跟 popup 拿到的賣場一樣再分一次（蝦皮的一般賣場／商城、momo 的摩天商城），以前 popup 底部的按鈕帶的就是分過的
   if(!sourceTab && feature === "popup" && !nindex && tab?.url) {
-    nindex = await getNindexFromURL(tab.url).catch(() => "")
+    nindex = await getNindexFromURL(tab.url)
+      .then(found => found ? resolveTrueNindex(found, tab.url).then(r => r.nindex, () => found) : "")
+      .catch(() => "")
   }
   const ctx = await createContext({feature, nindex, product_id, request_id, preset_id, page_url: tab?.url || ""})
   ga("report_issue", "open", ctx.feature)

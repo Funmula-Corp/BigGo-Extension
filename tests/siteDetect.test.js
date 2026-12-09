@@ -94,6 +94,16 @@ test("eclist: 用 ptn 認國外電商的商品頁，要對齊網域", () => {
   assert.equal(eclist.getProductId(list, find(amazonJp), amazonJp), "B0DLWDJJQ8")
 })
 
+test("eclist: match 寫壞的那筆當成抓不到商品 ID，不丟例外", () => {
+  // ptn 比較長的那筆先試；它的 match 編不起來，跳過換下一筆
+  const broken = {
+    jp_broken: {ptn: "www\\.amazon\\.co\\.jp\\/dp", match: "(", template: "%1"},
+    jp_pmall_amazon: {ptn: "www\\.amazon\\.co\\.jp", ...amazon},
+  }
+  assert.equal(eclist.getNindexFromECList(broken, amazonJp, "tw"), "jp_pmall_amazon")
+  assert.equal(eclist.getNindexFromECList({jp_broken: broken.jp_broken}, amazonJp, "tw"), "")
+})
+
 test("getId: domain map 沒有的國外電商改用 eclist 認", async () => {
   // 台灣使用者：sites_v3 只回台灣的網站，domain map 裡沒有日本 Amazon
   data = {
@@ -143,6 +153,15 @@ test("回報問題：popup 送來的（沒有來源分頁）照目前分頁的�
   activeTab = {id: 8, windowId: 3, url: amazonJp}
   await reportEntry.openReport({feature: "popup"})
   assert.equal(lastContext().nindex, "jp_pmall_amazon")
+
+  // 跟 popup 拿到的賣場一樣再分一次：momo 不是 /TP/ 的頁面是 momo 購物網本身
+  data.domain_map["www.momoshop.com.tw"] = "tw_bid_momostoreplus"
+  activeTab = {id: 10, windowId: 3, url: "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=123"}
+  await reportEntry.openReport({feature: "popup"})
+  assert.equal(lastContext().nindex, "tw_pec_momoshop")
+  activeTab = {id: 11, windowId: 3, url: "https://www.momoshop.com.tw/TP/TP0001/goodsDetail/TP00010001"}
+  await reportEntry.openReport({feature: "popup"})
+  assert.equal(lastContext().nindex, "tw_bid_momostoreplus")
 
   // 頁面自己帶了 nindex 就照它的；認不得的網站是空的
   activeTab = {id: 9, windowId: 3, url: "https://example.com/"}

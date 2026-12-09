@@ -151,7 +151,14 @@ export const getNindexFromECList = (list, url, skipRegion="") => {
 
   // sort 是穩定的，一樣長的照 eclist 的順序
   found.sort((a, b) => b.length - a.length)
-  const hit = found.find(({nindex}) => getProductId(list, nindex, url))
+  // match 寫壞的（new RegExp 丟例外）當成抓不到商品 ID，跳過；不然那個網域上每一頁的判斷都會失敗
+  const hit = found.find(({nindex}) => {
+    try {
+      return getProductId(list, nindex, url)
+    } catch(e) {
+      return ""
+    }
+  })
   return hit ? hit.nindex : ""
 }
 
