@@ -125,7 +125,8 @@ function chatItem(item) {
  * 面板送來的一則訊息，整理成送給 sparrowhawk 的 body（不含 lang，背景頁補）。
  * 面板在頁面裡，頁面上的腳本也能送一樣的訊息，所以每個欄位都要檢查、限制長度；
  * 商品是哪一件、頁面網址由內容腳本自己給（asked、page），不用面板送來的。
- * 搜尋模式（popup 的搜尋框開的面板）給 search 不給 product：關鍵字和地區是內容腳本記的，
+ * 搜尋模式（popup 的搜尋框開的面板）給 search 不給 product：關鍵字和地區是內容腳本記的
+ * （面板在看 AI 那一組時是那一組的關鍵字，內容腳本用 searchTarget 確認過是 AI 在這一頁搜過的），
  * 情境改帶 search（列表前 20 筆），不帶 current、preset，也不帶這個分頁的網址（可能是任何網站，跟問題無關）。
  * @param {any} msg 面板送來的 {message, session_id?, context?}
  * @param {{product?: {nindex: string, id: string}, page?: {title?: string, url?: string}, search?: {query: string, region: string}}} trusted

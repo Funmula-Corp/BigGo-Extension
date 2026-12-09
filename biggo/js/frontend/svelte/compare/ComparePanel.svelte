@@ -17,7 +17,8 @@
    *
    * 搜尋模式（popup 的搜尋框打開的，open 收到 search 沒有 product）：右邊是 BigGo 一般搜尋的結果（POST {COMPARE_API}/search），
    * 不打 LLM。往下捲自動載入下一頁，排序和價格範圍交給服務重搜（從第 1 頁開始）。沒有基準價格、條件列和回報問題；
-   * AI 助理一樣能問，情境帶的是搜尋結果（chatContext）。關鍵字和地區由內容腳本記著，面板只能選頁數、排序和價格範圍。
+   * AI 助理一樣能問，情境帶的是右邊正在看的列表：搜尋結果，或 AI 那一組（chatContext）。關鍵字和地區由內容腳本記著，
+   * 面板只能選頁數、排序和價格範圍；AI 那一組的關鍵字內容腳本只收 AI 在這一頁搜過的。
    * AI 重新搜尋的那一組（search: true）不用 AI 回的那幾筆，點開時拿 AI 搜尋用的關鍵字、排序和價格範圍照一般搜尋重搜
    * （loadAiSearch），跟搜尋結果一樣用 SearchItem 畫、往下捲載下一頁，排序和價格範圍也能再改；
    * 載入的狀態、條件和結果記在那一組自己身上。
@@ -855,7 +856,7 @@
   function aiSearchSet(id, query, aiItems, sort, filter) {
     return {
       id, ai: true, search: true, label: text.chat_set, desc: query, query, items: [], aiItems, sort, filter,
-      status: "", page: 0, hasMore: false, total: null, moreUrl: "", loadingMore: false, moreError: "", emptyStreak: 0,
+      status: "", page: 0, hasMore: false, total: null, moreUrl: "", loadingMore: false, moreError: "", emptyStreak: 0, requestId: "",
     }
   }
 
@@ -895,6 +896,7 @@
     set.loadingMore = false
     set.moreError = ""
     set.emptyStreak = 0
+    set.requestId = ""
     let data = null
     for (let tries = 0; tries < EMPTY_PAGES; tries++) {
       data = await fetchSearch(set.page + 1, set, () => aiRuns.get(set) !== run)
@@ -920,6 +922,8 @@
 
   /** AI 那一組：服務回的一頁接到它的列表後面。回這一頁加了幾筆 */
   function addAiPage(set, data, page) {
+    // 這一組自己這次搜尋的請求代號（回報問題、AI 助理的情境用），不是主搜尋的
+    if (!set.requestId && typeof data.requestId === "string") set.requestId = data.requestId
     const fresh = freshItems(data, new Set(set.items.map(item => itemKey(item.nindex, String(item.id)))))
     if (fresh.length) set.items = [...set.items, ...fresh]
     set.page = page
@@ -1190,7 +1194,8 @@
 
   /**
    * 送給 AI 的畫面狀態：目前這件和右邊正在看的這一組（套用篩選、排序之後的樣子）。內容腳本會再整理、限制長度。
-   * 搜尋模式帶搜尋結果的前 20 筆（照服務排的順序）和排序、價格範圍；關鍵字和地區內容腳本自己填
+   * 搜尋模式一樣帶右邊正在看的：列表的前 20 筆（照服務排的順序）和排序、價格範圍。平常是搜尋結果，關鍵字和地區內容腳本自己填；
+   * 在看 AI 那一組時是那一組的，拿 AI 的關鍵字重搜的多帶它的關鍵字（內容腳本只收 AI 在這一頁搜過的，searchTarget）
    */
   function chatContext() {
     const slim = item => ({
@@ -1198,14 +1203,18 @@
       store: { name: plain(item.store?.name) }, match: item.match, note: item.note, cashback: item.cashback || undefined,
     })
     if (mode === "search") {
+      // AI 那一組：拿 AI 的關鍵字重搜的（search），或 AI 沒給關鍵字、直接列它回的那幾筆的（沒有排序、價格範圍，請求代號跟商品模式一樣用這次的）
+      const set = active?.ai ? active : null
+      const filter = set ? set.filter || {} : searchFilter
       return {
-        request_id: requestId || undefined,
+        request_id: (set?.search ? set.requestId : requestId) || undefined,
         search: {
-          sort: searchSort,
-          min_price: searchFilter.minPrice,
-          max_price: searchFilter.maxPrice,
-          total: total ?? undefined,
-          items: searchItems.slice(0, 20).map(slim),
+          query: set?.search ? set.query : undefined,
+          sort: set ? set.sort : searchSort,
+          min_price: filter.minPrice,
+          max_price: filter.maxPrice,
+          total: (set ? set.total : total) ?? undefined,
+          items: (set ? set.items : searchItems).slice(0, 20).map(slim),
         },
       }
     }

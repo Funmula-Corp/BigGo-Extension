@@ -273,17 +273,19 @@ function listen() {
     }, wait)
   })
   // AI 助理：問一則。面板送來的欄位先整理過（chatRequest），商品和頁面網址用這裡自己的；搜尋模式用這裡記的關鍵字和地區。
+  // 面板在看 AI 那一組時，情境帶那一組的關鍵字（context.search.query）：跟 compare_search 一樣只收 AI 助理在這一頁搜過的。
   // 先回覆「收到了」，回應的事件之後一個一個用 compare_chat_event 送過去
   rev.onMessage("compare_chat", (msg, reply) => {
     const searching = mode === "search" ? search : null
+    const target = searching ? searchTarget(msg?.context?.search, searching, aiQueries) : null
     const asked = searching ? null : product
     const turn = typeof msg?.turn === "string" && CHAT_TURN.test(msg.turn) ? msg.turn : ""
     if (searching ? !chatAvailableIn(searching.region) : !chatAvailable(asked)) return reply({ error: "unavailable" })
-    if (!(asked || searching) || !turn) return reply({ error: "invalid" })
+    if (!(asked || searching) || !turn || (searching && !target)) return reply({ error: "invalid" })
     const now = Date.now()
     if (chatPort || now - lastChatAt < CHAT_INTERVAL_MS) return reply({ error: "busy" })
     const body = searching
-      ? chatRequest(msg, { search: searching })
+      ? chatRequest(msg, { search: target })
       : chatRequest(msg, { product: asked, page: { title: pageInfo().title, url: location.href.split("#")[0] } })
     if (!body) return reply({ error: "invalid" })
 
