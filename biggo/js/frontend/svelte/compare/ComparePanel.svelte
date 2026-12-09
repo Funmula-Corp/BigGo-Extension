@@ -630,6 +630,9 @@
 
   async function loadPresets() {
     const run = ++runId
+    // 從搜尋模式切過來：還在載的搜尋下一頁作廢（不然回來時會接到列表、把搜尋的 requestId 當成這次比價的）。
+    // 搜尋的結果在切換前已經存進快取（open 的 saveCache）
+    resetSearch(null)
     phase = "loading"
     presets = []
     activeIndex = 0
@@ -689,9 +692,11 @@
   /**
    * 搜尋模式：要第 page 頁（目前的排序、價格範圍）。內容腳本同一個搜尋同時只跑一頁，
    * 上一個還沒回來（剛換了排序）會回 busy，等一下再要；整個最多等 LOAD_TIMEOUT_MS。
-   * 給了 set 是 AI 那一組：搜它的關鍵字（內容腳本只收 AI 搜過的）、它的排序和價格範圍
+   * 給了 set 是 AI 那一組：搜它的關鍵字（內容腳本只收 AI 搜過的）、它的排序和價格範圍。
+   * stale 回 true 表示這次已經被取代（又換了排序、價格範圍、關鍵字）：不再重送，回 null。
+   * 不停的話，連換幾次條件會有好幾個舊的迴圈一直重送，跟最新的那次搶同一條限流，多打沒用的搜尋，最新的還可能等到逾時
    */
-  async function fetchSearch(page, set = null) {
+  async function fetchSearch(page, set = null, stale = () => false) {
     const message = $state.snapshot(set ? { page, sort: set.sort, ...set.filter, query: set.query } : { page, sort: searchSort, ...searchFilter })
     const deadline = Date.now() + LOAD_TIMEOUT_MS
     for (;;) {
@@ -701,7 +706,16 @@
       clearTimeout(timer)
       if (!(data && data.busy) || Date.now() + BUSY_RETRY_MS >= deadline) return data
       await new Promise(resolve => setTimeout(resolve, BUSY_RETRY_MS))
+      if (stale()) return null
     }
+  }
+
+  /**
+   * 主搜尋收到的是不是別的關鍵字的結果。主搜尋不帶關鍵字，內容腳本用它當下記的；剛換關鍵字（popup 或面板上改搜）時，
+   * 舊關鍵字要的那一頁可能拿到新關鍵字的結果，面板還沒換過來就會接到舊的列表後面。這種的丟掉，換過來之後會重搜
+   */
+  function forOtherQuery(data) {
+    return !!(data?.search && searchInfo && data.search.query !== searchInfo.query)
   }
 
   /** 服務回的一頁裡還沒列過的商品：跨頁可能重複（上游同分的順序會變），用 nindex＋id 去重，列了的記進 keys */
@@ -757,8 +771,13 @@
 
     let data = null
     for (let tries = 0; tries < EMPTY_PAGES; tries++) {
-      data = await fetchSearch(searchPage + 1)
+      data = await fetchSearch(searchPage + 1, null, () => run !== runId)
       if (run !== runId) return
+      // 換關鍵字的通知通常緊接著到、會重搜；萬一沒到（面板那時關著），停在出錯，再打開或按重試會重來，不會一直轉圈
+      if (forOtherQuery(data)) {
+        phase = "error"
+        return
+      }
       if (!data || data.error) break
       addPage(data, searchPage + 1)
       if (searchItems.length || !hasMore) break
@@ -790,9 +809,10 @@
     const run = ++moreRun
     const page = searchPage + 1
     loadingMore = true
-    const data = await fetchSearch(page)
+    const data = await fetchSearch(page, null, () => run !== moreRun)
     if (run !== moreRun) return
     loadingMore = false
+    if (forOtherQuery(data)) return
     if (data && data.login) {
       moreError = "login"
       ga("price_compare", "search_more", "login")
@@ -874,7 +894,7 @@
     set.emptyStreak = 0
     let data = null
     for (let tries = 0; tries < EMPTY_PAGES; tries++) {
-      data = await fetchSearch(set.page + 1, set)
+      data = await fetchSearch(set.page + 1, set, () => aiRuns.get(set) !== run)
       if (aiRuns.get(set) !== run) return
       if (!data || data.error) break
       addAiPage(set, data, set.page + 1)
@@ -914,7 +934,7 @@
     const page = set.page + 1
     const run = aiRuns.get(set)
     set.loadingMore = true
-    const data = await fetchSearch(page, set)
+    const data = await fetchSearch(page, set, () => aiRuns.get(set) !== run)
     if (aiRuns.get(set) !== run) return
     set.loadingMore = false
     if (data && data.login) {

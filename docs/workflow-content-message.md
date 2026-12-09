@@ -201,7 +201,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `mlt_ready` | MLT 元件就緒 |
 | `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`），搜尋模式時不回。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送 |
 | `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度。節流同 `compare_presets`，搜尋模式時不回 |
-| `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?, query?}`）。關鍵字和地區用內容腳本記的（popup 送來的，或 `compare_search_query` 換過的），面板每次要頁都指定不了。面板在看 AI 那一組時帶 `query`：只收 AI 助理在這一頁搜過的關鍵字（內容腳本從 `compare_chat` 的 `products` 事件記下的，最近 50 個；`searchTarget`），別的回錯誤，地區不變。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要），兩次之間至少隔 0.5 秒 |
+| `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?, query?}`）。關鍵字和地區用內容腳本記的（popup 送來的，或 `compare_search_query` 換過的），面板每次要頁都指定不了。面板在看 AI 那一組時帶 `query`：只收 AI 助理在這一頁搜過的關鍵字（內容腳本從 `compare_chat` 的 `products` 事件記下的，最近 50 個；`searchTarget`），別的回錯誤，地區不變。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要；面板在等的期間又換了條件，舊的那次就不再要），兩次之間至少隔 0.5 秒。回覆帶 `search: {query}`，面板收到別的關鍵字的（剛換關鍵字時）就丟掉 |
 | `compare_search_query` | 搜尋模式的面板上改搜別的關鍵字（`{query}`）。只在搜尋模式收，關鍵字用 `searchQuery` 整理，地區不變。內容腳本記下新的關鍵字（之後的 `compare_search`、`compare_chat` 只能用它），再送 `open_compare {search}` 叫面板開這個搜尋，跟 popup 開的一樣。翻頁的節流是每個關鍵字分開算的，所以換關鍵字另外限制：兩次之間至少隔 1 秒，太快的等到時間到，只換成最後一次的 |
 | `compare_history` | 搜尋模式的面板看某一筆的歷史價格（`{nindex, id, spec?}`，跟以圖搜尋同一個視窗 `PriceHistory.svelte`；點開某一筆的規格選單時也用它拿規格清單）。只查 `compare_search` 回過的商品（內容腳本記最近 1000 筆）；規格只收那件商品底下的。轉給背景頁的 `image_search_history`，資料跟以圖搜尋、商品頁的歷史價格同一個來源 |
 | `compare_chat` | 一鍵比價面板問 AI 助理一則；欄位先用 `chatRequest` 整理過，商品和頁面網址用內容腳本自己的（搜尋模式用記下的關鍵字和地區，不帶頁面網址）。先回「收到了」，事件之後用 `compare_chat_event` 送 |
