@@ -46,9 +46,15 @@ function relayToPopup(type, data) {
  * 只用來決定要不要轉給 popup：不是的話照舊直接找背景頁，免得送出去沒人回、頁面一直等
  */
 function inPopupFrame() {
-  return window.parent !== window
-    && location.hostname === process.env.POPUP_DOMAIN
-    && /^\/(popup|popmenu)\//.test(location.pathname)
+  if(window.parent === window
+    || location.hostname !== process.env.POPUP_DOMAIN
+    || !/^\/(popup|popmenu)\//.test(location.pathname)) {
+    return false
+  }
+  // 外層的 origin 拿得到（Chrome、Safari）而且不是外掛自己：是別的網站把這一頁框起來，轉給「popup」也沒人收。
+  // 拿不到（Firefox 沒有 ancestorOrigins，或被遮成 "null"）就照上面的判斷
+  const parent = location.ancestorOrigins?.[0]
+  return !parent || parent === "null" || parent === new URL(chrome.runtime.getURL("")).origin
 }
 
 /**
@@ -212,6 +218,12 @@ export default function(){
       msg.send("util", "force_update_member")
     },
     has_feature(f, postMessage) {
+      // 一鍵比價的兩個要靠 popup 轉給目前分頁（relayToPopup）：不在 popup 的框裡（例如直接開那一頁）就說不支援，
+      // 網頁才會照舊開 BigGo 搜尋頁、不顯示按鈕，不會送出沒人接的訊息
+      const popupOnly = ["compare_search", "compare_product"]
+      if(popupOnly.includes(f) && !inPopupFrame()) {
+        return postMessage(false)
+      }
       postMessage([
         "login_and_active",
         "review",
