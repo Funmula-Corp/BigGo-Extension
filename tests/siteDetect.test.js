@@ -3,7 +3,7 @@ import { before, after, test } from "node:test"
 import { resolve } from "node:path"
 import { createServer } from "vite"
 
-let server, eclist, domain, reportEntry, data, activeTab, createdTabs
+let server, eclist, domain, reportEntry, cashbackSession, data, activeTab, createdTabs
 
 // 跟正式 eclist 一樣的寫法（ptn 大多只寫網域，少數帶路徑；match 抓商品 ID），只留測試用得到的幾筆
 const shopee = {match: ["product\\/(\\d+)\\/(\\d+)", "-?i\\.(\\d+\\.\\d+)"], template: ["%1.%2", "%1"]}
@@ -36,7 +36,7 @@ before(async () => {
     storage: { local: {
       get(keys, done) { done(Object.fromEntries(keys.map(k => [k, data[k]]))) },
       set(values, done) { Object.assign(data, values); done() },
-      remove(keys, done) { for(const key of keys) delete data[key]; done() },
+      remove(keys, done) { for(const key of [].concat(keys)) delete data[key]; done?.() },
     } },
   }
   server = await createServer({
@@ -53,6 +53,7 @@ before(async () => {
   eclist = await server.ssrLoadModule("/biggo/js/core/shared/eclist.js")
   domain = await server.ssrLoadModule("/biggo/js/libs/domain.js")
   reportEntry = await server.ssrLoadModule("/biggo/js/libs/reportEntry.js")
+  cashbackSession = await server.ssrLoadModule("/biggo/js/libs/cashbackSession.js")
 })
 
 after(async () => {
@@ -174,4 +175,28 @@ test("回報問題：popup 送來的（沒有來源分頁）照目前分頁的�
   await reportEntry.openReport({feature: "price_history"}, {id: 7, windowId: 3, url: "https://24h.pchome.com.tw/prod/DYAQ9D-A900G7IOX"})
   assert.equal(lastContext().nindex, "")
   activeTab = null
+})
+
+test("返現：從導購連結進國外電商，同一個網域上認不出賣場的頁面不算離站", async () => {
+  data = {region: "tw", domain_map: {"24h.pchome.com.tw": "tw_ec_pchome24h"}, domain_region_map: {}, ec_list: list}
+  const nav = (tabId, url) => ({url, tabId, frameId: 0, parentFrameId: -1})
+  const viaBigGo = url => `https://extension.example/r/?purl=${encodeURIComponent(url)}`
+
+  // 日本 Amazon（eclist 認的，只認得商品頁）：購物車還在這家店，換到別的網站才取消
+  await cashbackSession.listenBigGoR(nav(21, viaBigGo(amazonJp)))
+  await cashbackSession.landingSite(nav(21, amazonJp))
+  assert.equal(await cashbackSession.isLanded(21), true)
+  await cashbackSession.listenOtherSite(nav(21, "https://www.amazon.co.jp/gp/cart/view.html"))
+  assert.equal(await cashbackSession.isInSession(21), true)
+  await cashbackSession.listenOtherSite(nav(21, "https://www.google.com/"))
+  assert.equal(await cashbackSession.isInSession(21), false)
+
+  // 國內的照舊：同一家店的其他頁留著，別的網站取消
+  const pchome = "https://24h.pchome.com.tw/prod/DYAQ9D-A900G7IOX"
+  await cashbackSession.listenBigGoR(nav(22, viaBigGo(pchome)))
+  await cashbackSession.landingSite(nav(22, pchome))
+  await cashbackSession.listenOtherSite(nav(22, "https://24h.pchome.com.tw/cart"))
+  assert.equal(await cashbackSession.isInSession(22), true)
+  await cashbackSession.listenOtherSite(nav(22, "https://example.com/"))
+  assert.equal(await cashbackSession.isInSession(22), false)
 })
