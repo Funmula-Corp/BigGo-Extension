@@ -52,9 +52,9 @@ rev.onMessage("open_image_search", async ({src, product}) => {
 })
 
 // 一鍵比價面板（價格歷史面板底部的「一鍵比價」，或 popup 搜尋框的搜尋模式：有 search 沒有 product）。
-// 第一次才載入程式，之後只送通知
-rev.onMessage("open_compare", async ({product, page, store, chat, search}) => {
-  window[FN_KEY.COMPARE_GLOBAL_VAR_NAME] = {product, page, store, chat, search}
+// update 是面板上換關鍵字：面板開著才換（見 ComparePanel 的 open）。第一次才載入程式，之後只送通知
+rev.onMessage("open_compare", async ({product, page, store, chat, search, update}) => {
+  window[FN_KEY.COMPARE_GLOBAL_VAR_NAME] = {product, page, store, chat, search, update: update === true}
   const scriptSrc = await getFilePath("js/frontend/loader/compare.rollup.js")
 
   if(!document.querySelector(`script[src="${scriptSrc}"]`)) {

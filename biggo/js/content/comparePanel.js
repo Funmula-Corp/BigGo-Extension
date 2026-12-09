@@ -255,7 +255,8 @@ function listen() {
     reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
   })
   // 搜尋模式：使用者在面板上改搜別的關鍵字。只在搜尋模式收（popup 開過），地區不變；這裡記下新的關鍵字，
-  // 之後的翻頁、AI 助理都只能用它，再跟 popup 開的時候一樣叫面板開這個搜尋（面板那邊會存快取、從第 1 頁開始）
+  // 之後的翻頁、AI 助理都只能用它，再叫面板換成這個搜尋（面板那邊會存快取、從第 1 頁開始）。
+  // 帶 update：面板關著就不理。網頁上的腳本也能送這則訊息，不能讓它把使用者關掉的面板打開
   rev.onMessage("compare_search_query", (msg, reply) => {
     const query = searchQuery(msg && msg.query)
     if (mode !== "search" || !search || !query) return reply({ ok: false })
@@ -267,7 +268,7 @@ function listen() {
       lastQueryAt = Date.now()
       if (search.query !== query) stopChat()
       search = { query, region: search.region }
-      FrontendSender.send("open_compare", { search: { ...search }, chat: chatAvailableIn(search.region) })
+      FrontendSender.send("open_compare", { search: { ...search }, chat: chatAvailableIn(search.region), update: true })
     }, wait)
   })
   // AI 助理：問一則。面板送來的欄位先整理過（chatRequest），商品和頁面網址用這裡自己的；搜尋模式用這裡記的關鍵字和地區。

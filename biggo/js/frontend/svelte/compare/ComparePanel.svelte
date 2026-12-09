@@ -439,6 +439,9 @@
    * @param {{product?: {nindex: string, id: string}, search?: {query: string, region: string}, page?: {title?: string}, store?: {name?: string, image?: string}, chat?: boolean}} param
    */
   export async function open(param) {
+    // 內容腳本轉來的面板上換關鍵字（compare_search_query）：面板開著才換。網頁上的腳本也能送那則訊息，
+    // 關掉之後不能讓它把面板打開、搶走焦點
+    if (param.update && !isOpen) return
     const nextSearch = param.search ? cleanSearch(param.search) : null
     if (param.search && !nextSearch) return
     chatAvailable = !!param.chat
