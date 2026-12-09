@@ -26,6 +26,16 @@
    */
   let { item, text, onclose, request = "image_search_history" } = $props()
 
+  // 「查看商品」的網址：比價面板的搜尋結果是服務回的，跟列表一樣只放行 http(s)；不是就不顯示那顆按鈕
+  let viewUrl = $derived.by(() => {
+    try {
+      const url = new URL(item?.url || "", location.href)
+      return item?.url && (url.protocol === "https:" || url.protocol === "http:") ? url.href : ""
+    } catch (e) {
+      return ""
+    }
+  })
+
   const DAY = 86400000
   // 跟 BigGo 網站一樣的四個期間
   const RANGES = [
@@ -498,7 +508,7 @@
     </div>
 
     <div class="history-foot">
-      <a class="primary" href={item.url} target="_blank" rel="noopener">{text.history_view}</a>
+      {#if viewUrl}<a class="primary" href={viewUrl} target="_blank" rel="noopener">{text.history_view}</a>{/if}
       <button type="button" class="secondary" onclick={onclose}>{text.close}</button>
     </div>
   </div>
