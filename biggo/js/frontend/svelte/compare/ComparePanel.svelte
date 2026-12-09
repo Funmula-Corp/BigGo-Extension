@@ -140,6 +140,8 @@
   // 排序（SEARCH_SORTS）和價格範圍（{minPrice?, maxPrice?}，searchPrices 整理過的）由服務重搜；輸入框的字另外記
   let searchSort = $state("relevance")
   let searchFilter = $state({})
+  // 最近一次搜尋是不是換排序、價格範圍（對話留著）；重試時照用（retry）
+  let searchKeptChat = false
   let priceMinText = $state("")
   let priceMaxText = $state("")
   // 關鍵字輸入框：預設是目前的關鍵字，使用者可以改搜別的（submitQuery）
@@ -595,7 +597,7 @@
       refineLogin = null
       if (refineKey(active) === pending.key) refine(pending)
     }
-    if (isOpen && phase === "login") load()
+    if (isOpen && phase === "login") retry()
     if (isOpen && moreError === "login") {
       moreError = ""
       loadSearchMore()
@@ -616,6 +618,14 @@
   /** 重新載入：商品模式重新比價，搜尋模式重新搜尋（從第 1 頁開始，對話也清掉） */
   function load() {
     return mode === "search" ? loadSearch() : loadPresets()
+  }
+
+  /**
+   * 「再試一次」、登入後重試：照失敗的那一次重來。搜尋模式是換排序、價格範圍失敗的話，對話和 AI 搜到的那幾組留著，
+   * 不然重試會把使用者跟 AI 的對話清掉（出錯時也不會存快取，清掉就回不來）
+   */
+  function retry() {
+    return mode === "search" ? loadSearch({ keepChat: searchKeptChat }) : loadPresets()
   }
 
   async function loadPresets() {
@@ -728,6 +738,7 @@
    */
   async function loadSearch({ keepChat = false } = {}) {
     const run = ++runId
+    searchKeptChat = keepChat
     phase = "loading"
     presets = []
     activeIndex = 0
@@ -1908,7 +1919,7 @@
             <div class="state-message" role="alert">
               <span class="warn-icon">{@render icon("warn", 40)}</span>
               <div class="message-title">{text.fail_title}</div>
-              <button type="button" class="primary" onclick={() => aiSearching ? loadAiSearch(active) : load()}>{text.retry}</button>
+              <button type="button" class="primary" onclick={() => aiSearching ? loadAiSearch(active) : retry()}>{text.retry}</button>
             </div>
           {/if}
         </div>
