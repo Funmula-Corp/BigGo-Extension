@@ -13,23 +13,39 @@
    *   placeholder?: string,
    *   kind?: "chip"|"box",
    *   onselect: (value: any) => void,
+   *   onopen?: () => Promise<void>|void,
+   *   display?: string,
    * }}
    * label 是給螢幕報讀的名稱；placeholder 是目前的值不在選項裡時按鈕上顯示的字；
-   * kind 是外觀：chip 是期間用的小按鈕（選單靠右），box 是規格用的有框按鈕（選單靠左、可以捲）
+   * kind 是外觀：chip 是期間用的小按鈕（選單靠右），box 是規格用的有框按鈕（選單靠左、可以捲）；
+   * onopen 在打開選單之前呼叫，選項要用到才查的話在這裡查（一鍵比價搜尋結果的規格選單），查完還是沒有選項就不打開；
+   * display 是按鈕上固定顯示的字（例如規格名稱加價格），沒給就顯示選中的選項
    */
-  let { options, value, label, placeholder = "", kind = "chip", onselect } = $props()
+  let { options, value, label, placeholder = "", kind = "chip", onselect, onopen, display = "" } = $props()
 
   let open = $state(false)
+  let loading = $state(false)
   let rootEl = $state(null)
   let buttonEl = $state(null)
 
-  let shown = $derived(options.find(o => o.value === value)?.label || placeholder)
+  let shown = $derived(display || options.find(o => o.value === value)?.label || placeholder)
 
   function items() {
     return [...rootEl?.querySelectorAll("[role=menuitemradio]") || []]
   }
 
   async function show() {
+    if (onopen) {
+      if (loading) return
+      loading = true
+      try {
+        await onopen()
+      } finally {
+        loading = false
+      }
+      await tick()
+      if (!options.length) return
+    }
     open = true
     await tick()
     const list = items()
@@ -82,6 +98,7 @@
     class="select-btn"
     aria-haspopup="menu"
     aria-expanded={open}
+    aria-busy={loading}
     aria-label="{label} {shown}"
     title={kind === "box" ? shown : undefined}
     bind:this={buttonEl}

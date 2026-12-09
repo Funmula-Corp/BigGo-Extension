@@ -36,11 +36,18 @@ if(manifestVersion == 2) {
   assetsPath.push("background.html")
 }
 
+// 不進外掛的檔案：開發工具在子目錄自動產生的 CLAUDE.md（已經 gitignore，只有本機有，CI 的 checkout 沒有）
+const excludedAssets = ["CLAUDE.md"]
+
 for (const path of assetsPath) {
   // 用 Node 內建的複製，不依賴 cp 的旗標：--update=none 要 coreutils 9.3 以上，-n 在新版會印棄用警告。
   // 正式建置一律覆蓋；開發建置不覆蓋 dist 裡已經有的檔案（跟原本的 --update=none 一樣）。
   // dist 裡已經有同名目錄時是合併進去，不會像 cp -R 那樣多出一層 dist/pages/pages。
-  fs.cpSync(`biggo/${path}`, `dist/${path}`, { recursive: true, force: isProduction })
+  fs.cpSync(`biggo/${path}`, `dist/${path}`, {
+    recursive: true,
+    force: isProduction,
+    filter: src => !excludedAssets.includes(src.split(/[\\/]/).pop()),
+  })
 }
 
 execSync(`rm -rf ./dist/pages/popmenu/script`, {stdio: 'inherit'})

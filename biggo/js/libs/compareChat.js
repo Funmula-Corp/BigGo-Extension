@@ -9,9 +9,12 @@
  *   跟網站自己呼叫 /api/v1/spa/agent/* 的一樣；不是 api.biggo.com（那邊的 /api/v1/spa/agent/* 會回 403）。
  *   build 時給了 HAWK_API（測試環境）就一律打它。body：
  *   {message, session_id?, lang, context: {request_id?, page, current, preset?}}
+ *   搜尋模式（popup 的搜尋框開的面板）沒有商品，context 是 {request_id?, search: {query, region, sort?, min_price?, max_price?, total?, items}}，
+ *   打搜尋地區的 BigGo 網站。
  *   context 每一則都送「當下」畫面的狀態（agent 只看最新這份），欄位用 snake_case（sparrowhawk 的慣例）。
  * 回應（SSE，每行 data: {json}）：start{session_id} → delta{content}… → done{session_id, assistant_message_id}。
- *   中間可能有 tool_calls、tool_result、products{query,total,items}、compressing、budget_update、timeout；
+ *   中間可能有 tool_calls、tool_result、products{query, sort?, min_price?, max_price?, total, items}、compressing、budget_update、timeout；
+ *   products 的 sort、min_price、max_price 是 AI 那次搜尋用的條件（搜尋模式的面板照它重搜；舊的 sparrowhawk 沒給）；
  *   error{error} 之後沒有 done。開串流之前的錯誤是一般的 HTTP 狀態碼＋JSON {result:false, error, detail}：
  *   401 login_required／expired_token、404 not_found（session 不能用）、422 invalid_request、429 session_busy／token_budget_exhausted。
  * 回覆裡指回商品一律寫成 [文字](item:<nindex>/<URI 編碼的 id>)（frontend/svelte/compare/chatMarkdown.js 解析）。
@@ -67,6 +70,8 @@ export const STREAM_EVENTS = ["start", "delta", "tool_calls", "tool_result", "pr
 export const END_EVENTS = ["done", "error", "http_error", "no_login"]
 
 const SLUG = /^[a-z0-9_]{1,60}$/
+/** 搜尋模式的排序（跟 libs/comparePresets.js 的 SEARCH_SORTS 一樣；這支檔案前端也會載入，不 import 背景用的模組） */
+const SEARCH_SORTS = ["relevance", "price_asc", "price_desc"]
 /**
  * nindex（{region}_{type}_{name}）。網站名稱除了英數字、底線，還有 - 和 .（例如 tw_pec_rakuraku-jp、tw_bid_seller.pcstore）。
  * 回覆裡的 item: 連結（chatMarkdown.js）也用這個認
@@ -120,14 +125,18 @@ function chatItem(item) {
  * 面板送來的一則訊息，整理成送給 sparrowhawk 的 body（不含 lang，背景頁補）。
  * 面板在頁面裡，頁面上的腳本也能送一樣的訊息，所以每個欄位都要檢查、限制長度；
  * 商品是哪一件、頁面網址由內容腳本自己給（asked、page），不用面板送來的。
+ * 搜尋模式（popup 的搜尋框開的面板）給 search 不給 product：關鍵字和地區是內容腳本記的
+ * （面板在看 AI 那一組時是那一組的關鍵字，內容腳本用 searchTarget 確認過是 AI 在這一頁搜過的），
+ * 情境改帶 search（列表前 20 筆），不帶 current、preset，也不帶這個分頁的網址（可能是任何網站，跟問題無關）。
  * @param {any} msg 面板送來的 {message, session_id?, context?}
- * @param {{product: {nindex: string, id: string}, page: {title?: string, url?: string}}} trusted
+ * @param {{product?: {nindex: string, id: string}, page?: {title?: string, url?: string}, search?: {query: string, region: string}}} trusted
  * @returns {object|null} 訊息是空的回 null
  */
-export function chatRequest(msg, { product, page }) {
+export function chatRequest(msg, { product, page, search }) {
   const message = str(msg?.message, MAX_MESSAGE)
-  if (!message || !product) return null
+  if (!message || !(product || search)) return null
   const ctx = msg?.context && typeof msg.context === "object" ? msg.context : {}
+  if (!product) return searchChatRequest(msg, message, ctx, search)
 
   const current = ctx.current && typeof ctx.current === "object" ? ctx.current : {}
   const context = compact({
@@ -164,6 +173,45 @@ export function chatRequest(msg, { product, page }) {
   const body = { message, context }
   if (SESSION.test(msg?.session_id || "")) body.session_id = msg.session_id
   return body
+}
+
+/** 搜尋模式的 body：context.search 的格式見 sparrowhawk（query、region、sort、min_price、max_price、total、items） */
+function searchChatRequest(msg, message, ctx, search) {
+  // 跟 comparePresets.js 的 searchQuery 一樣照字（code point）截 200：內容腳本給的本來就整理過，
+  // 照 UTF-16 截的話，含 emoji 的關鍵字會被切掉一截，跟拿去搜的對不上
+  const query = typeof search?.query === "string" ? Array.from(search.query.trim()).slice(0, 200).join("").trim() : ""
+  const region = str(search?.region, 8)
+  if (!query || !region) return null
+  const s = ctx.search && typeof ctx.search === "object" ? ctx.search : {}
+  const total = Number.isInteger(s.total) && s.total >= 0 ? s.total : undefined
+  const context = compact({
+    request_id: typeof ctx.request_id === "string" && HEX.test(ctx.request_id) ? ctx.request_id : undefined,
+    search: compact({
+      query,
+      region,
+      sort: SEARCH_SORTS.includes(s.sort) ? s.sort : undefined,
+      min_price: num(s.min_price),
+      max_price: num(s.max_price),
+      total,
+      items: (Array.isArray(s.items) ? s.items : []).slice(0, MAX_ITEMS).map(chatItem).filter(Boolean),
+    }),
+  })
+  const body = { message, context }
+  if (typeof msg?.session_id === "string" && SESSION.test(msg.session_id)) body.session_id = msg.session_id
+  return body
+}
+
+/**
+ * 背景頁打哪個地區的 sparrowhawk：商品模式看商品的 nindex，搜尋模式看內容腳本填的 search.region。
+ * 兩個都是內容腳本自己填的，不是面板送來的
+ * @param {any} body chatRequest 的結果
+ */
+export function chatBodyRegion(body) {
+  const context = body && body.context
+  const nindex = context && context.current && context.current.nindex
+  if (typeof nindex === "string" && nindex) return chatRegion(nindex)
+  const region = context && context.search && context.search.region
+  return typeof region === "string" ? region : ""
 }
 
 /**

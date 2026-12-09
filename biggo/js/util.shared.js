@@ -198,26 +198,38 @@ export function base64ToArrayBuffer(base64) {
   return bytes.buffer
 }
 
-export function isImageSearchSupportFormat(buffer) {
+/** 以圖搜尋收的圖片最大多大（跟 BigGo 圖片搜尋、popup 首頁的檢查一致） */
+export const IMAGE_SEARCH_MAX_BYTES = 20 * 1024 * 1024
+
+/**
+ * 以圖搜尋收的圖片格式，看檔頭判斷（不信任檔名和 Content-Type）。
+ * @param {ArrayBuffer} buffer
+ * @returns {"image/png"|"image/jpeg"|"image/webp"|""} 不是這三種回空字串
+ */
+export function imageSearchMimeType(buffer) {
   const bytes = new Uint8Array(buffer)
 
   // Check for PNG
   if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
       bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) {
-    return true
+    return "image/png"
   }
 
   // Check for JPEG：只看開頭的 SOI 與第一個 marker（FF D8 FF）。
   // 不檢查結尾的 FF D9：相機、CDN 常在 EOI 後面多塞資料，解碼器都吃得下，檢查結尾會把這些正常圖片擋掉
   if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
-    return true
+    return "image/jpeg"
   }
 
   // Check for WEBP
   if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
       bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
-    return true
+    return "image/webp"
   }
 
-  return false
+  return ""
+}
+
+export function isImageSearchSupportFormat(buffer) {
+  return !!imageSearchMimeType(buffer)
 }

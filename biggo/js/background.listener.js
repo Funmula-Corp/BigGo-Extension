@@ -7,7 +7,7 @@ import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { openReport } from "./libs/reportEntry"
 import * as PriceWatch from "./libs/priceWatch"
-import { fetchComparePresets, refineUrl } from "./libs/comparePresets"
+import { fetchComparePresets, refineUrl, searchUrl } from "./libs/comparePresets"
 import { PORT_NAME as COMPARE_CHAT_PORT, streamChat } from "./libs/compareChatStream"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
@@ -368,6 +368,14 @@ receiver.api = (() => {
       }
       const lang = chrome.i18n.getUILanguage()
       return fetchComparePresets(refineUrl(process.env.COMPARE_API), {nindex, id, lang, page, ...refine})
+    },
+    // 一鍵比價面板的搜尋模式（popup 的搜尋框開的）：一般搜尋的某一頁。內容腳本已經用 searchRequest 整理過欄位
+    async search_compare(search) {
+      if(!search) {
+        return {error: true, items: []}
+      }
+      const lang = chrome.i18n.getUILanguage()
+      return fetchComparePresets(searchUrl(process.env.COMPARE_API), {...search, lang})
     },
     async subscribe({nindex, id, type}) {
       // 收藏跟歷史價格面板（drag.php 的收藏按鈕）要打同一個網域，兩邊的狀態才對得起來

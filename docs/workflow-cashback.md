@@ -115,6 +115,7 @@ chrome.webNavigation.onCommitted
         ├─ 已知金流處理器（acs.nccc.com.tw）→ return
         ├─ 同一商店（nindex 相符）→ return（允許）
         ├─ Shopee Mall 特例（tw_mall_shopeemall + shopee.tw/mall）→ return
+        ├─ 同一個網域但認不出賣場（國外電商用 eclist 認，只認得商品頁）→ return
         │
         └─ 以上都不符合 → 取消返現
              └─ Cashback.cancelCashback(session.nindex, tabId)
@@ -285,6 +286,7 @@ content.bundle.js handleNormalEC()
 |------|----------|
 | Shopee nindex 正規化 | `tw_bid_shopee` → `tw_mall_shopeemall` |
 | Shopee Mall 子域 | `shopee.tw/mall` 路徑不觸發離站取消 |
+| 國外電商的非商品頁 | 用 eclist 認的國外電商只認得商品頁；同一個網域上認不出賣場的頁面（購物車、結帳）不觸發離站取消 |
 | 金流頁面（NCCC） | `acs.nccc.com.tw` 不觸發離站取消 |
 | BigGo 自有域名 | `API_DOMAIN` 不觸發離站取消 |
 | 地區限制 | 僅 `tw` 地區啟用返現 |

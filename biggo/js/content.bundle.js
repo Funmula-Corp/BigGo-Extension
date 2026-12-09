@@ -229,12 +229,32 @@ async function bindRuntimeListener() {
       return false
     }
 
-    // 右鍵選單「用 BigGo 以圖搜尋」：在這一頁開面板。回 ok 讓背景頁知道不用另開分頁；
+    // 右鍵選單「用 BigGo 以圖搜尋」、popup 首頁的以圖搜尋（選檔或貼上，src 是 data URL 或網址）：在這一頁開面板。
+    // 回 ok 讓背景頁或 popup 知道不用另開分頁；
     // 右鍵點到的是蓋在商品圖上的標籤時換成商品圖，src 一起回，開不了面板時背景頁上傳這張
     if(request.type === "open_image_search") {
       const original = request.data && request.data.src
       const src = imageMarker.contextMenuSrc(original, request.data && request.data.frameId)
       imageMarker.openPanel(src).then(ok => sendResponse(src !== original ? { ok, src } : { ok }))
+      return true
+    }
+
+    // popup 的搜尋框（popmenu.js）：在這個分頁開一鍵比價面板直接搜尋。回 {ok: false} 的話 popup 改開 BigGo 搜尋頁
+    if(request.type === "open_compare_search") {
+      comparePanel.openSearch(request.data && request.data.query)
+        .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }))
+      return true
+    }
+
+    // popup 的「一鍵搜尋當頁商品」（popmenu.js）：先問這一頁認不認得出商品（認得出 popup 才顯示按鈕），按了在這個分頁開比價面板。
+    // open() 開不了面板（前端程式被 CSP 擋掉）時會自己改開 BigGo 搜尋這件商品，回 {ok: false}
+    if(request.type === "has_current_product") {
+      sendResponse({ ok: comparePanel.hasProduct() })
+      return false
+    }
+    if(request.type === "open_compare_product") {
+      comparePanel.open()
+        .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }))
       return true
     }
 

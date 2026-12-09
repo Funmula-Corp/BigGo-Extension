@@ -8,7 +8,7 @@
  * 對方（內容腳本）斷線（關分頁、換頁）就中止這一輪：sparrowhawk 收到斷線會停下來，已經生成的部分照存。
  */
 import { fetchAsUser, fetchWithTimeout } from "./siteAuth"
-import { chatUrl, chatRegion, createSseParser } from "./compareChat"
+import { chatUrl, chatBodyRegion, createSseParser } from "./compareChat"
 import { getRegionDomain } from "@shared/region"
 
 export const PORT_NAME = "compare_chat"
@@ -53,11 +53,9 @@ function reader(onEvent) {
  * @param {object} body 內容腳本整理好的 {message, session_id?, context}（chatRequest）
  */
 export async function streamChat(port, body) {
-  // 打哪裡用商品的地區算（context.current.nindex 是內容腳本自己填的），不收別人給的網址
-  const nindex = body && body.context && body.context.current && body.context.current.nindex
-  const url = typeof nindex === "string" && nindex
-    ? chatUrl(chatRegion(nindex), { domainOf: getRegionDomain, fixed: process.env.HAWK_API })
-    : ""
+  // 打哪裡用商品的地區（context.current.nindex）或搜尋的地區（context.search.region）算，都是內容腳本自己填的，不收別人給的網址
+  const region = chatBodyRegion(body)
+  const url = region ? chatUrl(region, { domainOf: getRegionDomain, fixed: process.env.HAWK_API }) : ""
   const controller = new AbortController()
   let open = true
   let ended = false

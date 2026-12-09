@@ -12,7 +12,7 @@ const HOST_STYLE = {
   bottom: 0,
   zIndex: "2147483647",
 }
-const HOST_CSS = ["style/imageSearch.css"]
+const HOST_CSS = ["style/imageSearch.css", "style/priceHistory.css"]
 
 /** 面板的掛載點，整頁只有這一個 */
 let dom = null

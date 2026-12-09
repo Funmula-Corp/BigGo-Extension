@@ -28,6 +28,42 @@ function newTab(url, ...param) {
 }
 
 /**
+ * popup 的框要給 popup 本身處理的訊息：Chrome、Firefox 上框裡的頁面把訊息送給自己的視窗，由框裡的這支 content script 收到
+ *（Safari 才直接送給外層的 popup），這裡轉給外層；真正處理的是 popup 自己（popmenu.js 用同名的 handler 蓋掉這幾個）。
+ * 要回覆的由 popup 直接送回框裡的頁面（`{type: "<type>_reply"}`），這裡不回。
+ * 只送給外掛自己的頁面：BigGo 的頁面被別的網站嵌進 iframe 時，外層收不到
+ */
+function relayToPopup(type, data) {
+  if(window.parent === window) {
+    return
+  }
+  const origin = new URL(chrome.runtime.getURL("")).origin
+  window.parent.postMessage({source: "_biggo_", type, msg: data}, origin)
+}
+
+/**
+ * 這支 content script 是不是跑在 popup 的框裡（首頁 /popup/…、帳號頁和商店頁 /popmenu/…）。
+ * 只用來決定要不要轉給 popup：不是的話照舊直接找背景頁，免得送出去沒人回、頁面一直等
+ */
+function inPopupFrame() {
+  if(window.parent === window
+    || location.hostname !== process.env.POPUP_DOMAIN
+    || !/^\/(popup|popmenu)\//.test(location.pathname)) {
+    return false
+  }
+  // 外層的 origin 拿得到（Chrome、Safari）而且不是外掛自己：是別的網站把這一頁框起來，轉給「popup」也沒人收。
+  // 拿不到（Firefox 沒有 ancestorOrigins，或被遮成 "null"）就照上面的判斷
+  const parent = location.ancestorOrigins?.[0]
+  return !parent || parent === "null" || parent === new URL(chrome.runtime.getURL("")).origin
+}
+
+/**
+ * 只有 popup 才做得到的功能（要轉給目前分頁的一鍵比價）：has_feature 只在 popup 裡說支援。
+ * Chrome、Firefox 是框裡的這支程式自己回（inPopupFrame）；Safari 框裡的頁面直接問外層的 popup，由 popmenu.js 回
+ */
+export const POPUP_FEATURES = ["compare_search", "compare_product"]
+
+/**
  * @param {{send: (key: string, method: any, data?: any)=>void, post: (key: string, method: any, data?: any)=>Promise<any>}} msg 跟bg溝通的物件
  * @returns {Record<string, (data: any, reply: (msg: any):void)=>any}
  */
@@ -188,6 +224,11 @@ export default function(){
       msg.send("util", "force_update_member")
     },
     has_feature(f, postMessage) {
+      // 一鍵比價的兩個要靠 popup 轉給目前分頁（relayToPopup）：不在 popup 的框裡（例如直接開那一頁）就說不支援，
+      // 網頁才會照舊開 BigGo 搜尋頁、不顯示按鈕，不會送出沒人接的訊息。Safari 的 popup 由 popmenu.js 蓋掉這個 handler 回答
+      if(POPUP_FEATURES.includes(f) && !inPopupFrame()) {
+        return postMessage(false)
+      }
       postMessage([
         "login_and_active",
         "review",
@@ -200,7 +241,23 @@ export default function(){
         "review_prompt_v2",
         "report_issue",
         "price_watch",
+        // popup 的搜尋框改成在目前分頁開一鍵比價面板搜尋（open_compare_search，見下面和 popmenu.js）
+        "compare_search",
+        // popup 的「一鍵搜尋當頁商品」：目前分頁是商品頁時，在那個分頁開這件商品的一鍵比價面板
+        //（has_current_product、open_compare_product，見下面和 popmenu.js）
+        "compare_product",
       ].includes(f))
+    },
+    // popup 的搜尋框：在目前分頁開一鍵比價面板搜尋
+    open_compare_search(data) {
+      relayToPopup("open_compare_search", data)
+    },
+    // popup 的「一鍵搜尋當頁商品」：目前分頁認不認得出商品（回布林值，認得出才顯示按鈕）、按了在那個分頁開比價面板
+    has_current_product(data) {
+      relayToPopup("has_current_product", data)
+    },
+    open_compare_product(data) {
+      relayToPopup("open_compare_product", data)
     },
     // popup 的商店頁（/popmenu/store.php）沒登入時的「啟用回饋」
     r_with_login(nindex) {
@@ -282,7 +339,13 @@ export default function(){
       postMessage(await readReportContext(ctx))
     },
     async upload_image(buffer, postMessage) {
-      // popup 首頁的以圖搜尋（選檔或貼上）。結果頁由頁面自己開
+      // popup 首頁的以圖搜尋（選檔或貼上）：交給 popup 在目前分頁開以圖搜尋面板（popmenu.js 的同名 handler），
+      // 開不了才上傳後開結果頁。回覆由 popup 送回框裡的頁面
+      if(inPopupFrame()) {
+        relayToPopup("upload_image", buffer)
+        return
+      }
+      // 不在 popup 裡：上傳後由背景頁開結果頁
       util.ga("image_search", "popup_upload")
       postMessage(await msg.post("pop", "upload_image", typeof buffer != "string" ? arrayBufferToBase64(buffer) : buffer))
     }

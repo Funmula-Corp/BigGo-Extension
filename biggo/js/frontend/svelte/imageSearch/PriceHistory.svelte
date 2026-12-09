@@ -19,8 +19,22 @@
   // 沒有回覆（內容腳本失效、背景頁卡住）時 post 不會結束：逾時當成失敗，畫面才能顯示錯誤讓使用者重試
   const TIMEOUT_MS = 15000
 
-  /** @type {{item: object, text: object, onclose: () => void}} */
-  let { item, text, onclose } = $props()
+  /**
+   * request 是跟內容腳本要資料的訊息：以圖搜尋是 image_search_history，一鍵比價是 compare_history。
+   * 兩邊的內容腳本都只查自己列出來的商品
+   * @type {{item: object, text: object, onclose: () => void, request?: string}}
+   */
+  let { item, text, onclose, request = "image_search_history" } = $props()
+
+  // 「查看商品」的網址：比價面板的搜尋結果是服務回的，跟列表一樣只放行 http(s)；不是就不顯示那顆按鈕
+  let viewUrl = $derived.by(() => {
+    try {
+      const url = new URL(item?.url || "", location.href)
+      return item?.url && (url.protocol === "https:" || url.protocol === "http:") ? url.href : ""
+    } catch (e) {
+      return ""
+    }
+  })
 
   const DAY = 86400000
   // 跟 BigGo 網站一樣的四個期間
@@ -265,7 +279,7 @@
     }
     // 每個 post 的回覆 key 都帶自己的 hash（Bridge.js 的 wrapData），不會收到別件商品的回覆
     const result = await Promise.race([
-      post("image_search_history", { nindex: item.nindex, id: item.id, spec: target || undefined }),
+      post(request, { nindex: item.nindex, id: item.id, spec: target || undefined }),
       new Promise(resolve => setTimeout(() => resolve(null), TIMEOUT_MS)),
     ])
     if (destroyed || id !== loadId) return
@@ -306,7 +320,7 @@
    * 清單慢或查不到都不影響圖表，只是選單晚一點出現或沒有選單（這時只標出規格名稱）
    */
   async function loadSpecs() {
-    const product = await post("image_search_history", { nindex: item.nindex, id: item.id })
+    const product = await post(request, { nindex: item.nindex, id: item.id })
     if (!destroyed && product?.specs?.length) specs = product.specs
   }
 
@@ -494,7 +508,7 @@
     </div>
 
     <div class="history-foot">
-      <a class="primary" href={item.url} target="_blank" rel="noopener">{text.history_view}</a>
+      {#if viewUrl}<a class="primary" href={viewUrl} target="_blank" rel="noopener">{text.history_view}</a>{/if}
       <button type="button" class="secondary" onclick={onclose}>{text.close}</button>
     </div>
   </div>

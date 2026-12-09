@@ -1,6 +1,7 @@
 import { isUrl } from "@/util.shared"
 import { getRegion } from "@shared/region"
-import storage, { STORAGE_KEY_DOMAIN_MAP, STORAGE_KEY_DOMAIN_REGION_MAP } from "@shared/storage"
+import storage, { STORAGE_KEY_DOMAIN_MAP, STORAGE_KEY_DOMAIN_REGION_MAP, STORAGE_KEY_EC_LIST } from "@shared/storage"
+import { getNindexFromECList } from "@shared/eclist"
 import { buildFallbackDomainMap } from "./sync"
 
 export async function getIdProcess(domain, url) {
@@ -47,7 +48,12 @@ export async function domainLocalQuery(domain, url) {
     return nindex
   }
 
-  return ""
+  // domain map 只有使用者地區的網站（sites_v3 照地區回），國外電商的商品頁改用不分地區的 eclist 認
+  let region = await getRegion()
+  if (region === "th") {
+    region = "thai"
+  }
+  return getNindexFromECList(await storage.getItem(STORAGE_KEY_EC_LIST, {}), url, region)
 }
 
 export async function getId(url) {

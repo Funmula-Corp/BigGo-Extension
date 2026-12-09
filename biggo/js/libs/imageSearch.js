@@ -1,4 +1,4 @@
-import { base64ToArrayBuffer, isImageSearchSupportFormat, isSpecOf, IMAGE_SEARCH_UPLOAD_URL } from "../util.shared"
+import { base64ToArrayBuffer, isImageSearchSupportFormat, isSpecOf, IMAGE_SEARCH_UPLOAD_URL, IMAGE_SEARCH_MAX_BYTES } from "../util.shared"
 import { getRegion } from "@shared/region"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { fetchAsUser, fetchWithTimeout } from "./siteAuth"
@@ -13,7 +13,6 @@ import { getPriceHistory } from "./sync"
  */
 const DETECT_URL = "https://api.biggo.com/openapi/v1/image/mediapipe"
 const SIMILAR_URL = "https://api.biggo.com/api/v1/search/similar_image"
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_ITEMS = 60
 // 以圖搜尋只有台灣站有（見 isSupportImageSearch），結果頁跟上傳端點同一個網域，不跟著使用者的地區走
 const RESULT_ORIGIN = new URL(IMAGE_SEARCH_UPLOAD_URL).origin
@@ -68,7 +67,7 @@ async function readImage(src) {
   }
 
   const blob = new Blob([buffer])
-  if(blob.size > MAX_IMAGE_BYTES) {
+  if(blob.size > IMAGE_SEARCH_MAX_BYTES) {
     console.error("image too large")
     return null
   }

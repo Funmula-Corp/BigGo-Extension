@@ -152,6 +152,11 @@ export async function listenOtherSite(info) {
   if(nindex === session.nindex || isShopeeMall) {
     return
   }
+  // 同一個網站裡認不出賣場的頁面：國外電商是用 eclist 認的，只認得商品頁，購物車、結帳頁查不到。還在這家店，不算離站。
+  // 國內的網站整個網域都在 domain map 裡，同一個網域一定查得到，不受影響
+  if(!nindex && session.isSameHost(host)) {
+    return
+  }
 
   await SessionMap.delete(tabId)
   Cashback.cancelCashback(session.nindex, tabId)

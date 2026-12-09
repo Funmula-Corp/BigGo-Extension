@@ -15,7 +15,7 @@ const HOST_STYLE = {
   bottom: 0,
   zIndex: "2147483647",
 }
-const HOST_CSS = ["style/compare.css"]
+const HOST_CSS = ["style/compare.css", "style/priceHistory.css"]
 
 let dom = null
 /** @type {{open: (param: object) => void}|null} */
@@ -70,11 +70,11 @@ function getApp() {
 }
 
 /**
- * 開面板並載入 preset。
- * @param {{product: {nindex: string, id: string}, page?: {title: string, image: string}, store?: {name: string, image: string}}} param
+ * 開面板並載入 preset（搜尋模式是搜尋結果）。
+ * @param {{product?: {nindex: string, id: string}, search?: {query: string, region: string}, page?: {title: string, image: string}, store?: {name: string, image: string}}} param
  */
 export async function open(param) {
-  if(!param || !param.product) {
+  if(!param || !(param.product || param.search)) {
     return
   }
 

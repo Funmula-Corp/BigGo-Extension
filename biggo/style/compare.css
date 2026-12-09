@@ -54,6 +54,8 @@
   --tag-good-bg: #e0f4e6; --tag-good: #1b6537;
   --tag-promo-bg: #fff1cc; --tag-promo: #6e4a00;
   --tag-info-bg: #e3eeff; --tag-info: #1d4b9e;
+  /* 搜尋結果的返現（BigGo 網站的金色） */
+  --cashback: #906400;
 
   /* 左邊的對話要夠寬才讀得順，右邊的清單也不要被擠窄 */
   width: min(1160px, 100vw);
@@ -767,8 +769,98 @@ button.item-link {
   gap: 8px;
 }
 
+/* 搜尋模式的價格範圍：放在筆數那一列的右邊，比條件列小一號 */
+.price-filter {
+  margin: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 3px 0 10px;
+  border: solid 1px var(--line-strong);
+  border-radius: 8px;
+  background-color: var(--card);
+}
+
+.price-filter:focus-within {
+  border-color: var(--teal);
+}
+
+.price-filter input {
+  width: 64px;
+  min-width: 0;
+  padding: 4px 0;
+  text-align: center;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.price-filter input::placeholder {
+  color: var(--ink-2);
+}
+
+.price-sep {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.price-clear, .price-apply {
+  flex: none;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.price-clear {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--chip);
+  color: var(--ink-2);
+}
+
+.price-apply {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+}
+
+.price-clear:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* 搜尋模式列表底部：載入中、載入失敗、到底了。也是往下捲載下一頁的標記 */
+.more {
+  min-height: 44px;
+  padding: 12px 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.more-msg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--warn);
+}
+
 .filters-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -785,6 +877,12 @@ button.item-link {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* 搜尋模式沒有「回報問題」，價格範圍靠右（沒有筆數的時候也是） */
+.filters:last-child {
+  margin-left: auto;
+  justify-content: flex-end;
 }
 
 .report-top {
@@ -869,6 +967,191 @@ a.row:hover {
 .row.flash, .row.current.flash {
   border-color: var(--teal);
   box-shadow: 0 0 0 3px var(--flash);
+}
+
+/* ---------- 搜尋結果的一筆（SearchItem.svelte）：BigGo 網站搜尋列表的簡化版 ----------
+   左邊圖片，右邊三排：名稱（獨佔一排）／價格、返現、規格選單／電商＋歷史價格、前往商品。
+   規格選單的樣式在 priceHistory.css（跟歷史價格視窗共用） */
+.sitem {
+  display: flex;
+  column-gap: 14px;
+  padding: 12px 14px;
+  border: solid 1px var(--line);
+  border-radius: 12px;
+  background-color: var(--card);
+  transition: box-shadow 0.4s, border-color 0.4s;
+}
+
+.sitem:hover {
+  border-color: var(--teal-line);
+  box-shadow: 0 2px 8px 0 var(--shadow-weak);
+}
+
+.sitem.flash {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px var(--flash);
+}
+
+.sitem-img {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border: solid 1px var(--line);
+  border-radius: 8px;
+  background-color: var(--logo-bg);
+  overflow: hidden;
+}
+
+.sitem-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sitem-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  row-gap: 8px;
+}
+
+/* 第二、三排：放不下時換到下一行（第三排的按鈕靠右） */
+.sitem-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 8px;
+}
+
+.sitem-foot {
+  margin-top: auto;
+}
+
+.sitem-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.sitem-title:hover {
+  color: var(--teal-strong);
+  text-decoration: underline;
+}
+
+.sitem-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+
+.sitem-amount {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* 返現：跟 BigGo 網站一樣是金色的字 */
+.sitem-cashback {
+  color: var(--cashback);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sitem-store {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  column-gap: 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.sitem-store img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background-color: var(--logo-bg);
+  object-fit: contain;
+}
+
+.sitem-store span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spec-select {
+  max-width: min(320px, 100%);
+  min-width: 0;
+  display: flex;
+}
+
+.sitem-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.sitem-history {
+  min-height: 36px;
+  padding: 0 12px 0 8px;
+  display: inline-flex;
+  align-items: center;
+  column-gap: 6px;
+  border: solid 1px var(--line-strong);
+  border-radius: 18px;
+  background-color: var(--card);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.sitem-history svg {
+  flex: none;
+}
+
+.sitem-history:hover {
+  border-color: var(--teal-line);
+  background-color: var(--wash);
+  color: var(--ink);
+}
+
+.sitem-go {
+  min-width: 88px;
+  min-height: 36px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background-color: var(--teal-fill);
+  color: var(--on-teal);
+  font-size: 12.5px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.sitem-go:hover {
+  filter: brightness(1.08);
 }
 
 /* 使用者正在看的這一件 */
@@ -1214,6 +1497,12 @@ a.row:hover .go, button.go:hover {
     margin-right: auto;
     align-items: flex-start;
   }
+
+  /* 搜尋結果：圖片縮小，三排一樣在圖片右邊（放不下的自己換行） */
+  .sitem-img {
+    width: 72px;
+    height: 72px;
+  }
 }
 
 /* ---------- 深色主題：跟著系統（瀏覽器）的深色設定，色票同 imageSearch.css ---------- */
@@ -1259,5 +1548,6 @@ a.row:hover .go, button.go:hover {
     --tag-good-bg: #173a22; --tag-good: #8fd9a0;
     --tag-promo-bg: #3d3214; --tag-promo: #f5cf6b;
     --tag-info-bg: #1c2c4a; --tag-info: #9cc0ff;
+    --cashback: #f5cf6b;
   }
 }

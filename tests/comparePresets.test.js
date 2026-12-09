@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fetchComparePresets, refineRequest, refineUrl} from '../biggo/js/libs/comparePresets.js'
+import {fetchComparePresets, refineRequest, refineUrl, searchUrl, searchQuery, searchRequest, searchPrices, searchTarget} from '../biggo/js/libs/comparePresets.js'
 
 // 一鍵比價服務（extension-web 的 /api/llm/compare）。網址不是 localhost，不會碰到 chrome.cookies
 const API = 'https://compare.example.test/api/llm/compare'
@@ -90,4 +90,76 @@ test('refine request clips long input and drops bad request ids and prices', () 
   assert.equal(req.preset.minPrice, null)
   assert.equal(req.preset.maxPrice, null)
   assert.deepEqual(req.preset.conditions, [])
+})
+
+// 搜尋模式（popup 的搜尋框）：POST {COMPARE_API}/search
+test('search: url is /search under the compare service', () => {
+  assert.equal(searchUrl(API), `${API}/search`)
+  assert.equal(searchUrl(`${API}/`), `${API}/search`)
+})
+
+test('search: keyword is trimmed, capped at 200 code points, and dots-only is dropped', () => {
+  assert.equal(searchQuery('  iPhone 16  '), 'iPhone 16')
+  assert.equal(searchQuery(''), '')
+  assert.equal(searchQuery('   '), '')
+  assert.equal(searchQuery('..'), '')
+  assert.equal(searchQuery(42), '')
+  // emoji 是兩個 UTF-16 單位，照 code point 截不會切成半個
+  const long = '😀'.repeat(250)
+  assert.equal(Array.from(searchQuery(long)).length, 200)
+  assert.ok(!/[\ud800-\udbff]$/.test(searchQuery('a' + '😀'.repeat(250))))
+})
+
+test('search: the panel may only ask for the current keyword or one the AI searched on this page', () => {
+  const asked = { query: 'airpods', region: 'tw' }
+  const ai = new Set(['airpods pro 2'])
+  // 沒帶 query：目前這次搜尋
+  assert.deepEqual(searchTarget({ page: 1 }, asked, ai), asked)
+  // AI 搜過的關鍵字（前後空白不算），地區不變
+  assert.deepEqual(searchTarget({ page: 1, query: '  airpods pro 2 ' }, asked, ai), { query: 'airpods pro 2', region: 'tw' })
+  assert.deepEqual(searchTarget({ page: 1, query: 'airpods' }, asked, ai), asked)
+  // 沒搜過的、空的、不是字串的都不收
+  for (const query of ['iphone', '', '..', 42, null]) assert.equal(searchTarget({ page: 1, query }, asked, ai), null, String(query))
+  // 不是搜尋模式
+  assert.equal(searchTarget({ page: 1, query: 'airpods pro 2' }, null, ai), null)
+  assert.equal(searchTarget({ page: 1 }, null, ai), null)
+})
+
+test('search: the panel picks page, sort and prices; keyword and region come from the content script', () => {
+  const asked = { query: 'airpods', region: 'tw' }
+  assert.deepEqual(searchRequest({ page: 2, sort: 'price_asc', q: 'evil', region: 'us' }, asked),
+    { q: 'airpods', region: 'tw', page: 2, sort: 'price_asc' })
+  // 不認得的排序當成 relevance
+  assert.equal(searchRequest({ page: 1, sort: 'newest' }, asked).sort, 'relevance')
+  // 頁數要是 1–200 的整數（字串不行，服務會回 400）
+  for (const page of [0, 201, 1.5, '2', null, undefined]) assert.equal(searchRequest({ page }, asked), null, String(page))
+  // 沒有記下的搜尋（不是搜尋模式）
+  assert.equal(searchRequest({ page: 1 }, null), null)
+  assert.equal(searchRequest({ page: 1 }, { query: '', region: 'tw' }), null)
+})
+
+test('search: price range is positive, two decimals, swapped when reversed, max at least 1', () => {
+  assert.deepEqual(searchPrices(100, 500), { minPrice: 100, maxPrice: 500 })
+  assert.deepEqual(searchPrices(500, 100), { minPrice: 100, maxPrice: 500 })
+  assert.deepEqual(searchPrices(19.999, 0), { minPrice: 20 })
+  assert.deepEqual(searchPrices(0, 0.5), {})
+  assert.deepEqual(searchPrices(-1, '300'), {})
+  assert.deepEqual(searchPrices(NaN, Infinity), {})
+  assert.deepEqual(searchRequest({ page: 1, minPrice: 900, maxPrice: 300 }, { query: 'x', region: 'tw' }),
+    { q: 'x', region: 'tw', page: 1, sort: 'relevance', minPrice: 300, maxPrice: 900 })
+})
+
+test('search: 401 asks for login, empty is a normal 200', async () => {
+  await withFetch(() => jsonResponse(401, { requestId: 'a1b2c3d4e5f60718', error: true, message: 'login required' }), async () => {
+    const data = await fetchComparePresets(searchUrl(API), { q: 'x', region: 'tw', page: 1, sort: 'relevance' })
+    assert.equal(data.error, true)
+    assert.equal(data.login, true)
+  })
+  await withFetch(() => jsonResponse(200, { requestId: 'a1b2c3d4e5f60718', query: 'x', page: 1, hasMore: false, total: 0, items: [] }), async calls => {
+    const data = await fetchComparePresets(searchUrl(API), { q: 'x', region: 'tw', page: 1, sort: 'relevance' })
+    assert.deepEqual(data.items, [])
+    assert.equal(data.error, undefined)
+    assert.equal(calls[0].url, `${API}/search`)
+    assert.equal(JSON.parse(calls[0].init.body).page, 1)
+  })
 })
