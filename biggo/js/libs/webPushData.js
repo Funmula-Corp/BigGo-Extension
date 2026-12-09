@@ -38,6 +38,17 @@ export function sameKey(a, b) {
 }
 
 /**
+ * 不含規格的商品編號。後端靠它找商品，規格的價格另外看（oid 和規格編號都可能含「-」，不能從 pid 拆）。
+ * 只在 pid 就是 oid、或 pid 是「oid-規格」時才帶：對不上的（例如被截斷）不帶，讓後端自己判斷，
+ * 不然後端會回 400，整份清單都送不上去
+ */
+function oidOf(watch) {
+  const oid = typeof watch.oid === "string" ? watch.oid : ""
+  const pid = String(watch.pid)
+  return oid && (oid === pid || pid.startsWith(`${oid}-`)) ? oid : ""
+}
+
+/**
  * 送給後端的訂閱和追蹤清單（POST {PUSH_API}/subscribe）。清單每次整份送，後端整份換掉。
  * @param {{endpoint: string, keys?: {p256dh?: string, auth?: string}}} subscription PushSubscription.toJSON()
  * @param {object[]} watches core/shared/priceWatch.js 的清單
@@ -56,7 +67,9 @@ export function subscribeBody(subscription, watches, { version, vapid, replaces 
     watches: watches.map(w => ({
       key: w.key,
       nindex: w.nindex,
+      // 有選規格時是「oid-規格編號」
       pid: w.pid,
+      ...(oidOf(w) ? { oid: oidOf(w) } : {}),
       target: w.target,
       // 外掛上一次知道的價格，後端可以拿來對照；不是門檻
       price: w.price > 0 ? w.price : 0,

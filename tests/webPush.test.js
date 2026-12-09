@@ -35,6 +35,22 @@ test("subscribe body sends the whole list without titles or urls", () => {
   assert.equal("replaces" in subscribeBody(subscription, [], { replaces: subscription.endpoint }), false, "same endpoint is not a replacement")
 })
 
+test("subscribe body sends oid only when it matches pid", () => {
+  const sent = list => subscribeBody(subscription, list, {}).watches.map(w => w.oid)
+  assert.deepEqual(sent([
+    // 整件：pid 就是 oid
+    watch("tw_a-x1", { pid: "x1", oid: "x1" }),
+    // 規格：oid 和規格編號都可能含「-」
+    watch("tw_a-x-1-m-2", { pid: "x-1-m-2", oid: "x-1" }),
+    // 對不上的不帶：前綴不是「oid-」、被截斷、沒有 oid
+    watch("tw_a-x10", { pid: "x10", oid: "x1" }),
+    watch("tw_a-x1-m", { pid: "x1-m", oid: "x1-m-longer" }),
+    watch("tw_a-x1", { pid: "x1" }),
+    watch("tw_a-x1", { pid: "x1", oid: "" }),
+  ]), ["x1", "x-1", undefined, undefined, undefined, undefined])
+  assert.equal("oid" in subscribeBody(subscription, [watch("tw_a-x1", { pid: "x1" })], {}).watches[0], false)
+})
+
 test("sync digest ignores price changes but not targets, notified flags or the endpoint", () => {
   const digest = list => syncDigest(subscribeBody(subscription, list, {}))
   const base = digest([watch("tw_a-1")])
