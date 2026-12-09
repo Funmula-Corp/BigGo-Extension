@@ -136,16 +136,16 @@ popmenu.js（getCashbackStore）
   │    └─ 首頁的框載入 API_DOMAIN/popmenu/store.php?nindex=...&src=extension_router
   │
   └─ 其他（非電商、沒有返現的賣場、不支援返現的地區）
-       └─ 首頁的框載入 API_DOMAIN/popmenu/home.php?...
+       └─ 首頁的框載入 POPUP_DOMAIN/popup/home_v2?...（舊版外掛是 popmenu/home.php）
 ```
 
-首頁與帳號頁各用一個 iframe，載過就留著，切換分頁時不會重新載入。商店頁放在首頁的框裡，按底下的首頁圖示就回到 home.php。
+首頁與帳號頁各用一個 iframe，載過就留著，切換分頁時不會重新載入。商店頁放在首頁的框裡，按底下的首頁圖示就回到首頁（home_v2）。「回報問題」在首頁的 header 和帳號頁裡，底下只有首頁和帳號兩個圖示。
 
 ### 導航分頁
 
 | 分頁 | 載入頁面 |
 |------|----------|
-| home | `API_DOMAIN/popmenu/home.php` |
+| home | `POPUP_DOMAIN/popup/home_v2` |
 | search | `API_DOMAIN/popmenu/search.php` |
 | account | `API_DOMAIN/popmenu/account.php` 或 `login.php` |
 

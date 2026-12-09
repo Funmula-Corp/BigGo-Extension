@@ -58,6 +58,14 @@ class Tab {
     return `https://${process.env.POPUP_DOMAIN}/popmenu/${page}.php?lang=${this.lang}&browser=${process.env.BROWSER}`
   }
 
+  /**
+   * 首頁用新版的 /popup/home_v2：「回報問題」在頁面的 header（送 open_report），所以底下的導覽列沒有那顆按鈕。
+   * 新頁不問 compare_search、compare_product 這些功能開關，直接用那些訊息；舊版外掛照舊開 /popmenu/home.php
+   */
+  homeUrl() {
+    return `https://${process.env.POPUP_DOMAIN}/popup/home_v2?lang=${this.lang}&browser=${process.env.BROWSER}`
+  }
+
   updateLoading() {
     this.main.toggleAttribute("data-loading", !this.ready[this.current])
   }
@@ -113,14 +121,14 @@ class Tab {
       const nindex = await cashbackStore.catch(() => "")
       // 這段時間內使用者已經按了底下的圖示的話，那邊會自己載
       if(!this.started.home) {
-        this.load("home", nindex ? this.storeUrl(nindex) : this.url("home"))
+        this.load("home", nindex ? this.storeUrl(nindex) : this.homeUrl())
       }
       this.callback()
     }, REMOTE_START_DELAY_MS)
   }
 
   index() {
-    this.open("home", this.url("home"))
+    this.open("home", this.homeUrl())
   }
 
   search() {
@@ -245,13 +253,9 @@ function listenBackground() {
 }
 
 const {tabId, purl, nindex, itemId, cbi} = getParameter()
-// Safari 可能沿用上一個分頁的 popup，查出目前賣場前先省略賣場編號。
-let reportNindex = isSafari() ? "" : nindex
 async function checkPage() {
-  reportNindex = ""
   const tab = await msg.post("util", "get_current_tab")
   const pageNindex = await msg.post("util", "get_nindex_from_url", tab.url)
-  reportNindex = pageNindex
   const url = new URL(location.href)
 
   const reload = (href) => {
@@ -351,15 +355,6 @@ async function openCompareProduct() {
 window.addEventListener("load", async (e) => {
   listenBackground()
 
-  const report = document.getElementById("report")
-  document.getElementById("report-label").textContent = chrome.i18n.getMessage("report_issue")
-  report.addEventListener("click", () => {
-    const store = reportNindex && `${reportNindex}`.includes("_") ? `${reportNindex}` : ""
-    msg.send("util", "open_report", {feature: "popup", nindex: store})
-    // 新分頁打開後 Chrome 會自己關掉 popup；Safari 不會，這裡自己關
-    setTimeout(closePopup, 100)
-  })
-
   if(isSafari()) {
     // 監聽cashback變化
     // safari需要檢查頁面跟現在的頁面是否match
@@ -397,6 +392,16 @@ window.addEventListener("load", async (e) => {
   })
 
   ListenInternal("close", closePopup)
+  // 「回報問題」在首頁（home_v2）的 header 和帳號頁：框送 open_report，背景頁開表單（目前在看的賣場由背景頁自己查，見 reportEntry.js）。
+  // Safari 上框裡的頁面直接送來這裡；新分頁打開後 Chrome、Firefox 會自己關掉 popup，Safari 不會，這裡自己關。
+  // Chrome、Firefox 是框裡的 content script 直接送給背景頁（client/handle.js），不經過這裡
+  ListenInternal("open_report", ({feature, nindex, product_id} = {}, _reply, source) => {
+    if(!iframeWindows.includes(source)) {
+      return
+    }
+    msg.send("util", "open_report", {feature, nindex, product_id})
+    setTimeout(closePopup, 100)
+  })
   // 只收 popup 自己這兩個框送的：Safari 上框裡的頁面直接送來；Chrome、Firefox 是框裡的 content script 轉來（client/handle.js），
   // 來源一樣是框的視窗。這裡蓋掉上面 clientHandle 註冊的同名 handler（那個只負責轉送）
   let searching = false

@@ -258,6 +258,7 @@ SPA.listen(callback)
 
 popup 首頁（extension.biggo.com 的 `popmenu/home.php`，放在 `pages/popmenu/popmenu.html` 的 iframe 裡）的搜尋框，
 外掛支援時改在目前分頁打開一鍵比價面板直接搜尋，不另開 BigGo 搜尋頁。舊版外掛不認得，所以先問 feature flag。
+新版外掛的首頁改開 `/popup/home_v2`（見「十」），那一頁不問 feature flag，直接送 `open_compare_search`。
 
 ```
 home.php（iframe）
@@ -308,7 +309,8 @@ home.php（iframe）
 
 ## 九、Popup「一鍵搜尋當頁商品」→ 一鍵比價面板（商品模式）
 
-popup 在商品頁上多一顆按鈕：首頁（`popmenu/home.php`）在搜尋框正下面，有返現的商店頁（`popmenu/store.php`）在最下面。
+popup 在商品頁上多一顆按鈕：首頁（`popmenu/home.php`，新版外掛是 `/popup/home_v2`）在搜尋框正下面，有返現的商店頁（`popmenu/store.php`）在最下面。
+home_v2 不問 `compare_product`，直接問 `has_current_product`。
 按了在目前分頁打開這件商品的一鍵比價面板，跟價格歷史面板上的「一鍵比價」一樣。舊版外掛不認得，所以先問 feature flag；
 框跟 popup 之間的轉送跟「八」一樣（Chrome、Firefox 由框裡的 `client/handle.js` 轉給外層，Safari 框裡的頁面直接送）。
 
@@ -333,3 +335,28 @@ home.php／store.php（iframe）
 ```
 
 比價本身（打 LLM）的節流跟價格歷史面板開的一樣：同一件商品已經在比或比好了，面板不會重來。
+
+---
+
+## 十、Popup 首頁 v2（`/popup/home_v2`）
+
+新版外掛的 popup 首頁改開 `https://{POPUP_DOMAIN}/popup/home_v2?lang=…&browser=…`（`popmenu.js` 的 `Tab.homeUrl`），
+舊版外掛照舊開 `popmenu/home.php`，畫面不變。有返現的賣場一樣先開商店頁（`popmenu/store.php`）。
+
+- home_v2 只開給這一版以後的外掛，所以只問 `has_feature("report_issue")`，其他直接用：
+  `open_compare_search {query}`、`has_current_product`、`open_compare_product`（見「八」「九」）、
+  `upload_image`、`review_should_show`、`review_action`、`new_tab`（都在 `client/handle.js`）。
+- 不送 `is_over_show_doc`、`show_doc`：那是舊首頁給不支援以圖搜尋的舊版外掛看的歡迎說明，外掛這邊只有這兩則訊息在用那個計數。
+- 「回報問題」從 popup 底部的導覽列搬到 home_v2 的 header（帳號頁本來就有一列）。底部只剩首頁和帳號。
+
+```
+home_v2／account.php（iframe）的「回報問題」
+  ├─ has_feature("report_issue") 是 false → new_tab /report?feature=popup
+  └─ open_report {feature: "popup"}
+       ├─ Chrome、Firefox：框裡的 content script（client/handle.js）→ 背景頁 util.open_report
+       │    新分頁打開後瀏覽器會自己關掉 popup
+       └─ Safari：框裡的頁面直接送給外層 → popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的）
+            → 背景頁 util.open_report，100ms 後自己關 popup
+  背景頁（reportEntry.js 的 openReport）：popup 不是分頁，改用目前在看的分頁；
+  feature 是 popup 又沒帶 nindex 時，照那個分頁的網址查賣場（getNindexFromURL），跟以前底部按鈕帶的一樣
+```

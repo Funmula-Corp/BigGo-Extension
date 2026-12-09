@@ -3,7 +3,7 @@ import { before, after, test } from "node:test"
 import { resolve } from "node:path"
 import { createServer } from "vite"
 
-let server, eclist, domain, data
+let server, eclist, domain, reportEntry, data, activeTab, createdTabs
 
 // 跟正式 eclist 一樣的寫法（ptn 大多只寫網域，少數帶路徑；match 抓商品 ID），只留測試用得到的幾筆
 const shopee = {match: ["product\\/(\\d+)\\/(\\d+)", "-?i\\.(\\d+\\.\\d+)"], template: ["%1.%2", "%1"]}
@@ -26,7 +26,13 @@ const amazonJp = "https://www.amazon.co.jp/dp/B0DLWDJJQ8?th=1"
 
 before(async () => {
   globalThis.chrome = {
-    runtime: { getManifest: () => ({manifest_version: 3}), sendMessage: async () => {} },
+    runtime: { getManifest: () => ({manifest_version: 3, version: "9.9.9"}), sendMessage: async () => {} },
+    i18n: { getMessage: () => "zh_TW", getUILanguage: () => "zh-TW" },
+    cookies: { get: (_, done) => done(null) },
+    tabs: {
+      query(_, done) { done(activeTab ? [activeTab] : []) },
+      async create(tab) { createdTabs.push(tab) },
+    },
     storage: { local: {
       get(keys, done) { done(Object.fromEntries(keys.map(k => [k, data[k]]))) },
       set(values, done) { Object.assign(data, values); done() },
@@ -39,10 +45,14 @@ before(async () => {
       "@": resolve("biggo/js"), "@shared": resolve("biggo/js/core/shared"),
       "@background": resolve("biggo/js/libs"), "@core": resolve("biggo/js/core")
     } },
-    define: { "process.env.ACCOUNT_DOMAIN": '"account.example"', "process.env.API_DOMAIN": '"extension.example"' },
+    define: {
+      "process.env.ACCOUNT_DOMAIN": '"account.example"', "process.env.API_DOMAIN": '"extension.example"',
+      "process.env.GA_API_SECRET": '""', "process.env.GA_MEASUREMENT_ID": '""', "process.env.BROWSER": '"chrome"',
+    },
   })
   eclist = await server.ssrLoadModule("/biggo/js/core/shared/eclist.js")
   domain = await server.ssrLoadModule("/biggo/js/libs/domain.js")
+  reportEntry = await server.ssrLoadModule("/biggo/js/libs/reportEntry.js")
 })
 
 after(async () => {
@@ -112,4 +122,37 @@ test("getId: domain map 沒有的國外電商改用 eclist 認", async () => {
   data.region = "tw"
   delete data.ec_list
   assert.equal(await domain.getId(amazonJp), "")
+})
+
+test("回報問題：popup 送來的（沒有來源分頁）照目前分頁的網址查賣場", async t => {
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("no network in tests") })
+  data = {region: "tw", domain_map: {"24h.pchome.com.tw": "tw_ec_pchome24h"}, domain_region_map: {}, ec_list: list}
+  // 剛開的表單分頁網址上的 ctx 就是這次記下的情境
+  const lastContext = () => data.report_contexts[new URL(createdTabs.at(-1).url).searchParams.get("ctx")].data
+  createdTabs = []
+
+  // popup 首頁 header、帳號頁的「回報問題」：popup 不是分頁，改用目前在看的分頁
+  activeTab = {id: 7, windowId: 3, url: "https://24h.pchome.com.tw/prod/DYAQ9D-A900G7IOX"}
+  await reportEntry.openReport({feature: "popup"})
+  assert.equal(lastContext().nindex, "tw_ec_pchome24h")
+  assert.equal(lastContext().page_url, "https://24h.pchome.com.tw/prod/DYAQ9D-A900G7IOX")
+  assert.match(createdTabs.at(-1).url, /^https:\/\/extension\.example\/report\?feature=popup&ctx=[0-9a-f]{32}$/)
+  assert.equal(createdTabs.at(-1).windowId, 3)
+
+  // 國外電商的商品頁一樣查得到
+  activeTab = {id: 8, windowId: 3, url: amazonJp}
+  await reportEntry.openReport({feature: "popup"})
+  assert.equal(lastContext().nindex, "jp_pmall_amazon")
+
+  // 頁面自己帶了 nindex 就照它的；認不得的網站是空的
+  activeTab = {id: 9, windowId: 3, url: "https://example.com/"}
+  await reportEntry.openReport({feature: "popup"})
+  assert.equal(lastContext().nindex, "")
+  await reportEntry.openReport({feature: "popup", nindex: "tw_bid_shopee"})
+  assert.equal(lastContext().nindex, "tw_bid_shopee")
+
+  // 從分頁裡送來的（價格歷史面板等）不另外查，照舊只用頁面帶的
+  await reportEntry.openReport({feature: "price_history"}, {id: 7, windowId: 3, url: "https://24h.pchome.com.tw/prod/DYAQ9D-A900G7IOX"})
+  assert.equal(lastContext().nindex, "")
+  activeTab = null
 })
