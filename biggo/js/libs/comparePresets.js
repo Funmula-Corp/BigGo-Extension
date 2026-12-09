@@ -103,7 +103,22 @@ export function searchPrices(minValue, maxValue) {
 }
 
 /**
- * 面板要的那一頁整理成要送給服務的欄位。關鍵字和地區用內容腳本自己記的（popup 送來的），
+ * 面板要搜哪個關鍵字。沒帶 query 是目前這次搜尋（內容腳本記的）；帶了 query 是面板在看 AI 助理搜過的那一組，
+ * 只收 AI 在這一頁搜過的關鍵字（內容腳本從背景頁轉來的 products 事件記下的，不是面板說了算），地區不變
+ * @param {any} msg 面板送的 compare_search
+ * @param {{query: string, region: string}|null} search 內容腳本記的這次搜尋
+ * @param {Set<string>} aiQueries AI 助理搜過的關鍵字（searchQuery 整理過的）
+ * @returns {{query: string, region: string}|null} 不收的回 null
+ */
+export function searchTarget(msg, search, aiQueries) {
+  if (!search) return null
+  if (!msg || msg.query === undefined) return search
+  const query = searchQuery(msg.query)
+  return query && (query === search.query || aiQueries.has(query)) ? { query, region: search.region } : null
+}
+
+/**
+ * 面板要的那一頁整理成要送給服務的欄位。關鍵字和地區用內容腳本自己記的（popup 送來的，或 searchTarget 認可的），
  * 面板只能選頁數、排序和價格範圍
  * @param {any} msg 面板送的 {page, sort, minPrice?, maxPrice?}
  * @param {{query: string, region: string}} search 內容腳本記的這次搜尋

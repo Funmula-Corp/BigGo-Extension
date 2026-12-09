@@ -14,7 +14,7 @@ import { ga, emailLogin } from "./util"
 import { getNindexRegion, isSpecOf } from "../util.shared"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { getSiteList } from "@shared/sites"
-import { refineRequest, searchRequest, searchQuery, SEARCH_REGIONS } from "../libs/comparePresets"
+import { refineRequest, searchRequest, searchQuery, searchTarget, SEARCH_REGIONS } from "../libs/comparePresets"
 import { chatRequest, chatUrl, chatRegion, END_EVENTS } from "../libs/compareChat"
 
 /** @type {{nindex: string, id: string}|null} 目前這一頁的商品（不是商品頁就沒有） */
@@ -121,6 +121,18 @@ function rememberHistoryItem(nindex, id) {
   historyItems.add(key)
   while (historyItems.size > HISTORY_ITEMS_MAX) historyItems.delete(historyItems.values().next().value)
 }
+// 搜尋模式：AI 助理在這一頁搜過的關鍵字（背景頁轉來的 products 事件）。面板看 AI 那一組時拿它照一般搜尋重搜，
+// compare_search 只收目前的關鍵字和這些（searchTarget），頁面上的腳本不能拿面板去搜別的。不跟著換搜尋清掉：
+// 面板的快取還留著之前那幾次搜尋的 AI 那幾組，回去看還要能往下載
+const AI_QUERIES_MAX = 50
+const aiQueries = new Set()
+function rememberAiQuery(value) {
+  const query = searchQuery(value)
+  if (!query) return
+  aiQueries.delete(query)
+  aiQueries.add(query)
+  while (aiQueries.size > AI_QUERIES_MAX) aiQueries.delete(aiQueries.values().next().value)
+}
 const CHAT_TURN = /^[a-z0-9]{6,32}$/
 /** @type {chrome.runtime.Port|null} 正在跑的這一輪 */
 let chatPort = null
@@ -215,9 +227,10 @@ function listen() {
     compareLoginAsked = !!(result && result.login)
     reply({ ...(result || { error: true, current: null, presets: [], preset: null }), product: asked })
   })
-  // 搜尋模式：搜尋結果的某一頁。關鍵字和地區用 popup 送來、這裡記下的；面板只能選頁數、排序和價格範圍（searchRequest）
+  // 搜尋模式：搜尋結果的某一頁。關鍵字和地區用 popup 送來、這裡記下的；面板只能選頁數、排序和價格範圍（searchRequest）。
+  // 面板在看 AI 那一組時帶 query：只收 AI 助理在這一頁搜過的關鍵字（searchTarget）
   rev.onMessage("compare_search", async (msg, reply) => {
-    const asked = mode === "search" ? search : null
+    const asked = searchTarget(msg, mode === "search" ? search : null, aiQueries)
     const body = searchRequest(msg, asked)
     if (!body) {
       return reply({ error: true, items: [] })
@@ -294,6 +307,8 @@ function listen() {
       // 沒登入：面板會顯示「登入 BigGo」，讓 compare_login 開得了登入視窗；這一輪順利回完就不用了
       if (event.type === "no_login" || (event.type === "http_error" && event.status === 401)) chatLoginAsked = true
       else if (event.type === "done") chatLoginAsked = false
+      // 搜尋模式 AI 重新搜尋的關鍵字：記下來，面板點開那一組時照一般搜尋重搜
+      if (searching && event.type === "products") rememberAiQuery(event.query)
       sendChatEvent(turn, event)
     })
     port.onDisconnect.addListener(() => {

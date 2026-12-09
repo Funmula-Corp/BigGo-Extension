@@ -18,8 +18,11 @@
    * 搜尋模式（popup 的搜尋框打開的，open 收到 search 沒有 product）：右邊是 BigGo 一般搜尋的結果（POST {COMPARE_API}/search），
    * 不打 LLM。往下捲自動載入下一頁，排序和價格範圍交給服務重搜（從第 1 頁開始）。沒有基準價格、條件列和回報問題；
    * AI 助理一樣能問，情境帶的是搜尋結果（chatContext）。關鍵字和地區由內容腳本記著，面板只能選頁數、排序和價格範圍。
+   * AI 重新搜尋的那一組（search: true）不用 AI 回的那幾筆，點開時拿 AI 搜尋用的關鍵字、排序和價格範圍照一般搜尋重搜
+   * （loadAiSearch），跟搜尋結果一樣用 SearchItem 畫、往下捲載下一頁，排序和價格範圍也能再改；
+   * 載入的狀態、條件和結果記在那一組自己身上。
    */
-  import { tick } from "svelte"
+  import { tick, untrack } from "svelte"
   import { post, send } from "@/prototype/Sender/content"
   import { ga } from "../../util"
   import useI18n from "../../hook/useI18n"
@@ -94,7 +97,9 @@
   // sets 是這則回覆裡 AI 重新搜尋的結果（aiSets 的位置）
   let messages = $state([])
   // AI 重新搜尋的結果，每次搜尋一組（格式跟 preset 一樣，多了 ai: true）。右邊選中的是 AI 的哪一組；-1 表示選的是 preset
-  // 用條件列改過的那一組多了 modified: true 和 base（AI 原本搜到的，還原用）
+  // 用條件列改過的那一組多了 modified: true 和 base（AI 原本搜到的，還原用）。
+  // 搜尋模式的那幾組（aiSearchSet）：items 是拿關鍵字重搜的結果，aiItems 是 AI 回的那幾筆（回覆裡的商品連結對得到），
+  // 另外記 status（""：還沒搜｜loading｜results｜empty｜error｜login）和往下載的狀態（page、hasMore、total、loadingMore、moreError）
   let aiSets = $state([])
   let activeAi = $state(-1)
   let sessionId = ""
@@ -153,6 +158,11 @@
     ? { id: "search", search: true, label: searchInfo.query, query: searchInfo.query, items: searchItems }
     : null)
   let active = $derived(activeAi >= 0 ? aiSets[activeAi] || null : searchSet || presets[activeIndex] || null)
+  // 右邊看的是搜尋模式 AI 那一組（拿關鍵字重搜的）：列表的載入狀態看它自己的 status，不看 phase（那是搜尋結果的）
+  let aiSearching = $derived(!!(active?.ai && active.search))
+  let listPhase = $derived(aiSearching ? active.status || "loading" : phase)
+  // 往下載的狀態：搜尋結果記在這裡的變數，AI 那一組記在自己身上
+  let listMore = $derived(aiSearching ? active : { loadingMore, moreError, hasMore, total })
   let model = $derived(plain(current?.model))
   let spec = $derived(plain(current?.spec))
   // 後端給的商品名稱比較乾淨（頁面的 og:title 常常帶著「- 商店名稱」）；還沒回來或沒給時先用頁面的
@@ -168,14 +178,19 @@
   })
   let headMoreUrl = $derived(safeUrl(active?.moreUrl) || (active?.ai ? "" : moreUrl))
   let conditions = $derived(active ? setConditions(active) : [])
-  // 搜尋模式的排序和價格範圍：看的是搜尋結果時才有（AI 重新搜尋的那幾組照舊在這裡排序）。沒搜到也要能改價格範圍
+  // 搜尋模式的關鍵字輸入框：看的是搜尋結果時才有（AI 重新搜尋的那幾組照舊在這裡排序）
   let searchControls = $derived(mode === "search" && activeAi < 0 && phase !== "login")
+  // 搜尋模式的排序和價格範圍：看的是搜尋結果，或 AI 那一組（拿關鍵字重搜的，預設是 AI 搜的時候用的）。沒搜到也要能改價格範圍
+  let listControls = $derived(searchControls || aiSearching)
+  let listSort = $derived(aiSearching ? active.sort : searchSort)
+  let listFilter = $derived(aiSearching ? active.filter : searchFilter)
   let refining = $derived(!!refiningId)
   // 有比價結果（或確定找不到）才能問：AI 要看著右邊的列表回答
   let chatEnabled = $derived(chatAvailable && (phase === "results" || phase === "empty"))
-  // 右邊顯示列表：有比價結果時，或選了 AI 的一組（比價找不到東西，AI 重新搜尋到了也要能看）
-  let showList = $derived(!!active && (phase === "results" || !!active.ai))
-  let hasPriceFilter = $derived(!!(searchFilter.minPrice || searchFilter.maxPrice))
+  // 右邊顯示列表：有比價結果時，或選了 AI 的一組（比價找不到東西，AI 重新搜尋到了也要能看）。
+  // 搜尋模式 AI 那一組要等它重搜有結果
+  let showList = $derived(!!active && (aiSearching ? active.status === "results" : phase === "results" || !!active.ai))
+  let hasPriceFilter = $derived(!!(listFilter.minPrice || listFilter.maxPrice))
 
   const numberFormat = new Intl.NumberFormat("en-US")
   const centsFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -583,7 +598,16 @@
     if (isOpen && phase === "login") load()
     if (isOpen && moreError === "login") {
       moreError = ""
-      loadMore()
+      loadSearchMore()
+    }
+    // 搜尋模式 AI 那一組（拿關鍵字重搜）要登入的，看著的那一組重搜或接著往下載
+    if (isOpen && aiSearching) {
+      const set = active
+      if (set.status === "login") loadAiSearch(set)
+      else if (set.moreError === "login") {
+        set.moreError = ""
+        loadAiMore(set)
+      }
     }
   })
 
@@ -654,10 +678,11 @@
 
   /**
    * 搜尋模式：要第 page 頁（目前的排序、價格範圍）。內容腳本同一個搜尋同時只跑一頁，
-   * 上一個還沒回來（剛換了排序）會回 busy，等一下再要；整個最多等 LOAD_TIMEOUT_MS
+   * 上一個還沒回來（剛換了排序）會回 busy，等一下再要；整個最多等 LOAD_TIMEOUT_MS。
+   * 給了 set 是 AI 那一組：搜它的關鍵字（內容腳本只收 AI 搜過的）、它的排序和價格範圍
    */
-  async function fetchSearch(page) {
-    const message = $state.snapshot({ page, sort: searchSort, ...searchFilter })
+  async function fetchSearch(page, set = null) {
+    const message = $state.snapshot(set ? { page, sort: set.sort, ...set.filter, query: set.query } : { page, sort: searchSort, ...searchFilter })
     const deadline = Date.now() + LOAD_TIMEOUT_MS
     for (;;) {
       let timer
@@ -669,17 +694,23 @@
     }
   }
 
-  /** 服務回的一頁接到列表後面：跨頁可能重複（上游同分的順序會變），用 nindex＋id 去重。回這一頁加了幾筆 */
-  function addPage(data, page) {
-    if (!requestId && typeof data.requestId === "string") requestId = data.requestId
+  /** 服務回的一頁裡還沒列過的商品：跨頁可能重複（上游同分的順序會變），用 nindex＋id 去重，列了的記進 keys */
+  function freshItems(data, keys) {
     const fresh = []
     for (const item of Array.isArray(data.items) ? data.items : []) {
       if (!item || typeof item !== "object" || !plain(item.title) || !plain(item.nindex) || item.id == null) continue
       const key = itemKey(item.nindex, String(item.id))
-      if (seen.has(key)) continue
-      seen.add(key)
+      if (keys.has(key)) continue
+      keys.add(key)
       fresh.push(item)
     }
+    return fresh
+  }
+
+  /** 服務回的一頁接到列表後面。回這一頁加了幾筆 */
+  function addPage(data, page) {
+    if (!requestId && typeof data.requestId === "string") requestId = data.requestId
+    const fresh = freshItems(data, seen)
     if (fresh.length) searchItems = [...searchItems, ...fresh]
     searchPage = page
     hasMore = data.hasMore === true && page < SEARCH_MAX_PAGE
@@ -737,8 +768,13 @@
     if (phase === "results") checkMore()
   }
 
-  /** 往下捲到底：載下一頁。一次只載一頁；出錯、要登入、連續幾頁沒有新商品就停，等使用者按 */
-  async function loadMore() {
+  /** 往下捲到底：右邊這份列表（搜尋結果，或 AI 那一組）載下一頁 */
+  function loadMore() {
+    return aiSearching ? loadAiMore(active) : loadSearchMore()
+  }
+
+  /** 搜尋結果載下一頁。一次只載一頁；出錯、要登入、連續幾頁沒有新商品就停，等使用者按 */
+  async function loadSearchMore() {
     if (mode !== "search" || phase !== "results" || !hasMore || loadingMore || moreError) return
     const run = ++moreRun
     const page = searchPage + 1
@@ -768,9 +804,126 @@
 
   /** 按了「再試一次」「載入更多」 */
   function retryMore() {
-    moreError = ""
-    emptyStreak = 0
+    if (aiSearching) {
+      active.moreError = ""
+      active.emptyStreak = 0
+    } else {
+      moreError = ""
+      emptyStreak = 0
+    }
     loadMore()
+  }
+
+  /**
+   * 搜尋模式 AI 那一組的初始狀態：還沒搜（點開才搜）。AI 回的那幾筆留在 aiItems，回覆裡的商品連結對得到。
+   * 排序和價格範圍（sort、filter）預設是 AI 搜的時候用的（products 事件的 sort、min_price、max_price），使用者可以再改
+   */
+  function aiSearchSet(id, query, aiItems, sort, filter) {
+    return {
+      id, ai: true, search: true, label: text.chat_set, desc: query, query, items: [], aiItems, sort, filter,
+      status: "", page: 0, hasMore: false, total: null, moreUrl: "", loadingMore: false, moreError: "", emptyStreak: 0,
+    }
+  }
+
+  // 正在重搜的 AI 那一組（key 是那一組的 proxy）：同一組重複點、商品連結等它搜完，都拿同一個 Promise
+  const aiLoads = new WeakMap()
+  // 每一組第幾次重搜：換了排序、價格範圍重搜時，上一次還沒回來的（第 1 頁或往下載的）作廢
+  const aiRuns = new WeakMap()
+
+  /**
+   * 搜尋模式 AI 那一組：拿 AI 搜尋用的關鍵字照一般搜尋重搜第 1 頁（濾完一筆都不剩但還有下一頁時接著要，最多 EMPTY_PAGES 頁）。
+   * 搜過的（有結果、確定沒有）不再搜；出錯、要登入的再點一次重搜。切走也照樣搜完，結果記在那一組身上
+   */
+  function loadAiSearch(set) {
+    if (!set?.search || set.status === "results" || set.status === "empty") return Promise.resolve()
+    return aiLoads.get(set) || reloadAiSearch(set)
+  }
+
+  /** AI 那一組從第 1 頁重搜（換了排序、價格範圍）：還在跑的上一次作廢 */
+  function reloadAiSearch(set) {
+    const run = (aiRuns.get(set) || 0) + 1
+    aiRuns.set(set, run)
+    if (active === set && scrollEl) scrollEl.scrollTop = 0
+    const promise = searchAiSet(set, run).finally(() => {
+      if (aiLoads.get(set) === promise) aiLoads.delete(set)
+    })
+    aiLoads.set(set, promise)
+    return promise
+  }
+
+  async function searchAiSet(set, run) {
+    set.status = "loading"
+    set.items = []
+    set.page = 0
+    set.hasMore = false
+    set.total = null
+    set.moreUrl = ""
+    set.loadingMore = false
+    set.moreError = ""
+    set.emptyStreak = 0
+    let data = null
+    for (let tries = 0; tries < EMPTY_PAGES; tries++) {
+      data = await fetchSearch(set.page + 1, set)
+      if (aiRuns.get(set) !== run) return
+      if (!data || data.error) break
+      addAiPage(set, data, set.page + 1)
+      if (set.items.length || !set.hasMore) break
+    }
+    if (data && data.login) {
+      set.status = "login"
+      ga("price_compare", "assistant_search", "login")
+      return
+    }
+    if (!data || data.error) {
+      set.status = "error"
+      ga("price_compare", "assistant_search", "error")
+      return
+    }
+    set.status = set.items.length ? "results" : "empty"
+    ga("price_compare", "assistant_search", set.items.length ? String(set.items.length) : "empty")
+    if (active === set && set.status === "results") checkMore()
+  }
+
+  /** AI 那一組：服務回的一頁接到它的列表後面。回這一頁加了幾筆 */
+  function addAiPage(set, data, page) {
+    const fresh = freshItems(data, new Set(set.items.map(item => itemKey(item.nindex, String(item.id)))))
+    if (fresh.length) set.items = [...set.items, ...fresh]
+    set.page = page
+    set.hasMore = data.hasMore === true && page < SEARCH_MAX_PAGE
+    if (page === 1) {
+      set.total = Number.isInteger(data.total) && data.total >= 0 ? data.total : null
+      set.moreUrl = safeUrl(data.moreUrl)
+    }
+    return fresh.length
+  }
+
+  /** AI 那一組載下一頁：跟搜尋結果一樣一次一頁，出錯、要登入、連續幾頁沒有新商品就停，等使用者按 */
+  async function loadAiMore(set) {
+    if (!set?.search || set.status !== "results" || !set.hasMore || set.loadingMore || set.moreError) return
+    const page = set.page + 1
+    const run = aiRuns.get(set)
+    set.loadingMore = true
+    const data = await fetchSearch(page, set)
+    if (aiRuns.get(set) !== run) return
+    set.loadingMore = false
+    if (data && data.login) {
+      set.moreError = "login"
+      ga("price_compare", "assistant_search_more", "login")
+      return
+    }
+    if (!data || data.error) {
+      set.moreError = "failed"
+      ga("price_compare", "assistant_search_more", "error")
+      return
+    }
+    const added = addAiPage(set, data, page)
+    ga("price_compare", "assistant_search_more", String(page))
+    set.emptyStreak = added ? 0 : set.emptyStreak + 1
+    if (set.emptyStreak >= EMPTY_PAGES && set.hasMore) {
+      set.moreError = "stalled"
+      return
+    }
+    if (active === set) checkMore()
   }
 
   /**
@@ -795,8 +948,32 @@
     return () => observer.disconnect()
   })
 
+  // 右邊換了一份列表（搜尋結果 ↔ AI 那一組、換了搜尋）：
+  // - 價格範圍的輸入框是共用的，換成那一份的條件（打到一半沒套用的字不留）
+  // - 底部的標記是同一個，一直在看得到的範圍裡的話 IntersectionObserver 不會再通知，自己檢查一次（checkMore 先等畫面更新）
+  // AI 那一組用它的 proxy 認（不同次搜尋的 AI 那一組 id 會重複），搜尋結果用快取的 key
+  let listToken = null
+  $effect(() => {
+    const token = aiSearching ? active : active?.search ? `search\n${sessionKey()}` : null
+    if (token && token !== listToken) {
+      untrack(() => {
+        priceMinText = listFilter.minPrice ? String(listFilter.minPrice) : ""
+        priceMaxText = listFilter.maxPrice ? String(listFilter.maxPrice) : ""
+      })
+      checkMore()
+    }
+    listToken = token
+  })
+
+  /** 換排序：右邊這份列表（搜尋結果，或 AI 那一組）從第 1 頁重搜 */
   function setSearchSort(value) {
-    if (searchSort === value || !SEARCH_SORTS.includes(value)) return
+    if (listSort === value || !SEARCH_SORTS.includes(value)) return
+    if (aiSearching) {
+      active.sort = value
+      ga("price_compare", "assistant_search_sort", value)
+      reloadAiSearch(active)
+      return
+    }
     searchSort = value
     ga("price_compare", "search_sort", value)
     loadSearch({ keepChat: true })
@@ -815,9 +992,21 @@
     const next = searchPrices(priceInput(priceMinText), priceInput(priceMaxText))
     priceMinText = next.minPrice ? String(next.minPrice) : ""
     priceMaxText = next.maxPrice ? String(next.maxPrice) : ""
-    if (next.minPrice === searchFilter.minPrice && next.maxPrice === searchFilter.maxPrice) return
+    if (next.minPrice === listFilter.minPrice && next.maxPrice === listFilter.maxPrice) return
+    setListFilter(next)
+  }
+
+  /** 價格範圍改了：右邊這份列表（搜尋結果，或 AI 那一組）從第 1 頁重搜 */
+  function setListFilter(next) {
+    const label = next.minPrice || next.maxPrice ? "set" : "clear"
+    if (aiSearching) {
+      active.filter = next
+      ga("price_compare", "assistant_search_price", label)
+      reloadAiSearch(active)
+      return
+    }
     searchFilter = next
-    ga("price_compare", "search_price", next.minPrice || next.maxPrice ? "set" : "clear")
+    ga("price_compare", "search_price", label)
     loadSearch({ keepChat: true })
   }
 
@@ -843,9 +1032,7 @@
     priceMinText = ""
     priceMaxText = ""
     if (!hasPriceFilter) return
-    searchFilter = {}
-    ga("price_compare", "search_price", "clear")
-    loadSearch({ keepChat: true })
+    setListFilter({})
   }
 
   /**
@@ -953,11 +1140,13 @@
   function resetChat(list, session, sets, activeSet) {
     messages = list || []
     sessionId = session || ""
-    aiSets = sets || []
+    // 從快取放回來的：存的時候還在重搜、往下載的那幾組（AI 搜尋模式的）已經沒人接結果，當成還沒搜、沒在載
+    aiSets = (sets || []).map(set => set.search ? { ...set, status: set.status === "loading" ? "" : set.status, loadingMore: false } : set)
     activeAi = Number.isInteger(activeSet) && activeSet < aiSets.length ? activeSet : -1
     chatTurn = ""
     chatError = null
     chatText = ""
+    if (aiSets[activeAi]?.search) loadAiSearch(aiSets[activeAi])
   }
 
   /** 這一輪的代號：內容腳本只收 [a-z0-9]{6,32} */
@@ -1110,15 +1299,22 @@
 
   /**
    * AI 重新搜尋的結果變成一組（跟 preset 一樣畫在右邊）。商品格式跟比價的一樣（url 是帶 purl 的導購連結）。
-   * 比價什麼都沒找到時右邊是空的，直接切過去；有比價結果時等使用者點卡片
+   * 搜尋模式改拿 AI 搜尋用的關鍵字照一般搜尋重搜（aiSearchSet，點開才搜）；沒給關鍵字的才直接列 AI 回的那幾筆。
+   * 比價（搜尋）什麼都沒找到時右邊是空的，直接切過去；有結果時等使用者點卡片
    */
   function addProducts(msg, event) {
     const items = (Array.isArray(event.items) ? event.items : [])
       .filter(item => item && typeof item === "object" && plain(item.title))
       .slice(0, 20)
     if (!items.length) return
+    const id = `ai_${aiSets.length + 1}`
+    const aiQuery = mode === "search" ? searchQuery(event.query) : ""
     const query = plain(event.query).slice(0, 200)
-    aiSets.push({ id: `ai_${aiSets.length + 1}`, ai: true, label: text.chat_set, desc: query, query, items })
+    // AI 搜的時候用的排序和價格範圍（sparrowhawk 沒給就是相關度、不限價格），整理成搜尋服務收的（searchPrices）
+    const sort = SEARCH_SORTS.includes(event.sort) ? event.sort : "relevance"
+    aiSets.push(aiQuery
+      ? aiSearchSet(id, aiQuery, items, sort, searchPrices(event.min_price, event.max_price))
+      : { id, ai: true, label: text.chat_set, desc: query, query, items })
     const index = aiSets.length - 1
     msg.sets.push(index)
     if (phase === "empty" && activeAi < 0) selectAi(index)
@@ -1133,7 +1329,8 @@
       if (item) return { where: "search", item }
     }
     for (let index = aiSets.length - 1; index >= 0; index--) {
-      const item = aiSets[index].items.find(match)
+      // 搜尋模式 AI 那一組：重搜的結果裡沒有（或還沒搜）就看 AI 回的那幾筆，點了切過去（重搜裡有的話再捲過去）
+      const item = aiSets[index].items.find(match) || aiSets[index].aiItems?.find(match)
       if (item) return { where: "set", index, item }
     }
     for (const [index, preset] of presets.entries()) {
@@ -1146,7 +1343,8 @@
   /** 右邊列表捲到那一列、亮一下。被篩選藏起來的先把篩選關掉 */
   async function showInList(found, nindex, id) {
     ga("price_compare", "assistant_item_link", found.where)
-    if (found.where === "set") selectAi(found.index)
+    // 搜尋模式 AI 那一組還沒重搜的，等它搜完再找那一列
+    if (found.where === "set") await selectAi(found.index)
     if (found.where === "list") select(found.index)
     if (found.where === "search") activeAi = -1
     if (found.item) {
@@ -1187,14 +1385,20 @@
     ;(tab || panelEl)?.focus()
   }
 
-  /** 右邊切到 AI 重新搜尋的某一組 */
+  /**
+   * 右邊切到 AI 重新搜尋的某一組。搜尋模式的那幾組還沒重搜（或上次失敗）的順便搜，回傳搜完的 Promise
+   */
   function selectAi(index) {
-    if (index === activeAi || !aiSets[index]) return
-    activeAi = index
-    refineText = ""
-    clearRefineMsg()
-    ga("price_compare", "assistant_set", aiSets[index].id)
-    if (scrollEl) scrollEl.scrollTop = 0
+    const set = aiSets[index]
+    if (!set) return Promise.resolve()
+    if (index !== activeAi) {
+      activeAi = index
+      refineText = ""
+      clearRefineMsg()
+      ga("price_compare", "assistant_set", set.id)
+      if (scrollEl) scrollEl.scrollTop = 0
+    }
+    return set.search ? loadAiSearch(set) : Promise.resolve()
   }
 
   function setSort(value) {
@@ -1231,14 +1435,15 @@
 
   function openItem(item) {
     // 只記點了哪個店家和哪一組，不送網址（導購網址裡有商品 id）。
-    // AI 重新搜尋的那幾組分開記：導購的 clicklog 都是 f=extension，比價和 AI 的點擊只能靠這裡分
-    if (active?.search) {
-      ga("price_compare", "search_click", item.nindex || "")
-      return
-    }
+    // AI 重新搜尋的那幾組分開記：導購的 clicklog 都是 f=extension，比價和 AI 的點擊只能靠這裡分。
+    // 搜尋模式 AI 那一組雖然是搜尋結果，也算 AI 的
     if (active?.ai) {
       ga("price_compare", "assistant_click", item.nindex || "")
       ga("price_compare", "assistant_click_from", "set")
+      return
+    }
+    if (active?.search) {
+      ga("price_compare", "search_click", item.nindex || "")
       return
     }
     ga("price_compare", "result_click", item.nindex || "")
@@ -1421,7 +1626,9 @@
                   {#each m.sets as setIndex}
                     {@const set = aiSets[setIndex]}
                     {#if set}
-                      {@const from = fromPrice(set)}
+                      <!-- 搜尋模式的那一組列的是重搜的結果（照相關度，只載了一部分）：不寫最低價，筆數寫搜尋的總數（搜過才有） -->
+                      {@const from = set.search ? "" : fromPrice(set)}
+                      {@const count = set.search ? (set.total !== null ? fill(text.search_total, numberFormat.format(set.total)) : "") : fill(text.count, visible(set.items).length)}
                       <!-- AI 重新搜尋的結果：跟上面的 preset 一樣，點了右邊列表切過去 -->
                       <button type="button" class="preset ai-set" class:on={activeAi === setIndex} aria-pressed={activeAi === setIndex} onclick={() => selectAi(setIndex)}>
                         <span class="preset-main">
@@ -1430,8 +1637,8 @@
                             {#if from}<span class="preset-price">{fill(text.from_price, from)}</span>{/if}
                           </span>
                           <span class="preset-sub">
-                            {#if set.desc}<span class="preset-desc" title={set.desc}>{set.desc}</span><span aria-hidden="true">·</span>{/if}
-                            <span class="preset-count">{fill(text.count, visible(set.items).length)}</span>
+                            {#if set.desc}<span class="preset-desc" title={set.desc}>{set.desc}</span>{#if count}<span aria-hidden="true">·</span>{/if}{/if}
+                            {#if count}<span class="preset-count">{count}</span>{/if}
                           </span>
                         </span>
                         <span class="preset-mark">{@render icon(activeAi === setIndex ? "check" : "chevron", 14)}</span>
@@ -1481,7 +1688,7 @@
                 <div class="main-sub">{text.searching_desc}</div>
               {/if}
             </div>
-            {#if phase === "loading" || refining}
+            {#if listPhase === "loading" || refining}
               <div class="pill" role="status"><span class="spinner"></span>{text.searching}</div>
             {/if}
             {#if showList && !active.search}
@@ -1489,17 +1696,18 @@
                 <button type="button" class:on={sort === "default"} aria-pressed={sort === "default"} onclick={() => setSort("default")}>{text.sort_default}</button>
                 <button type="button" class:on={sort === "price"} aria-pressed={sort === "price"} onclick={() => setSort("price")}>{text.sort_price}</button>
               </div>
-            {:else if searchControls}
-              <!-- 搜尋結果的排序：服務重搜，從第 1 頁開始 -->
+            {:else if listControls}
+              <!-- 搜尋結果（或 AI 那一組）的排序：服務重搜，從第 1 頁開始 -->
               <div class="seg" role="group">
                 {#each [["relevance", text.sort_default], ["price_asc", text.sort_price], ["price_desc", text.sort_price_desc]] as [value, label]}
-                  <button type="button" class:on={searchSort === value} aria-pressed={searchSort === value} onclick={() => setSearchSort(value)}>{label}</button>
+                  <button type="button" class:on={listSort === value} aria-pressed={listSort === value} onclick={() => setSearchSort(value)}>{label}</button>
                 {/each}
               </div>
             {/if}
           </div>
-          {#if showList && mode === "search" && active.ai}
-            <!-- 搜尋模式的 AI 那一組：服務不能照條件重搜，只列關鍵字，叉叉切回搜尋結果 -->
+          {#if mode === "search" && active?.ai}
+            <!-- 搜尋模式的 AI 那一組：關鍵字是 AI 的、不能改，叉叉切回搜尋結果。重搜還沒好（載入中、出錯）也要能切回去。
+                 排序和價格範圍在下面，預設是 AI 搜的時候用的 -->
             <div class="refine">
               <span class="refine-icon">{@render icon("search", 16)}</span>
               {#each conditions as condition (condition.id)}
@@ -1546,15 +1754,15 @@
               </div>
             {:else if refineError}<div class="refine-msg" role="alert">{refineError}</div>{/if}
           {/if}
-          {#if showList || searchControls}
+          {#if showList || listControls}
             <div class="filters-row">
               <!-- 列表有幾筆：篩選之後的，跟左邊卡片上的數字一樣（目前這件不算）。搜尋結果寫上游的總數（估計值） -->
               {#if showList}
-                <span class="list-count">{active.search && total !== null ? fill(text.search_total, numberFormat.format(total)) : fill(text.count, shown.length)}</span>
+                <span class="list-count">{active.search && listMore.total !== null ? fill(text.search_total, numberFormat.format(listMore.total)) : fill(text.count, shown.length)}</span>
               {/if}
               <div class="filters">
-                {#if searchControls}
-                  <!-- 搜尋結果的價格範圍：服務重搜，從第 1 頁開始。沒搜到（沒有列表）也要能改 -->
+                {#if listControls}
+                  <!-- 搜尋結果（或 AI 那一組）的價格範圍：服務重搜，從第 1 頁開始。沒搜到（沒有列表）也要能改 -->
                   <form class="price-filter" aria-label={text.price_label} onsubmit={applyPrices} onkeydown={keepKeys} onkeyup={keepKeys} onkeypress={keepKeys}>
                     <input type="text" inputmode="decimal" maxlength="12" placeholder={text.price_min_input} aria-label={text.price_min_input} bind:value={priceMinText}>
                     <span class="price-sep" aria-hidden="true">–</span>
@@ -1582,7 +1790,7 @@
         </div>
 
         <div class="list-scroll" bind:this={scrollEl}>
-          {#if phase === "loading" || (showList && refiningId === refineKey(active))}
+          {#if listPhase === "loading" || (showList && refiningId === refineKey(active))}
             <div class="rows" aria-hidden="true">
               {#each Array(4) as _}
                 <div class="row row-skeleton">
@@ -1659,39 +1867,40 @@
               {#if active.search}
                 <!-- 捲到這裡（IntersectionObserver）就載下一頁 -->
                 <div class="more" bind:this={sentinelEl}>
-                  {#if loadingMore}
+                  {#if listMore.loadingMore}
                     <div class="status" role="status"><span class="spinner"></span>{text.searching}</div>
-                  {:else if moreError === "login"}
+                  {:else if listMore.moreError === "login"}
                     <div class="more-msg" role="alert">
                       <span>{text.login_status}</span>
                       <button type="button" class="chat-login" onclick={login}>{text.login_btn}</button>
                     </div>
-                  {:else if moreError === "failed"}
+                  {:else if listMore.moreError === "failed"}
                     <div class="more-msg" role="alert">
                       <span>{text.search_more_failed}</span>
                       <button type="button" class="chat-login" onclick={retryMore}>{text.retry}</button>
                     </div>
-                  {:else if moreError === "stalled"}
+                  {:else if listMore.moreError === "stalled"}
                     <button type="button" class="secondary" onclick={retryMore}>{text.search_load_more}</button>
-                  {:else if !hasMore}
+                  {:else if !listMore.hasMore}
                     <span class="muted">{text.search_end}</span>
                   {/if}
                 </div>
               {/if}
             </div>
-          {:else if phase === "login"}
+          {:else if listPhase === "login"}
             <div class="state-message">
               {@render icon("user", 40)}
               <div class="message-title">{text.login_title}</div>
               <button type="button" class="primary" onclick={login}>{text.login_btn}</button>
             </div>
-          {:else if phase === "empty"}
+          {:else if listPhase === "empty"}
+            <!-- 「在 BigGo 上看」：看的是搜尋模式 AI 那一組時是它的關鍵字的（headMoreUrl） -->
             <div class="state-message">
               {@render icon("search", 40)}
               <div class="message-title">{mode === "search" ? text.search_empty_title : text.empty_title}</div>
               <div class="muted">{mode === "search" ? text.search_empty_desc : text.empty_desc}</div>
-              {#if moreUrl}
-                <a class="secondary" href={moreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
+              {#if headMoreUrl}
+                <a class="secondary" href={headMoreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
               {/if}
               {#if mode !== "search"}<button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>{/if}
             </div>
@@ -1699,7 +1908,7 @@
             <div class="state-message" role="alert">
               <span class="warn-icon">{@render icon("warn", 40)}</span>
               <div class="message-title">{text.fail_title}</div>
-              <button type="button" class="primary" onclick={load}>{text.retry}</button>
+              <button type="button" class="primary" onclick={() => aiSearching ? loadAiSearch(active) : load()}>{text.retry}</button>
             </div>
           {/if}
         </div>

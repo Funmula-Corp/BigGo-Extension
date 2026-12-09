@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fetchComparePresets, refineRequest, refineUrl, searchUrl, searchQuery, searchRequest, searchPrices} from '../biggo/js/libs/comparePresets.js'
+import {fetchComparePresets, refineRequest, refineUrl, searchUrl, searchQuery, searchRequest, searchPrices, searchTarget} from '../biggo/js/libs/comparePresets.js'
 
 // 一鍵比價服務（extension-web 的 /api/llm/compare）。網址不是 localhost，不會碰到 chrome.cookies
 const API = 'https://compare.example.test/api/llm/compare'
@@ -108,6 +108,21 @@ test('search: keyword is trimmed, capped at 200 code points, and dots-only is dr
   const long = '😀'.repeat(250)
   assert.equal(Array.from(searchQuery(long)).length, 200)
   assert.ok(!/[\ud800-\udbff]$/.test(searchQuery('a' + '😀'.repeat(250))))
+})
+
+test('search: the panel may only ask for the current keyword or one the AI searched on this page', () => {
+  const asked = { query: 'airpods', region: 'tw' }
+  const ai = new Set(['airpods pro 2'])
+  // 沒帶 query：目前這次搜尋
+  assert.deepEqual(searchTarget({ page: 1 }, asked, ai), asked)
+  // AI 搜過的關鍵字（前後空白不算），地區不變
+  assert.deepEqual(searchTarget({ page: 1, query: '  airpods pro 2 ' }, asked, ai), { query: 'airpods pro 2', region: 'tw' })
+  assert.deepEqual(searchTarget({ page: 1, query: 'airpods' }, asked, ai), asked)
+  // 沒搜過的、空的、不是字串的都不收
+  for (const query of ['iphone', '', '..', 42, null]) assert.equal(searchTarget({ page: 1, query }, asked, ai), null, String(query))
+  // 不是搜尋模式
+  assert.equal(searchTarget({ page: 1, query: 'airpods pro 2' }, null, ai), null)
+  assert.equal(searchTarget({ page: 1 }, null, ai), null)
 })
 
 test('search: the panel picks page, sort and prices; keyword and region come from the content script', () => {

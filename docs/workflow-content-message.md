@@ -201,7 +201,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `mlt_ready` | MLT 元件就緒 |
 | `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`），搜尋模式時不回。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送 |
 | `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度。節流同 `compare_presets`，搜尋模式時不回 |
-| `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?}`）。關鍵字和地區用內容腳本記的（popup 送來的，或 `compare_search_query` 換過的），面板每次要頁都指定不了。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要），兩次之間至少隔 0.5 秒 |
+| `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?, query?}`）。關鍵字和地區用內容腳本記的（popup 送來的，或 `compare_search_query` 換過的），面板每次要頁都指定不了。面板在看 AI 那一組時帶 `query`：只收 AI 助理在這一頁搜過的關鍵字（內容腳本從 `compare_chat` 的 `products` 事件記下的，最近 50 個；`searchTarget`），別的回錯誤，地區不變。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要），兩次之間至少隔 0.5 秒 |
 | `compare_search_query` | 搜尋模式的面板上改搜別的關鍵字（`{query}`）。只在搜尋模式收，關鍵字用 `searchQuery` 整理，地區不變。內容腳本記下新的關鍵字（之後的 `compare_search`、`compare_chat` 只能用它），再送 `open_compare {search}` 叫面板開這個搜尋，跟 popup 開的一樣。翻頁的節流是每個關鍵字分開算的，所以換關鍵字另外限制：兩次之間至少隔 1 秒，太快的等到時間到，只換成最後一次的 |
 | `compare_history` | 搜尋模式的面板看某一筆的歷史價格（`{nindex, id, spec?}`，跟以圖搜尋同一個視窗 `PriceHistory.svelte`；點開某一筆的規格選單時也用它拿規格清單）。只查 `compare_search` 回過的商品（內容腳本記最近 1000 筆）；規格只收那件商品底下的。轉給背景頁的 `image_search_history`，資料跟以圖搜尋、商品頁的歷史價格同一個來源 |
 | `compare_chat` | 一鍵比價面板問 AI 助理一則；欄位先用 `chatRequest` 整理過，商品和頁面網址用內容腳本自己的（搜尋模式用記下的關鍵字和地區，不帶頁面網址）。先回「收到了」，事件之後用 `compare_chat_event` 送 |
@@ -296,6 +296,13 @@ home.php（iframe）
     選規格只換歷史價格要看的規格，價格、連結不變（跟網站一樣）。
   - 這些欄位服務沒給時不畫（沒有漲跌、規格選單只有點開才有內容）。
 - 沒有基準價格、條件列、回報問題。AI 助理的情境帶 `search`（前 20 筆、排序、價格範圍、總數），不帶 `current`、`preset`、`page`。
+- AI 重新搜尋的結果（`products` 事件）一樣在回覆裡變成一張卡片，但右邊不列 AI 回的那幾筆：點開時拿事件的 `query`
+  照一般搜尋重搜（`compare_search` 帶 `query`），跟搜尋結果一樣用 `SearchItem` 畫、往下捲載下一頁。
+  排序和價格範圍用事件的 `sort`、`min_price`、`max_price`（AI 那次搜尋用的；沒給就是相關度、不限價格），
+  顯示在那一組的排序和價格範圍上，使用者改了就照新的條件從第 1 頁重搜那一組（還沒回來的上一次作廢）。
+  第一次點開才搜，結果記在那一組身上（切回搜尋結果再點回來不用重搜）；卡片上的筆數是搜尋的總數，搜過才有。
+  回覆裡指到 AI 那幾筆的商品連結照樣能點，切到那一組、等它搜完，重搜的結果裡有那一筆就捲過去。
+  沒給 `query` 的才照舊列 AI 回的那幾筆。這一組的關鍵字不能改，條件列只有關鍵字，叉叉切回搜尋結果。
 - 搜尋模式跟這一頁是什麼商品無關：SPA 換網址、換商品都不關面板。從價格歷史面板按「一鍵比價」會換回商品模式，
   搜尋結果記在面板的快取裡（key 是地區＋關鍵字），同一個搜尋再開一次直接顯示。
 

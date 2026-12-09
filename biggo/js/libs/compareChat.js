@@ -13,7 +13,8 @@
  *   打搜尋地區的 BigGo 網站。
  *   context 每一則都送「當下」畫面的狀態（agent 只看最新這份），欄位用 snake_case（sparrowhawk 的慣例）。
  * 回應（SSE，每行 data: {json}）：start{session_id} → delta{content}… → done{session_id, assistant_message_id}。
- *   中間可能有 tool_calls、tool_result、products{query,total,items}、compressing、budget_update、timeout；
+ *   中間可能有 tool_calls、tool_result、products{query, sort?, min_price?, max_price?, total, items}、compressing、budget_update、timeout；
+ *   products 的 sort、min_price、max_price 是 AI 那次搜尋用的條件（搜尋模式的面板照它重搜；舊的 sparrowhawk 沒給）；
  *   error{error} 之後沒有 done。開串流之前的錯誤是一般的 HTTP 狀態碼＋JSON {result:false, error, detail}：
  *   401 login_required／expired_token、404 not_found（session 不能用）、422 invalid_request、429 session_busy／token_budget_exhausted。
  * 回覆裡指回商品一律寫成 [文字](item:<nindex>/<URI 編碼的 id>)（frontend/svelte/compare/chatMarkdown.js 解析）。
