@@ -10,6 +10,7 @@
   import { untrack } from "svelte"
   import { post } from "@/prototype/Sender/content"
   import { isSpecOf } from "@/util.shared"
+  import { itemKey } from "@/libs/compareChat"
   import HistoryIcon from "../imageSearch/HistoryIcon.svelte"
   import HistorySelect from "../imageSearch/HistorySelect.svelte"
   import { toPrice } from "../mlt/cheapest"
@@ -30,7 +31,8 @@
    */
   let { item, text, flash = false, money, fill, safeUrl, onopen, onhistory, onmenu } = $props()
 
-  const key = untrack(() => `${item.nindex}\n${item.id}`)
+  // 跟面板的列表一樣用 itemKey（回覆裡的商品連結靠 data-key 找到這一列、捲過去）
+  const key = untrack(() => itemKey(item.nindex, String(item.id)))
   let href = $derived(safeUrl(item.url))
   let image = $derived(safeUrl(item.image))
   let storeImage = $derived(safeUrl(item.store?.image))
