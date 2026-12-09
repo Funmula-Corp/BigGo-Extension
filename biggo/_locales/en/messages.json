@@ -652,7 +652,7 @@
 		"description": "一鍵比價面板"
 	},
 	"compare_empty_desc": {
-		"message": "Other stores may not sell this product right now.",
+		"message": "This product may be sold out or no longer listed at other stores.",
 		"description": "一鍵比價面板"
 	},
 	"compare_assistant": {

@@ -640,7 +640,7 @@
 		"description": "一鍵比價面板"
 	},
 	"compare_empty_desc": {
-		"message": "ร้านอื่นอาจยังไม่มีขายสินค้านี้ในตอนนี้",
+		"message": "สินค้านี้ที่ร้านอื่นอาจขายหมดหรือเลิกวางขายแล้ว",
 		"description": "一鍵比價面板"
 	},
 	"compare_assistant": {
