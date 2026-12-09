@@ -133,7 +133,7 @@ popmenu.js（getCashbackStore）
   │
   ├─ 有返現的賣場：站台有返現（site.detail.desc），而且所在地區支援返現或這個分頁已啟用返現
   │  （跟工具列圖示閃黃燈／紫色的條件一樣）
-  │    └─ 首頁的框載入 API_DOMAIN/popmenu/store.php?nindex=...&src=extension_router
+  │    └─ 首頁的框載入 POPUP_DOMAIN/popmenu/store.php?nindex=...&src=extension_router
   │
   └─ 其他（非電商、沒有返現的賣場、不支援返現的地區）
        └─ 首頁的框載入 POPUP_DOMAIN/popup/home_v2?...（舊版外掛是 popmenu/home.php）
@@ -146,8 +146,10 @@ popmenu.js（getCashbackStore）
 | 分頁 | 載入頁面 |
 |------|----------|
 | home | `POPUP_DOMAIN/popup/home_v2` |
-| search | `API_DOMAIN/popmenu/search.php` |
-| account | `API_DOMAIN/popmenu/account.php` 或 `login.php` |
+| search | `POPUP_DOMAIN/popmenu/search.php` |
+| account | `POPUP_DOMAIN/popmenu/account.php` 或 `login.php` |
+
+`POPUP_DOMAIN` 是 build 時的變數，預設 `extension.biggo.com`（見 `.env.example`）。
 
 ### Background 通訊
 
