@@ -215,3 +215,10 @@ test('chat body region: product nindex first, then the search region', () => {
   assert.equal(chatBodyRegion({ context: {} }), '')
   assert.equal(chatBodyRegion(null), '')
 })
+
+test('search chat request: keyword is cut at 200 characters like searchQuery, not 200 UTF-16 units', () => {
+  const emoji = '😀'.repeat(150)
+  assert.equal(chatRequest({ message: 'hi' }, { search: { query: emoji, region: 'tw' } }).context.search.query, emoji)
+  const long = '字'.repeat(199) + '😀😀'
+  assert.equal(chatRequest({ message: 'hi' }, { search: { query: long, region: 'tw' } }).context.search.query, '字'.repeat(199) + '😀')
+})

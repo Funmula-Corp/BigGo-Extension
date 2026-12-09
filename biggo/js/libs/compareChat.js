@@ -177,7 +177,9 @@ export function chatRequest(msg, { product, page, search }) {
 
 /** 搜尋模式的 body：context.search 的格式見 sparrowhawk（query、region、sort、min_price、max_price、total、items） */
 function searchChatRequest(msg, message, ctx, search) {
-  const query = str(search?.query, 200)
+  // 跟 comparePresets.js 的 searchQuery 一樣照字（code point）截 200：內容腳本給的本來就整理過，
+  // 照 UTF-16 截的話，含 emoji 的關鍵字會被切掉一截，跟拿去搜的對不上
+  const query = typeof search?.query === "string" ? Array.from(search.query.trim()).slice(0, 200).join("").trim() : ""
   const region = str(search?.region, 8)
   if (!query || !region) return null
   const s = ctx.search && typeof ctx.search === "object" ? ctx.search : {}

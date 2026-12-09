@@ -1352,7 +1352,8 @@
     if (!items.length) return
     const id = `ai_${aiSets.length + 1}`
     const aiQuery = mode === "search" ? searchQuery(event.query) : ""
-    const query = plain(event.query).slice(0, 200)
+    // 跟 searchQuery 一樣照字（code point）算，不從 emoji 這類字中間切開
+    const query = Array.from(plain(event.query)).slice(0, 200).join("")
     // AI 搜的時候用的排序和價格範圍（sparrowhawk 沒給就是相關度、不限價格），整理成搜尋服務收的（searchPrices）
     const sort = SEARCH_SORTS.includes(event.sort) ? event.sort : "relevance"
     aiSets.push(aiQuery
