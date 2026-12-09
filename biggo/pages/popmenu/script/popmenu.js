@@ -1,6 +1,6 @@
 import ListenInternal from "@/iframe/biggo.internal.bundle"
 import { getParameter } from "./util/util"
-import { isSafari, getSitesLang } from "@/util.shared"
+import { isSafari, getSitesLang, arrayBufferToBase64, imageSearchMimeType, IMAGE_SEARCH_MAX_BYTES } from "@/util.shared"
 import clientHandle from "@/client/handle"
 import msg from "@/content/messenger"
 import Receiver from "@/prototype/Receiver/index"
@@ -352,6 +352,48 @@ async function openCompareProduct() {
   }
 }
 
+/**
+ * 首頁以圖搜尋送來的圖片（選檔、貼上的檔案是 ArrayBuffer，貼上的網址是字串）換成以圖搜尋面板收的 src：
+ * 網址照用，檔案內容轉成 data URL（面板要拿它顯示圖片）。格式不對或太大回空字串
+ * @param {unknown} image
+ * @returns {string}
+ */
+function imageSearchSrc(image) {
+  if(typeof image === "string") {
+    if(/^https?:\/\//i.test(image)) {
+      return image
+    }
+    // base64 每 3 個位元組變 4 個字
+    const ok = /^data:image\/(png|jpeg|webp);base64,/i.test(image) && image.length <= IMAGE_SEARCH_MAX_BYTES / 3 * 4 + 64
+    return ok ? image : ""
+  }
+  if(Object.prototype.toString.call(image) !== "[object ArrayBuffer]") {
+    return ""
+  }
+  const type = imageSearchMimeType(image)
+  if(!type || image.byteLength > IMAGE_SEARCH_MAX_BYTES) {
+    return ""
+  }
+  return `data:${type};base64,${arrayBufferToBase64(image)}`
+}
+
+/**
+ * 首頁的以圖搜尋（選檔或貼上）：在目前分頁打開以圖搜尋面板（跟右鍵選單同一條路，content.bundle.js 的 open_image_search）。
+ * 開不了（新分頁、chrome:// 頁這些內容腳本跑不進去的頁面、內容腳本還沒載入、網站的 CSP 擋掉前端程式）
+ * 就照舊上傳後開 BigGo 的結果頁
+ * @param {string} src imageSearchSrc 換過的
+ * @returns {Promise<string>} 開了面板回 "panel"；開結果頁回上傳的 key，上傳失敗回空字串（首頁會顯示圖片不能用）
+ */
+async function openImageSearch(src) {
+  const res = await askTab({type: "open_image_search", data: {src}}, OPEN_SEARCH_TIMEOUT_MS)
+  const ok = !!(res && res.ok)
+  ga("image_search", "popup_upload", ok ? "panel" : "tab")
+  if(ok) {
+    return "panel"
+  }
+  return await msg.post("pop", "upload_image", src) || ""
+}
+
 window.addEventListener("load", async (e) => {
   listenBackground()
 
@@ -437,5 +479,32 @@ window.addEventListener("load", async (e) => {
       openingProduct = false
     }
   })
+  // 首頁的以圖搜尋：一樣只收這兩個框送的（Chrome、Firefox 由框裡的 content script 轉來，見 client/handle.js）。
+  // 回覆送回發問的框；上傳中再送來的不理（框裡等同一個回覆）
+  let imageSearching = false
+  ListenInternal("upload_image", async (image, reply, source) => {
+    if(!iframeWindows.includes(source) || imageSearching) {
+      return
+    }
+    const src = imageSearchSrc(image)
+    if(!src) {
+      reply("")
+      return
+    }
+    imageSearching = true
+    let result = ""
+    try {
+      result = await openImageSearch(src)
+    } catch(e) {
+      console.error(e)
+    } finally {
+      imageSearching = false
+    }
+    reply(result)
+    // 面板開在分頁上了，popup 擋在前面，關掉（開結果頁的話 Chrome 會自己關 popup）
+    if(result === "panel") {
+      closePopup()
+    }
+  }, iframeWindows)
   document.getElementById("close").addEventListener("click", closePopup)
 })

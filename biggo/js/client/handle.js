@@ -42,6 +42,16 @@ function relayToPopup(type, data) {
 }
 
 /**
+ * 這支 content script 是不是跑在 popup 的框裡（首頁 /popup/…、帳號頁和商店頁 /popmenu/…）。
+ * 只用來決定要不要轉給 popup：不是的話照舊直接找背景頁，免得送出去沒人回、頁面一直等
+ */
+function inPopupFrame() {
+  return window.parent !== window
+    && location.hostname === process.env.POPUP_DOMAIN
+    && /^\/(popup|popmenu)\//.test(location.pathname)
+}
+
+/**
  * @param {{send: (key: string, method: any, data?: any)=>void, post: (key: string, method: any, data?: any)=>Promise<any>}} msg 跟bg溝通的物件
  * @returns {Record<string, (data: any, reply: (msg: any):void)=>any}
  */
@@ -312,7 +322,13 @@ export default function(){
       postMessage(await readReportContext(ctx))
     },
     async upload_image(buffer, postMessage) {
-      // popup 首頁的以圖搜尋（選檔或貼上）。結果頁由頁面自己開
+      // popup 首頁的以圖搜尋（選檔或貼上）：交給 popup 在目前分頁開以圖搜尋面板（popmenu.js 的同名 handler），
+      // 開不了才上傳後開結果頁。回覆由 popup 送回框裡的頁面
+      if(inPopupFrame()) {
+        relayToPopup("upload_image", buffer)
+        return
+      }
+      // 不在 popup 裡：上傳後由背景頁開結果頁
       util.ga("image_search", "popup_upload")
       postMessage(await msg.post("pop", "upload_image", typeof buffer != "string" ? arrayBufferToBase64(buffer) : buffer))
     }

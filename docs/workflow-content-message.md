@@ -360,3 +360,22 @@ home_v2／account.php（iframe）的「回報問題」
   背景頁（reportEntry.js 的 openReport）：popup 不是分頁，改用目前在看的分頁；
   feature 是 popup 又沒帶 nindex 時，照那個分頁的網址查賣場（getNindexFromURL），跟以前底部按鈕帶的一樣
 ```
+
+以圖搜尋（選檔或貼上）跟右鍵選單一樣，在目前分頁開以圖搜尋面板，開不了才開 BigGo 的結果頁：
+
+```
+home_v2（iframe）的 upload_image（選檔、貼上的檔案是 ArrayBuffer，貼上的圖片網址是字串）
+  │    Chrome、Firefox：框裡的 content script（client/handle.js）轉給外層 popup
+  │    （只在 POPUP_DOMAIN 的 /popup/…、/popmenu/… 框裡轉；其他地方照舊直接找背景頁上傳、開結果頁）
+  │    Safari：頁面直接送給外層 popup
+  └─ popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的；上傳中再送來的不理）
+       ├─ imageSearchSrc：網址照用；檔案看檔頭（PNG／JPEG／WebP）轉成 data URL，最大 20MB。不收就回 ""（首頁顯示圖片不能用）
+       ├─ chrome.tabs.sendMessage(使用中的分頁, {type: "open_image_search", data: {src}}, {frameId: 0})，最多等 3 秒
+       │    └─ content.bundle.js → imageMarker.openPanel(src)（跟右鍵選單同一條路）
+       │         └─ 面板開了：回覆 "panel" 給首頁，關掉 popup。上傳、搜尋都在面板裡做（image_search_start）
+       └─ 沒回、回 {ok: false}（新分頁、chrome:// 頁、內容腳本還沒載入、CSP 擋掉前端程式）
+            → 背景頁 pop.upload_image(src)：上傳後開結果頁，回 key（失敗回 ""）
+  GA：image_search / popup_upload，desc 是 panel 或 tab
+```
+
+注意：圖片是放進目前這一頁的面板裡顯示的，那個網站的腳本也讀得到（右鍵選單搜的是網頁上本來就有的圖，popup 貼上的則是使用者自己的圖）。

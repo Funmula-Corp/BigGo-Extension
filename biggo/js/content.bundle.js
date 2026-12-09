@@ -229,7 +229,8 @@ async function bindRuntimeListener() {
       return false
     }
 
-    // 右鍵選單「用 BigGo 以圖搜尋」：在這一頁開面板。回 ok 讓背景頁知道不用另開分頁；
+    // 右鍵選單「用 BigGo 以圖搜尋」、popup 首頁的以圖搜尋（選檔或貼上，src 是 data URL 或網址）：在這一頁開面板。
+    // 回 ok 讓背景頁或 popup 知道不用另開分頁；
     // 右鍵點到的是蓋在商品圖上的標籤時換成商品圖，src 一起回，開不了面板時背景頁上傳這張
     if(request.type === "open_image_search") {
       const original = request.data && request.data.src
