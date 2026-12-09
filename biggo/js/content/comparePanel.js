@@ -112,8 +112,9 @@ const SEARCH_QUERY_INTERVAL_MS = 1000
 let queryTimer = 0
 let lastQueryAt = 0
 // 搜尋結果列過的商品（nindex\nid）：歷史價格只查這些，頁面上的腳本不能拿面板去查別的商品。
-// 新的放後面，超過上限丟掉最舊的（往下捲 200 頁會有 5000 筆，留最近的就好）
-const HISTORY_ITEMS_MAX = 1000
+// 新的放後面，超過上限丟掉最舊的。上限要涵蓋面板還看得到的：一次搜尋往下捲到底（200 頁）有 5000 筆，
+// 面板另外快取 10 次搜尋，丟早了那些商品會查不到歷史價格。只記列過的，所以沒捲那麼多時用不到這麼多
+const HISTORY_ITEMS_MAX = 50000
 const historyItems = new Set()
 function rememberHistoryItem(nindex, id) {
   const key = `${nindex}\n${id}`
@@ -123,8 +124,8 @@ function rememberHistoryItem(nindex, id) {
 }
 // 搜尋模式：AI 助理在這一頁搜過的關鍵字（背景頁轉來的 products 事件）。面板看 AI 那一組時拿它照一般搜尋重搜，
 // compare_search 只收目前的關鍵字和這些（searchTarget），頁面上的腳本不能拿面板去搜別的。不跟著換搜尋清掉：
-// 面板的快取還留著之前那幾次搜尋的 AI 那幾組，回去看還要能往下載
-const AI_QUERIES_MAX = 50
+// 面板的快取還留著之前那幾次搜尋的 AI 那幾組，回去看還要能往下載（快取 10 次搜尋，每次的對話可能搜好幾次）
+const AI_QUERIES_MAX = 200
 const aiQueries = new Set()
 function rememberAiQuery(value) {
   const query = searchQuery(value)
