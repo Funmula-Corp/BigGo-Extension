@@ -262,7 +262,8 @@ popup 首頁（extension.biggo.com 的 `popmenu/home.php`，放在 `pages/popmen
 
 ```
 home.php（iframe）
-  ├─ has_feature("compare_search")（biggo.internal，client/handle.js；不在 popup 的框裡回 false，轉不出去）
+  ├─ has_feature("compare_search")（biggo.internal，client/handle.js；不在 popup 的框裡回 false，轉不出去。
+  │    Safari 框裡的頁面直接問外層 popup，由 popmenu.js 回）
   │    └─ false 或逾時 → 照舊 new_tab BigGo 搜尋頁
   └─ open_compare_search {query}
        │    Chrome、Firefox：頁面送給自己的視窗，框裡的 biggo.internal.listener（client/handle.js）轉給外層 popup
@@ -316,7 +317,7 @@ home_v2 不問 `compare_product`，直接問 `has_current_product`。
 
 ```
 home.php／store.php（iframe）
-  ├─ has_feature("compare_product")（client/handle.js；不在 popup 的框裡回 false）
+  ├─ has_feature("compare_product")（client/handle.js；不在 popup 的框裡回 false。Safari 由 popmenu.js 回）
   │    └─ false 或逾時 → 不顯示按鈕
   ├─ has_current_product（BigGo.post，要回覆）
   │    └─ popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的）

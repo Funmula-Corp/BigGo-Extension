@@ -58,6 +58,12 @@ function inPopupFrame() {
 }
 
 /**
+ * 只有 popup 才做得到的功能（要轉給目前分頁的一鍵比價）：has_feature 只在 popup 裡說支援。
+ * Chrome、Firefox 是框裡的這支程式自己回（inPopupFrame）；Safari 框裡的頁面直接問外層的 popup，由 popmenu.js 回
+ */
+export const POPUP_FEATURES = ["compare_search", "compare_product"]
+
+/**
  * @param {{send: (key: string, method: any, data?: any)=>void, post: (key: string, method: any, data?: any)=>Promise<any>}} msg 跟bg溝通的物件
  * @returns {Record<string, (data: any, reply: (msg: any):void)=>any}
  */
@@ -219,9 +225,8 @@ export default function(){
     },
     has_feature(f, postMessage) {
       // 一鍵比價的兩個要靠 popup 轉給目前分頁（relayToPopup）：不在 popup 的框裡（例如直接開那一頁）就說不支援，
-      // 網頁才會照舊開 BigGo 搜尋頁、不顯示按鈕，不會送出沒人接的訊息
-      const popupOnly = ["compare_search", "compare_product"]
-      if(popupOnly.includes(f) && !inPopupFrame()) {
+      // 網頁才會照舊開 BigGo 搜尋頁、不顯示按鈕，不會送出沒人接的訊息。Safari 的 popup 由 popmenu.js 蓋掉這個 handler 回答
+      if(POPUP_FEATURES.includes(f) && !inPopupFrame()) {
         return postMessage(false)
       }
       postMessage([

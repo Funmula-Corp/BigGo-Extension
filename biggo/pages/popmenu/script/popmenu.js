@@ -1,7 +1,7 @@
 import ListenInternal from "@/iframe/biggo.internal.bundle"
 import { getParameter } from "./util/util"
 import { isSafari, getSitesLang, arrayBufferToBase64, imageSearchMimeType, IMAGE_SEARCH_MAX_BYTES } from "@/util.shared"
-import clientHandle from "@/client/handle"
+import clientHandle, { POPUP_FEATURES } from "@/client/handle"
 import msg from "@/content/messenger"
 import Receiver from "@/prototype/Receiver/index"
 import PopupReceiver from "@/prototype/Receiver/popup"
@@ -444,6 +444,16 @@ window.addEventListener("load", async (e) => {
     msg.send("util", "open_report", {feature, nindex, product_id})
     setTimeout(closePopup, 100)
   })
+  // feature flag：Safari 上框裡的頁面直接問這裡（Chrome、Firefox 是框裡的 content script 自己回，見 client/handle.js）。
+  // clientHandle 的版本只在 popup 的框裡才說支援一鍵比價的兩個，跑在 popup 頁本身會回 false，所以這裡蓋掉：
+  // 這兩個框問的，下面的 open_compare_search、open_compare_product 一定接得到，回 true；其他照 clientHandle 的
+  ListenInternal("has_feature", (f, reply, source) => {
+    if(POPUP_FEATURES.includes(f) && iframeWindows.includes(source)) {
+      reply(true)
+      return
+    }
+    handleList.has_feature(f, reply)
+  }, iframeWindows)
   // 只收 popup 自己這兩個框送的：Safari 上框裡的頁面直接送來；Chrome、Firefox 是框裡的 content script 轉來（client/handle.js），
   // 來源一樣是框的視窗。這裡蓋掉上面 clientHandle 註冊的同名 handler（那個只負責轉送）
   let searching = false
