@@ -298,10 +298,10 @@
    * 它的叉叉是「不看這一組」（closeAiSet），不是拿掉條件重搜
    */
   function setConditions(preset) {
-    // 搜尋模式沒有商品，服務不能照條件重搜：AI 那一組只列關鍵字，叉叉是切回搜尋結果
+    // 搜尋模式沒有商品，服務不能照條件重搜：AI 那一組只列關鍵字，叉叉是切回搜尋結果。
+    // AI 沒給關鍵字的那一組（直接列它回的那幾筆）寫這一組的名稱：搜尋模式只有這個叉叉回得去搜尋結果
     if (mode === "search") {
-      const query = plain(preset.query)
-      return preset.ai && query ? [{ id: "query", text: query, closesSet: true }] : []
+      return preset.ai ? [{ id: "query", text: plain(preset.query) || preset.label, closesSet: true }] : []
     }
     const chips = conditionChips(preset)
     const query = plain(preset.query)
