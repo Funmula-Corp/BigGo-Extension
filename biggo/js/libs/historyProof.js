@@ -39,7 +39,7 @@ export async function exchange(message, sender) {
       credentials: 'include', headers: {'Content-Type': 'application/json'}, body: proof, signal: AbortSignal.timeout(5000)})
     if(!res.ok) return false
     const {grant, ttl} = await res.json()
-    if(!/^[0-9a-f]{64}$/.test(grant) || !(ttl > 0)) return false
+    if(!/^ph1\.[0-9a-f]{64}$/.test(grant) || !(ttl > 0)) return false
     tabs.set(id, {grant, until: Date.now() + ttl * 1000})
     return true
   } catch {

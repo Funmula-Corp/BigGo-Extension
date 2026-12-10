@@ -7,7 +7,7 @@ const {prepare, exchange, headers} = await import('../biggo/js/libs/historyProof
 
 test('the result tab receives a frame URL; only its own proof frame may redeem; the background attaches the grant', async t => {
   const sender = {tab: {id: 9}, frameId: 0}
-  const grant = 'a'.repeat(64)
+  const grant = 'ph1.' + 'a'.repeat(64)
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push({url, options})
