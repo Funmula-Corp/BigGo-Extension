@@ -67,3 +67,38 @@ test("an API that allows anonymous use falls back to anonymous after a 403", asy
   assert.equal(res.asUser, false)
   assert.deepEqual(calls.map(c => c.auth), [`Bearer ${fakeJwt}`, ""])
 })
+
+test("an automatic request never opens a tab to refresh, and does not block the user's own requests", async () => {
+  const stale = `${b64({ alg: "none" })}.${b64({ exp: Math.floor(Date.now() / 1000) - 60 })}.x`
+  const getAll = chrome.cookies.getAll
+  const tabs = []
+  chrome.cookies.getAll = (query, done) => done([{ value: stale }])
+  chrome.tabs = { create(opts, done) { tabs.push(opts.url); done(undefined) }, remove() {} }
+  // 帳號中心有登入、login.php 也回了，但 cookie 還是舊的（Safari 不存背景請求寫回來的 cookie）
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url, auth: init.headers?.Authorization || "" })
+    return `${url}`.includes("get_token.php") ? new Response('"account-token"') : new Response("{}")
+  }
+  try {
+    const quiet = await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    assert.deepEqual(quiet, { status: 0, data: null, asUser: false })
+    assert.deepEqual(tabs, [], "no tab for an automatic request")
+    assert.ok(!calls.some(c => c.url === "https://api.example/x"), "not sent without a usable login")
+
+    // 自動的失敗了，不能害使用者自己操作的請求也不換新
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, read })
+    assert.equal(tabs.length, 1, "the user's own request still tries the tab")
+
+    // 自動的失敗過，這段時間內不再白打帳號中心
+    calls = []
+    siteAuth.resetRefreshCooldown()
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    calls = []
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    assert.deepEqual(calls, [], "automatic requests wait out the cooldown")
+  } finally {
+    chrome.cookies.getAll = getAll
+    delete chrome.tabs
+    siteAuth.resetRefreshCooldown()
+  }
+})
