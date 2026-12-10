@@ -80,10 +80,7 @@
       error_title: ["imgs_error_title"], error_desc: ["imgs_error_desc"], fail_title: ["imgs_fail_title"],
       retry: ["imgs_retry"], see_all: ["imgs_see_all", ["%s"]], report: ["imgs_report"],
       history: ["imgs_history"], history_loading: ["imgs_history_loading"], history_error: ["imgs_history_error"],
-      history_empty: ["imgs_history_empty"], history_no_change: ["imgs_history_no_change"], history_range: ["imgs_history_range"],
-      history_spec: ["imgs_history_spec"], history_90d: ["imgs_history_90d"], history_180d: ["imgs_history_180d"],
-      history_1y: ["imgs_history_1y"], history_2y: ["imgs_history_2y"], history_high: ["imgs_history_high"],
-      history_low: ["imgs_history_low"], history_now: ["imgs_history_now"], history_view: ["imgs_history_view"],
+      history_view: ["imgs_history_view"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)

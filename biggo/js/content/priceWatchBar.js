@@ -89,10 +89,11 @@ function stepOf(price) {
  * @param {string} option.pid 價格歷史用的商品編號（有規格時含規格）
  * @param {string} option.oid 不含規格的商品編號（收藏用）
  * @param {() => {price: number, symbol: string, low: number}} option.getData 現價、幣別符號、90 天最低價
+ * @param {(() => Promise<void>)|null} option.loadData 現價還沒有時（getData 的 price 不是正數），打開前先呼叫它查一次
  * @param {(subscribed: boolean) => void} option.onSubscribed 設定成功、商品已加入收藏時
  * @param {(() => void)|null} option.onCompare 有的話左邊多一個「一鍵比價」，按了呼叫它（content/comparePanel.js）
  */
-export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onSubscribed = () => {}, onCompare = null }) {
+export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loadData = null, onSubscribed = () => {}, onCompare = null }) {
   const key = watchKey(nindex, pid)
   const host = el("div", { id })
   const root = host.attachShadow({ mode: "open" })
@@ -130,9 +131,17 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
     } else if (state.count >= state.max) {
       state.mode = "limit"
     } else {
-      state.target = defaultTarget()
-      state.mode = "edit"
-      ga("price_watch", "open", nindex)
+      // 現價還沒查到（把手不等歷史價格就建了，見 dragIframe.js）：先查一次，還是沒有就不能設定
+      if (!(getData().price > 0) && loadData) {
+        await loadData()
+      }
+      if (getData().price > 0) {
+        state.target = defaultTarget()
+        state.mode = "edit"
+        ga("price_watch", "open", nindex)
+      } else {
+        state.mode = "noprice"
+      }
     }
     render()
   }
@@ -222,6 +231,15 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
         el("div", { class: "row" }, [
           el("button", { type: "button", class: "primary", onclick: () => { close(); emailLogin() } }, i18n("price_watch_login_btn")),
           el("button", { type: "button", class: "secondary narrow", onclick: close }, i18n("price_watch_cancel")),
+        ]),
+      ])
+    }
+
+    if (state.mode === "noprice") {
+      return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
+        el("div", { class: "title" }, i18n("price_watch_no_price")),
+        el("div", { class: "row" }, [
+          el("button", { type: "button", class: "secondary", onclick: close }, i18n("price_watch_cancel")),
         ]),
       ])
     }

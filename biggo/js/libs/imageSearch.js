@@ -239,7 +239,7 @@ export async function similar({ key, xywh, region, exclude } = {}) {
   return { total: Math.max(+res.total || 0, list.length), list }
 }
 
-// 歷史價格一次抓兩年，面板上切換期間只在畫面上篩，不再發請求
+// 查的天數，跟 extension.biggo.com 的歷史價格面板（/price_history/panel）一樣是兩年
 const HISTORY_DAYS = 730
 
 /**
@@ -249,7 +249,8 @@ const HISTORY_DAYS = 730
  */
 async function fetchHistory(key) {
   const empty = { current: 0, symbol: "", points: [], specs: [] }
-  const data = await getPriceHistory([key], HISTORY_DAYS).catch(() => null)
+  // 使用者點開規格選單才查，所以可以為了換新登入開分頁。沒登入時查不到（v2 要登入，見 sync.js），跟讀取失敗一樣
+  const data = await getPriceHistory([key], HISTORY_DAYS, { interactive: true }).catch(() => null)
   // 請求出錯、或回應不是以商品為 key 的物件（例如伺服器出錯時的 JSON）：讀取失敗，面板讓使用者重試
   if(!data || typeof data !== "object" || Array.isArray(data)) {
     return null
@@ -295,6 +296,8 @@ async function fetchHistory(key) {
 
 /**
  * 某一筆結果的歷史價格，資料跟商品頁的歷史價格面板同一個來源。
+ * 現在只有一鍵比價搜尋結果的規格選單用（服務沒給規格清單時，拿 specs）；
+ * 以圖搜尋、一鍵比價的歷史價格視窗改嵌 /price_history/panel，由那一頁自己查（content/historyPanel.js）。
  *
  * 沒給 spec 時查整件商品（nindex-id），多規格商品會一併回規格清單（specs）。
  * 有給 spec 時只查那個規格的價格（specs 是空的；面板要規格清單時另外查一次整件商品，兩邊互不等待）。

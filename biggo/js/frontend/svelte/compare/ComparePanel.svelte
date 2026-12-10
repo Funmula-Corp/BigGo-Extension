@@ -392,12 +392,9 @@
       query: ["compare_search_query"], query_submit: ["compare_search_query_submit"], query_clear: ["compare_search_query_clear"],
       go_product: ["compare_search_go_product"],
       diff_up: ["compare_search_price_up", ["{1}"]], diff_down: ["compare_search_price_down", ["{1}"]], diff_stable: ["compare_search_price_stable"],
-      // 歷史價格視窗用以圖搜尋的字串（PriceHistory.svelte）
+      // 歷史價格視窗用以圖搜尋的字串（PriceHistory.svelte；history_spec 是搜尋結果的規格選單）
       history: ["imgs_history"], history_loading: ["imgs_history_loading"], history_error: ["imgs_history_error"],
-      history_empty: ["imgs_history_empty"], history_no_change: ["imgs_history_no_change"], history_range: ["imgs_history_range"],
-      history_spec: ["imgs_history_spec"], history_90d: ["imgs_history_90d"], history_180d: ["imgs_history_180d"],
-      history_1y: ["imgs_history_1y"], history_2y: ["imgs_history_2y"], history_high: ["imgs_history_high"],
-      history_low: ["imgs_history_low"], history_now: ["imgs_history_now"], history_view: ["imgs_history_view"],
+      history_spec: ["imgs_history_spec"], history_view: ["imgs_history_view"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -1959,7 +1956,7 @@
       </div>
     </div>
     {#if historyItem}
-      <PriceHistory bind:this={historyView} item={historyItem} {text} request="compare_history" onclose={closeHistory} />
+      <PriceHistory bind:this={historyView} item={historyItem} {text} request="compare_history_url" onclose={closeHistory} />
     {/if}
   </div>
 {/if}
