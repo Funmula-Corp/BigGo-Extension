@@ -27,3 +27,13 @@ window.addEventListener("message", async (e) => {
     })
   }
 })
+
+
+if(location.origin === 'https://' + process.env.PRICE_HISTORY_DOMAIN && location.pathname === '/price_history/proof') {
+  window.addEventListener('message', event => {
+    if(event.source !== window || event.origin !== location.origin || event.data?.type !== 'biggo-history-solved') return
+    chrome.runtime.sendMessage({name: 'api', type: 'history_proof_exchange', msg: {nonce: location.hash.slice(1), proof: event.data.proof}}, ok => {
+      parent.postMessage({type: 'biggo-history-finished', ok: ok === true}, '*')
+    })
+  })
+}

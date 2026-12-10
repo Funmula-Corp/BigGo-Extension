@@ -1,3 +1,4 @@
+import {prepareHistory, loadHistory} from "./historyProof"
 import * as FrontendSender from "../prototype/Sender/frontend"
 import Receiver from "../prototype/Receiver/index"
 import ContentReceiver from "../prototype/Receiver/content"
@@ -172,6 +173,7 @@ function listenPanel() {
       remember(resultItems, `${item.nindex}\n${item.id}`, MAX_RESULTS)
     }
     reply(result)
+    if(result?.list?.length) void prepareHistory()
   })
 
   rev.onMessage("image_search_history", async (param, reply) => {
@@ -180,7 +182,7 @@ function listenPanel() {
     // 規格只收這件商品底下的（id 的格式是「nindex-id-規格」）；給了別的就當成失敗，不能改查整件商品
     const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
     const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
-    reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
+    reply(valid ? await loadHistory({ nindex, id, spec }) : null)
   })
 
   rev.listen()

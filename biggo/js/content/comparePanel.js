@@ -1,3 +1,4 @@
+import {loadHistory} from "./historyProof"
 /**
  * 一鍵比價：價格歷史面板底部的「一鍵比價」（content/priceWatchBar.js，由 content/dragIframe.js 接上）打開的面板。
  * 同一個面板也是 popup 搜尋框的搜尋結果（搜尋模式，openSearch）：在目前這個分頁打開，直接用關鍵字搜尋。
@@ -253,7 +254,7 @@ function listen() {
     const known = typeof nindex === "string" && !!id && historyItems.has(`${nindex}\n${id}`)
     const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
     const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
-    reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
+    reply(valid ? await loadHistory({ nindex, id, spec }) : null)
   })
   // 搜尋模式：使用者在面板上改搜別的關鍵字。只在搜尋模式收（popup 開過），地區不變；這裡記下新的關鍵字，
   // 之後的翻頁、AI 助理都只能用它，再叫面板換成這個搜尋（面板那邊會存快取、從第 1 頁開始）。

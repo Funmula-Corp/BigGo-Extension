@@ -247,13 +247,14 @@ const HISTORY_DAYS = 730
  * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[], specs: {id: string, name: string, price: number}[]}|null>}
  *   讀取失敗回 null；沒有價格紀錄時 points 是空陣列
  */
-async function fetchHistory(key) {
+async function fetchHistory(key, headers) {
   const empty = { current: 0, symbol: "", points: [], specs: [] }
-  const data = await getPriceHistory([key], HISTORY_DAYS).catch(() => null)
+  const data = await getPriceHistory([key], HISTORY_DAYS, headers).catch(() => null)
   // 請求出錯、或回應不是以商品為 key 的物件（例如伺服器出錯時的 JSON）：讀取失敗，面板讓使用者重試
   if(!data || typeof data !== "object" || Array.isArray(data)) {
     return null
   }
+  if(data.code === "proof_required") return {code: data.code}
   const isHistory = v => !!v && typeof v === "object" && !Array.isArray(v) && Array.isArray(v.price_history)
   // 查無資料時值是空陣列：不是失敗，是這件商品還沒有價格紀錄
   if(Array.isArray(data[key])) {
@@ -302,17 +303,17 @@ async function fetchHistory(key) {
  * @returns {Promise<{current: number, symbol: string, points: {x: number, y: number}[], specs: {id: string, name: string, price: number}[]}|null>}
  *   讀取失敗回 null；沒有價格紀錄時 points 是空陣列
  */
-export async function history({ nindex, id, spec } = {}) {
+export async function history({ nindex, id, spec } = {}, headers) {
   if(!nindex || !id) {
     return null
   }
 
   if(!spec) {
-    return fetchHistory(`${nindex}-${id}`)
+    return fetchHistory(`${nindex}-${id}`, headers)
   }
 
   // 規格不是這件商品的：當成失敗。改查整件商品的話，面板會把整件商品的價格標成那個規格的
-  return isSpecOf(spec, nindex, id) ? fetchHistory(spec) : null
+  return isSpecOf(spec, nindex, id) ? fetchHistory(spec, headers) : null
 }
 
 export default { upload, detect, similar, history }

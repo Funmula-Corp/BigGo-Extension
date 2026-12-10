@@ -1,4 +1,4 @@
-import { get, getJson, getText, postJson } from "./util"
+import { get, getJson, getText, postJson, request } from "./util"
 import User from "./user"
 import { setConfigFromServer } from "@shared/config"
 import wrapQueue from "./queue"
@@ -305,9 +305,12 @@ export async function syncECList(force=false) {
   return wrapQueue("sync:eclist", () => syncECListProcess(force))
 }
 
-export async function getPriceHistory(item, days) {
+export async function getPriceHistory(item, days, headers) {
   const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/product_price_history.php`
   const body = {item, days}
+  if(headers) return request(url, 'POST', JSON.stringify(body), {
+    redirect: 'error', headers: {...headers, 'Content-Type': 'application/json'}
+  }).then(res => res.json())
   return postJson(url, body)
 }
 

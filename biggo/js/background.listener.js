@@ -2,6 +2,7 @@ import * as Sync from "./libs/sync"
 import * as util from "./libs/util"
 import * as Cashback from "./libs/cashback"
 import * as Sites from "@shared/sites"
+import * as HistoryProof from "./libs/historyProof"
 import ImageSearch from "./libs/imageSearch"
 import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
@@ -339,8 +340,14 @@ receiver.api = (() => {
     image_search_similar(param) {
       return ImageSearch.similar(param)
     },
-    image_search_history(param) {
-      return ImageSearch.history(param)
+    history_proof_prepare(force, sender) {
+      return HistoryProof.prepare(force === true, sender)
+    },
+    history_proof_exchange(proof, sender) {
+      return HistoryProof.exchange(proof, sender)
+    },
+    image_search_history(param, sender) {
+      return ImageSearch.history(param, param?.useProof ? HistoryProof.headers(sender) : undefined)
     },
     get_mlt({nindex, id}) {
       // opt 是後端的選擇性開關（不帶時回應維持舊格式，給還沒升級的外掛用）：
