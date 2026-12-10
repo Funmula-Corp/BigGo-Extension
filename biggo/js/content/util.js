@@ -79,13 +79,16 @@ export async function injectStyle(path) {
   document.body.append(style)
 }
 
-export async function getPriceHistory(item, days) {
+/**
+ * @param {boolean} [interactive] 使用者操作觸發的：登入過期時，背景程式可以開分頁換新（Safari）。自動查的不要給
+ */
+export async function getPriceHistory(item, days, interactive = false) {
   if(!Array.isArray(item)) {
     item = [item]
   }
 
   return await send("util", "get_price_history", {
-    item, days
+    item, days, interactive: interactive === true
   })
 }
 

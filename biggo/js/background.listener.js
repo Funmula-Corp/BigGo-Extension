@@ -142,8 +142,9 @@ receiver.util = (() => {
 
       create()
     },
-    get_price_history({item, days}) {
-      return Sync.getPriceHistory(item, days)
+    get_price_history({item, days, interactive}) {
+      // interactive：使用者按了才查的（內容腳本確認過），換新登入時可以開分頁
+      return Sync.getPriceHistory(item, days, { interactive: interactive === true })
     },
     get_last_login() {
       return Sync.getLastLoginList()

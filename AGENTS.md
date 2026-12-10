@@ -94,8 +94,9 @@
   - 同一次降價只通知一次，價格回到門檻以上才會重新通知（`applyPrice`）。
   - 查價打歷史價格 API v2，帶使用者的 BigGo 登入（`Sync.getPriceHistory`），沒登入查不到。背景自己定時送的請求不能開分頁換新登入（`interactive: false`）。
 - **歷史價格**：舊的 `product_price_history.php` 會拔掉，一律打 v2（`libs/sync.js` 的 `PRICE_HISTORY_PATH`）。
-  v2 每個請求都要證明不是機器人：網頁（商品頁的 drag.php、以圖搜尋和一鍵比價的 `/price_history/panel`）自己解 Doorkeeper，
+  v2 每個請求都要證明不是機器人：網頁（商品頁的 drag.php、以圖搜尋和一鍵比價的 `/price_history/panel`）自己做機器人驗證，
   外掛的背景程式改帶使用者的登入，所以背景查得到的只有登入的使用者。以圖搜尋、一鍵比價的歷史價格視窗只畫外框，中間嵌 `/price_history/panel`
-  （`content/historyPanel.js` 組網址，Safari 走 `pages/price_history/relay.html?page=panel`）。商品頁的把手不等價格歷史，查不到就顯示持平。
+  （`content/historyPanel.js` 組網址）。這個 iframe 是注入頁面的前端建的，Chrome 也會套用商品頁的 CSP，所以每個瀏覽器都先嵌外掛的中轉頁
+  `pages/price_history/relay.html?page=panel`（vite 建置，網域照 `PRICE_HISTORY_DOMAIN`）。商品頁的把手不等價格歷史，查不到就顯示持平。
 - **使用者看得到的文字**：一律走 i18n，`biggo/_locales/` 有 15 個語系，新增的 key 每個語系都要加。
   拿掉功能時，用不到的 key 也一起刪。

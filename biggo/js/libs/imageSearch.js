@@ -249,8 +249,9 @@ const HISTORY_DAYS = 730
  */
 async function fetchHistory(key) {
   const empty = { current: 0, symbol: "", points: [], specs: [] }
-  // 使用者點開規格選單才查，所以可以為了換新登入開分頁。沒登入時查不到（v2 要登入，見 sync.js），跟讀取失敗一樣
-  const data = await getPriceHistory([key], HISTORY_DAYS, { interactive: true }).catch(() => null)
+  // 不為了換新登入開分頁：要求是面板（注入頁面的前端）送的，網頁上的腳本也送得出來，確認不了是使用者操作。
+  // 沒登入、登入過期換不到時查不到（v2 要登入，見 sync.js），跟讀取失敗一樣
+  const data = await getPriceHistory([key], HISTORY_DAYS, { interactive: false }).catch(() => null)
   // 請求出錯、或回應不是以商品為 key 的物件（例如伺服器出錯時的 JSON）：讀取失敗，面板讓使用者重試
   if(!data || typeof data !== "object" || Array.isArray(data)) {
     return null

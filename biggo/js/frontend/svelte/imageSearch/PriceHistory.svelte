@@ -8,7 +8,7 @@
    * 以圖搜尋、一鍵比價結果的歷史價格：點卡片圖片左下的按鈕開，蓋在面板上。
    * 外框（商店、標題、查看商品、關閉）在這裡畫；中間那塊（規格、期間、走勢圖、最高最低價、價格變動明細）
    * 嵌 extension.biggo.com 的 /price_history/panel。歷史價格的 API 要在網頁裡解題，查價、畫圖都在那一頁。
-   * iframe 的網址跟內容腳本要（content/historyPanel.js），這裡不自己組。
+   * iframe 的網址跟內容腳本要（content/historyPanel.js），這裡不自己組；嵌的是外掛的中轉頁，由它嵌遠端頁面（避開商品頁的 CSP）。
    */
   import { onMount, tick } from "svelte"
   import { post } from "@/prototype/Sender/content"
@@ -46,6 +46,8 @@
   /** 跟內容腳本要面板的網址 */
   async function load() {
     phase = "loading"
+    // 按「重試」時那顆按鈕會被拿掉：先把焦點放回視窗，不然會掉到網頁上
+    dialogEl?.focus()
     // 面板查不到紀錄時拿來當現價：看的是規格時用規格的價格（整件商品的價格不能當成那個規格的）
     const price = toPrice(item.spec ? item.specPrice : item.price) || 0
     const url = await Promise.race([
@@ -64,7 +66,7 @@
 
   /**
    * 面板頁面送來的訊息（{source: "_biggo_", type, msg}）：close 是在 iframe 裡按了 Esc（焦點在 iframe 裡時面板收不到鍵盤事件），
-   * set-days 是換了期間。只收自己這個 iframe 送的（Safari 是中轉頁轉送的，來源一樣是這個 iframe 的視窗）
+   * set-days 是換了期間。只收自己這個 iframe 送的（中轉頁轉送的，來源一樣是這個 iframe 的視窗）
    */
   function onMessage(e) {
     if (!frameEl || e.source !== frameEl.contentWindow) return

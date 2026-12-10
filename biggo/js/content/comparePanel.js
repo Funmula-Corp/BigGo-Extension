@@ -252,7 +252,7 @@ function listen() {
     const id = param?.id == null ? "" : String(param.id)
     const known = typeof nindex === "string" && !!id && historyItems.has(`${nindex}\n${id}`)
     const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
-    return known && (spec === undefined || isSpecOf(spec, nindex, id)) ? { nindex, id, spec } : null
+    return known && (spec === undefined || (isSpecOf(spec, nindex, id) && spec.length <= 300)) ? { nindex, id, spec } : null
   }
   // 搜尋結果點開規格選單時的規格清單（背景頁的 image_search_history，v2 要登入；一鍵比價本來就要登入）
   rev.onMessage("compare_history", async (param, reply) => {

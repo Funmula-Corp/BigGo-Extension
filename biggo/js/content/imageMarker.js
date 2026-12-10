@@ -181,7 +181,7 @@ function listenPanel() {
     const known = typeof nindex === "string" && typeof id === "string" && resultItems.has(`${nindex}\n${id}`)
     // 規格只收這件商品底下的（id 的格式是「nindex-id-規格」）；給了別的就當成失敗，不能改查整件商品
     const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
-    const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
+    const valid = known && (spec === undefined || (isSpecOf(spec, nindex, id) && spec.length <= 300))
     reply(valid ? historyPanelUrl({ nindex, id, spec, days: param.days, price: param.price, currency: param.currency }) : null)
   })
 

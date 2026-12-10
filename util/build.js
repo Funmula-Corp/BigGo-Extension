@@ -51,6 +51,8 @@ for (const path of assetsPath) {
 }
 
 execSync(`rm -rf ./dist/pages/popmenu/script`, {stdio: 'inherit'})
+// 中轉頁的原始碼：vite 建置成 relay.rollup.js（要代入網域），原始碼不放進外掛
+execSync(`rm -f ./dist/pages/price_history/relay.js`, {stdio: 'inherit'})
 
 // build dist
 execSync(`npx cross-env NODE_ENV=${env} MANIFEST_VERSION=${manifestVersion} BROWSER=${browser} node util/vite-build.js`, {stdio: 'inherit'})

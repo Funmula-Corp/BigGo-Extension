@@ -32,6 +32,7 @@ const fileList = [
   "js/injection/SPA",
   "pages/popmenu/script/popmenu",
   "pages/privacy/page",
+  "pages/price_history/relay",
 ]
 
 const dir = "./biggo"
@@ -74,7 +75,7 @@ async function buildEntry(name) {
       "process.env.GA_API_SECRET": JSON.stringify(process.env.GA_API_SECRET || ""),
       "process.env.GA_MEASUREMENT_ID": JSON.stringify(process.env.GA_MEASUREMENT_ID || ""),
       // 歷史價格面板（drag.php）和它用到的 API（歷史價格、規格、收藏）打哪個網域。預設跟其他 API 一樣是正式站，
-      // 測 dev 時設成 dev 的網域；外掛的登入、看相似、popup 等不受影響（Safari 的中轉頁 pages/price_history/relay.js 寫死正式站）
+      // 測 dev 時設成 dev 的網域；外掛的登入、看相似、popup 等不受影響（中轉頁 pages/price_history/relay.js 也照這個網域）
       "process.env.PRICE_HISTORY_DOMAIN": JSON.stringify(process.env.PRICE_HISTORY_DOMAIN || "extension.biggo.com"),
       // 工具列 popup 裡的遠端頁面（/popmenu/*.php）從哪個網域載。預設正式站，測 dev 的 popup 頁面時設成 dev 的網域；
       // 只換 popup 的 iframe，外掛的登入、其他 API 還是打 API_DOMAIN

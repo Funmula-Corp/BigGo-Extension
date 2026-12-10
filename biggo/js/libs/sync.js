@@ -307,7 +307,7 @@ export async function syncECList(force=false) {
 }
 
 // 歷史價格 API（v2）。舊的 product_price_history.php 不用驗證、被大量爬取，新版外掛上線後會拔掉。
-// v2 每個請求都要證明不是機器人：網頁（商品頁的面板等）自己解 Doorkeeper；背景程式解不了題，改帶使用者的 BigGo 登入。
+// v2 每個請求都要證明不是機器人：網頁（商品頁的面板等）自己做機器人驗證；背景程式做不了，改帶使用者的 BigGo 登入。
 // 所以這裡只有登入的使用者查得到。用到的地方（降價通知、面板換規格、一鍵比價的規格清單）本來就要登入；
 // 商品頁的把手不靠這個決定要不要顯示（見 content/dragIframe.js）
 export const PRICE_HISTORY_PATH = "/api/product_price_history-v2"

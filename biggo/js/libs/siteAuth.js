@@ -107,8 +107,9 @@ function readSiteJwt() {
 /**
  * 換新主站登入：用帳號中心的 token 打 biggo.com.tw/api/login.php（主站網頁自己換新時導去的同一支），
  * 成功會 307 導回首頁並寫回新的 BG_AT／BG_RT cookie。沒開過主站的人也會在這裡登入主站。
- * @returns {Promise<{ok: boolean, cooldown: boolean}>} ok：換到有效的 BG_AT（讀不到 cookie API 時，login.php 有回應就算）；
+ * @returns {Promise<{ok: boolean, cooldown: boolean, stuck?: boolean}>} ok：換到有效的 BG_AT（讀不到 cookie API 時，login.php 有回應就算）；
  *   cooldown：再試也不會好（帳號中心說沒登入、或 login.php 回了卻存不到 cookie），先別重試。
+ *   stuck：沒開分頁時 login.php 回了卻還是沒拿到能用的 BG_AT（Safari 背景存不了 cookie），不開分頁的再試也一樣。
  *   連不上、逾時這種一時的失敗不冷卻，下一個請求照樣換新，登入者的紀錄才不會因為一次網路不穩就漏掉
  */
 /**
@@ -155,7 +156,7 @@ async function doRefresh(rejected, allowTab = true) {
   site = await readSiteJwt()
   const ok = usable(site)
   // 沒開分頁就放棄的不冷卻：還沒試過分頁導航，使用者接下來自己操作時要能再換一次
-  return { ok, cooldown: !ok && !!answered && allowTab }
+  return { ok, cooldown: !ok && !!answered && allowTab, stuck: !ok && !!answered && !allowTab }
 }
 
 /**
@@ -213,6 +214,8 @@ function refreshInTab(url, deadline, usable) {
 // 同時好幾個請求都需要換新時（多個分頁、右鍵選單和面板同時用），共用同一次。
 // 換新用自己的時限跑，各呼叫端只等到自己的時限為止，不會被別人剩沒多少時間的時限拖累
 let refreshing = null
+/** 正在跑的那次換新可不可以開分頁 */
+let refreshingAllowTab = true
 let refreshFailedAt = 0
 // 不開分頁的換新（自動查價那種）失敗的時間。Safari 背景換不到，沒有這個的話每進一個商品頁都會白打一次帳號中心；
 // 只擋不開分頁的換新，使用者自己操作時照樣換
@@ -232,7 +235,7 @@ export function resetRefreshCooldown() {
   quietRefreshFailedAt = 0
 }
 
-// 同時有好幾個呼叫端時共用同一次換新，所以照第一個呼叫端的 allowTab：使用者剛好在操作時，可能搭上一次不開分頁的換新
+// 同時有好幾個呼叫端時共用同一次換新。使用者操作的（allowTab）搭上不開分頁的那次、而且它沒換到時，自己再換一次（可以開分頁）
 async function refresh(deadline, rejected, allowTab = true) {
   if(Date.now() - refreshFailedAt < REFRESH_FAIL_COOLDOWN_MS) {
     return false
@@ -240,18 +243,27 @@ async function refresh(deadline, rejected, allowTab = true) {
   if(!allowTab && Date.now() - quietRefreshFailedAt < QUIET_REFRESH_FAIL_COOLDOWN_MS) {
     return false
   }
+  const joinedQuiet = !!refreshing && allowTab && !refreshingAllowTab
   if(!refreshing) {
-    refreshing = doRefresh(rejected, allowTab).then(({ ok, cooldown }) => {
+    refreshingAllowTab = allowTab
+    refreshing = doRefresh(rejected, allowTab).then(({ ok, cooldown, stuck }) => {
       refreshFailedAt = cooldown ? Date.now() : 0
-      if(!allowTab) {
-        quietRefreshFailedAt = ok ? 0 : Date.now()
+      if(ok) {
+        quietRefreshFailedAt = 0
+      } else if(stuck) {
+        // 只有「不開分頁再試也一樣」的才冷卻；連不上、逾時這種一時的失敗，下一個自動的請求照樣換新
+        quietRefreshFailedAt = Date.now()
       }
       return ok
     }, () => false).finally(() => {
       refreshing = null
     })
   }
-  return Promise.race([refreshing, sleep(Math.max(0, deadline - Date.now())).then(() => false)])
+  const ok = await Promise.race([refreshing, sleep(Math.max(0, deadline - Date.now())).then(() => false)])
+  if(ok || !joinedQuiet || Date.now() >= deadline) {
+    return ok
+  }
+  return refresh(deadline, rejected, true)
 }
 
 /**
@@ -306,6 +318,10 @@ export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutM
   // login 是 ensureLogin 的結果；沒給或不能用就匿名
   const send = login => {
     const asUser = !!login?.ok && (!!login.jwt || auth === "cookie")
+    // 一定要登入的 API：讀不到 BG_AT（cookie API 不能用）又不能靠瀏覽器帶 cookie 時，送出去也只是匿名的，就不送
+    if(!asUser && !anonymous) {
+      return Promise.resolve({ status: 0, data: null, asUser: false })
+    }
     const opts = { ...options, credentials: "omit" }
     if(asUser && login.jwt) {
       opts.headers = { ...options.headers, Authorization: `Bearer ${login.jwt}` }

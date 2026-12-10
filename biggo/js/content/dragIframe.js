@@ -346,9 +346,10 @@ class Iframe {
     this.iframe = await this.getIframe(nindex, pid, oid, defPrice, currency)
     this.wrap.append(this.iframe)
     // 底部原本是「加入收藏」，改成「降價通知我」（設定通知時會一併加入收藏）。
-    // 把手不等歷史價格就建了，按下去時現價可能還沒查到：先查一次（loadData）
+    // 把手不等歷史價格就建了，按下去時現價可能還沒查到：先查一次（loadData；interactive 是使用者真的按的）
     const buildId = buildSeq
-    this.wrap.append(this.createWatchBar(pid, () => watchData(defPrice, currency), () => loadHistory(buildId, nindex, pid, defPrice)))
+    this.wrap.append(this.createWatchBar(pid, () => watchData(defPrice, currency),
+      interactive => loadHistory(buildId, nindex, pid, defPrice, interactive)))
   }
 
   createWatchBar(pid, getData, loadData = null) {
@@ -376,14 +377,25 @@ class Iframe {
       return
     }
 
-    const history = await getHistoryInfo(this.nindex, pid, 90)
-    if(!history || this.requestedPid !== pid) {
+    let history = await getHistoryInfo(this.nindex, pid, 90)
+    if(this.requestedPid !== pid) {
       return
     }
 
+    // 查不到（沒登入、登入過期，v2 要登入）也要換成新規格，降價通知才不會設在舊的規格上。
+    // 現價等按下去時再查（watchData 給 null，不能退回 cacheObj：那是原本那個規格的）
     this.pid = pid
+    const load = async interactive => {
+      if(history) {
+        return
+      }
+      const data = await getHistoryInfo(this.nindex, pid, 90, interactive)
+      if(data && this.pid === pid) {
+        history = data
+      }
+    }
     const old = this.wrap.querySelector(`#${SUBSCRIBE_BAR_ID}`)
-    const bar = this.createWatchBar(pid, () => watchData(0, "", history))
+    const bar = this.createWatchBar(pid, () => watchData(0, "", history || null), load)
     old ? old.replaceWith(bar) : this.wrap.append(bar)
     // 收藏是整件商品（oid）的，換規格不影響；新的那一列要補上已收藏的標記
     setSubscribe(isSubscribe)
@@ -621,17 +633,26 @@ function showPriceDiff(data, nindex, defPrice) {
  * 已登入時在背景查 90 天的歷史價格（v2 要登入，見 libs/sync.js；沒登入或查不到時什麼都不做，把手維持持平）。
  * 拿到後補上把手的漲跌、降價通知那一列的現價和 90 天最低價（cacheObj）。同一個商品同時只查一次，查不到的下次再查
  * @param {number} buildId 發起時的 buildSeq；換過商品就作廢
+ * @param {boolean} [interactive] 使用者按了才查的（降價通知那一列）：登入過期時可以開分頁換新（Safari）。
+ *   正在查的那一次是自動的、而且沒查到，就再查一次
  * @returns {Promise<void>}
  */
-function loadHistory(buildId, nindex, pid, defPrice) {
+function loadHistory(buildId, nindex, pid, defPrice, interactive = false) {
   if(buildId !== buildSeq) {
     return Promise.resolve()
   }
   if(historyLoad && historyLoad.buildId === buildId) {
-    return historyLoad.promise
+    if(!interactive || historyLoad.interactive) {
+      return historyLoad.promise
+    }
+    return historyLoad.promise.then(() => {
+      if(!cacheObj && buildId === buildSeq) {
+        return loadHistory(buildId, nindex, pid, defPrice, true)
+      }
+    })
   }
 
-  const promise = getHistoryInfo(nindex, pid, 90).then(history => {
+  const promise = getHistoryInfo(nindex, pid, 90, interactive).then(history => {
     if(buildId !== buildSeq) {
       return
     }
@@ -654,7 +675,7 @@ function loadHistory(buildId, nindex, pid, defPrice) {
       historyLoad = null
     }
   })
-  historyLoad = {buildId, promise}
+  historyLoad = {buildId, promise, interactive}
   return promise
 }
 
@@ -663,11 +684,12 @@ function loadHistory(buildId, nindex, pid, defPrice) {
  * @param {string} nindex
  * @param {string} pid
  * @param {number} day
+ * @param {boolean} [interactive] 使用者操作觸發的：登入過期時可以開分頁換新（見 libs/siteAuth.js）
  * @returns {Object|false} 找不到資料時回 false
  */
-async function getHistoryInfo(nindex, pid, day) {
+async function getHistoryInfo(nindex, pid, day, interactive = false) {
   const item = `${nindex}-${pid}`
-  const data = await getPriceHistory(item, day)
+  const data = await getPriceHistory(item, day, interactive)
 
   if(!data) {
     return false
@@ -804,8 +826,11 @@ function onDrag(iframeObj, dragObj) {
  * @param {Iframe} iframeObj
  */
 function bindInternalEvent(iframeObj) {
-  // 監聽關閉事件
-  addInternalListener("close", () => {
+  // 監聽關閉事件。只收這個面板送的：以圖搜尋、一鍵比價的歷史價格視窗（/price_history/panel）按 Esc 也送 close
+  addInternalListener("close", (_, __, source) => {
+    if(!iframeObj.iframe || source !== iframeObj.iframe.contentWindow) {
+      return
+    }
     ga("price_history", "close", iframeObj.nindex || "")
     iframeObj.hide()
     anime.clear()
