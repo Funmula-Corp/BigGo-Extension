@@ -125,6 +125,14 @@
 		"message": "कोई परिणाम नही",
 		"description": ""
 	},
+	"mlt_load_failed": {
+		"message": "लोड नहीं हो सका। फिर से कोशिश करने के लिए क्लिक करें",
+		"description": "More Like This：收合時的提示，跟後端要類似商品失敗，點了會重試"
+	},
+	"mlt_loading": {
+		"message": "लोड हो रहा है…",
+		"description": "More Like This：重試時的提示"
+	},
 	"mlt_cheaper": {
 		"message": "सस्ता",
 		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
@@ -421,6 +429,10 @@
 	},
 	"review_rate": {
 		"message": "हमें रेटिंग दें",
+		"description": ""
+	},
+	"adblock_tip": {
+		"message": "कृपया विज्ञापन ब्लॉक करने वाले प्लगइन (जैसे ublock) बंद करना न भूलें",
 		"description": ""
 	},
 	"close_block_setting": {
