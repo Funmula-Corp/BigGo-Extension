@@ -431,6 +431,10 @@
 		"message": "Rate us",
 		"description": ""
 	},
+	"adblock_tip": {
+		"message": "Please remember to disable adblock plugins (e.g. ublock)",
+		"description": ""
+	},
 	"close_block_setting": {
 		"message": "Close the reminder",
 		"description": ""

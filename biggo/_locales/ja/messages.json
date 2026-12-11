@@ -125,6 +125,14 @@
 		"message": "検索結果はありません",
 		"description": ""
 	},
+	"mlt_load_failed": {
+		"message": "読み込めませんでした。クリックして再試行",
+		"description": "More Like This：收合時的提示，跟後端要類似商品失敗，點了會重試"
+	},
+	"mlt_loading": {
+		"message": "読み込み中…",
+		"description": "More Like This：重試時的提示"
+	},
 	"mlt_cheaper": {
 		"message": "より安い",
 		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
@@ -421,6 +429,10 @@
 	},
 	"review_rate": {
 		"message": "評価する",
+		"description": ""
+	},
+	"adblock_tip": {
+		"message": "広告ブロックのプラグイン（ublock など）を忘れずにオフにしてください",
 		"description": ""
 	},
 	"close_block_setting": {

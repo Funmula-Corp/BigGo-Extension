@@ -125,6 +125,14 @@
 		"message": "Ningún resultado",
 		"description": ""
 	},
+	"mlt_load_failed": {
+		"message": "No se pudo cargar. Haz clic para reintentar",
+		"description": "More Like This：收合時的提示，跟後端要類似商品失敗，點了會重試"
+	},
+	"mlt_loading": {
+		"message": "Cargando…",
+		"description": "More Like This：重試時的提示"
+	},
 	"mlt_cheaper": {
 		"message": "Más barato",
 		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
@@ -421,6 +429,10 @@
 	},
 	"review_rate": {
 		"message": "Califícanos",
+		"description": ""
+	},
+	"adblock_tip": {
+		"message": "Recuerda desactivar los bloqueadores de anuncios (p. ej., ublock)",
 		"description": ""
 	},
 	"close_block_setting": {

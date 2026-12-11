@@ -125,6 +125,14 @@
 		"message": "ไม่มีผลลัพธ์",
 		"description": ""
 	},
+	"mlt_load_failed": {
+		"message": "โหลดไม่สำเร็จ คลิกเพื่อลองอีกครั้ง",
+		"description": "More Like This：收合時的提示，跟後端要類似商品失敗，點了會重試"
+	},
+	"mlt_loading": {
+		"message": "กำลังโหลด…",
+		"description": "More Like This：重試時的提示"
+	},
 	"mlt_cheaper": {
 		"message": "ถูกกว่า",
 		"description": "More Like This：卡片比目前商品便宜時顯示的小標籤"
@@ -421,6 +429,10 @@
 	},
 	"review_rate": {
 		"message": "ให้คะแนน",
+		"description": ""
+	},
+	"adblock_tip": {
+		"message": "อย่าลืมปิดส่วนขยายบล็อกโฆษณา (เช่น ublock)",
 		"description": ""
 	},
 	"close_block_setting": {
