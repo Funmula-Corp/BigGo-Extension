@@ -89,8 +89,9 @@ function stepOf(price) {
  * @param {string} option.nindex
  * @param {string} option.pid 價格歷史用的商品編號（有規格時含規格）
  * @param {string} option.oid 不含規格的商品編號（收藏用）
- * @param {() => {price: number, symbol: string, low: number}} option.getData 現價、幣別符號、90 天最低價
- * @param {((interactive: boolean) => Promise<void>)|null} option.loadData 現價還沒有時（getData 的 price 不是正數），打開前先呼叫它查一次。
+ * @param {() => {price: number, symbol: string, low: number, history: boolean}} option.getData 現價、幣別符號、90 天最低價。
+ *   history 是這些數字來自歷史價格；不是的話只有規格清單上的價格和幣別（沒有規格清單是 0 和空字串），沒有最低價
+ * @param {((interactive: boolean) => Promise<void>)|null} option.loadData 還沒拿到歷史價格時（getData 的 history 不是 true），打開前先呼叫它查一次。
  *   interactive 是使用者真的按的（event.isTrusted）：登入過期時背景可以開分頁換新
  * @param {(subscribed: boolean) => void} option.onSubscribed 設定成功、商品已加入收藏時
  * @param {(() => void)|null} option.onCompare 有的話左邊多一個「一鍵比價」，按了呼叫它（content/comparePanel.js）
@@ -105,7 +106,9 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loa
 
   // loading：正在查現價（按了之後最多等半分鐘），這段時間不理再按的
   const state = { mode: "idle", watch: null, count: 0, max: 20, permission: false, canNotify: false, asked: false, target: 0, busy: false, loading: false }
-  const money = value => `${getData().symbol || ""}${(+value).toLocaleString(getNindexISO(nindex))}`
+  // 把手不等歷史價格就建（dragIframe.js），歷史價格回來前 getData 可能沒有幣別：已經設了通知的，用當初存下來的幣別
+  const symbol = () => getData().symbol || state.watch?.symbol || ""
+  const money = value => `${symbol()}${(+value).toLocaleString(getNindexISO(nindex))}`
 
   function defaultTarget() {
     const { price, low } = getData()
@@ -127,12 +130,14 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loa
   }
 
   /**
-   * 現價還沒查到（把手不等歷史價格就建了，見 dragIframe.js）：先查一次
+   * 歷史價格還沒拿到（把手不等歷史價格就建了，見 dragIframe.js）：先查一次。
+   * 多規格商品沒有歷史價格時也有規格清單上的價格，所以看的是有沒有歷史價格，不是價格是不是正數：
+   * 不然它們永遠不會查，表單沒有「90 天最低」，Safari 登入過期時也不會開分頁換新
    * @param {Event} e 按下去的那個點擊
-   * @returns {Promise<boolean>} 有沒有現價；沒有就不能設定
+   * @returns {Promise<boolean>} 有沒有現價（查不到歷史價格時，可以是規格清單上的）；沒有就不能設定
    */
   async function ensurePrice(e) {
-    if (!(getData().price > 0) && loadData) {
+    if (!getData().history && loadData) {
       state.loading = true
       render()
       try {
@@ -171,7 +176,13 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loa
     if (state.loading || !state.watch) {
       return
     }
-    if (await ensurePrice(e)) {
+    const ok = await ensurePrice(e)
+    // 查價的期間表單上的按鈕還能按：已經取消通知、或關掉表單了，就照現在的狀態畫（把讀取中拿掉），不再打開表單
+    if (!state.watch || state.mode !== "set") {
+      render()
+      return
+    }
+    if (ok) {
       state.target = state.watch.target
       state.mode = "edit"
     } else {
@@ -188,7 +199,7 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loa
   // 這個函式由按鈕的 click 直接呼叫，而且第一件事就是送訊息給背景頁：
   // 背景頁要靠這次點擊才能跳出「允許通知」的詢問
   function save() {
-    const { price, symbol } = getData()
+    const { price } = getData()
     if (state.busy || !(state.target > 0) || state.target >= price) {
       return
     }
@@ -196,7 +207,7 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loa
     // 通知權限只在第一次設定時自動問一次；拒絕過的人之後要自己按「開啟瀏覽器通知」
     const ask = state.canNotify && !state.permission && !state.asked
     const sending = msg.post("api", "price_watch_set", {
-      nindex, pid, oid, target: state.target, price, symbol, ask,
+      nindex, pid, oid, target: state.target, price, symbol: symbol(), ask,
       title: document.title.trim(),
       url: window.location.href.split("#")[0],
     })
@@ -354,7 +365,7 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loa
       el("div", { class: "title" }, i18n("price_watch_ask")),
       el("div", { class: "row" }, [
         el("button", { type: "button", class: "step", "aria-label": i18n("price_watch_minus", [String(step)]), onclick: () => setTarget(state.target - step) }, "−"),
-        el("div", { class: "field" }, [el("span", {}, getData().symbol || ""), input]),
+        el("div", { class: "field" }, [el("span", {}, symbol()), input]),
         el("button", { type: "button", class: "step", "aria-label": i18n("price_watch_plus", [String(step)]), onclick: () => setTarget(state.target + step) }, "+"),
       ]),
       hint,
