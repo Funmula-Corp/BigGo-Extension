@@ -1,7 +1,7 @@
-import { isUrl } from "@/util.shared"
+import { isUrl, getNindexRegion } from "@/util.shared"
 import { getRegion } from "@shared/region"
 import storage, { STORAGE_KEY_DOMAIN_MAP, STORAGE_KEY_DOMAIN_REGION_MAP, STORAGE_KEY_EC_LIST } from "@shared/storage"
-import { getNindexFromECList } from "@shared/eclist"
+import { getNindexFromECList, getOwnLocalePrefixes } from "@shared/eclist"
 import { buildFallbackDomainMap } from "./sync"
 
 export async function getIdProcess(domain, url) {
@@ -53,7 +53,14 @@ export async function domainLocalQuery(domain, url) {
   if (region === "th") {
     region = "thai"
   }
-  return getNindexFromECList(await storage.getItem(STORAGE_KEY_EC_LIST, {}), url, region)
+  // 使用者地區登記成帶路徑網域的網站（www.nike.com/tw/）用 hostname 查不到，交給 eclist 時要標出來，
+  // 不然自己地區的頁面會被別區只寫網域的規則接走。只取這個地區的：storage 空的時候用的是打包的全地區清單，
+  // 裡面也有別區的帶路徑網域（www.nike.com/th），不能拿來限制
+  const ownDomains = [
+    ...Object.keys(domainMap).filter(key => getNindexRegion(domainMap[key]) === region),
+    ...Object.keys(regionMap).filter(key => regionMap[key] && regionMap[key][region]),
+  ]
+  return getNindexFromECList(await storage.getItem(STORAGE_KEY_EC_LIST, {}), url, region, getOwnLocalePrefixes(ownDomains))
 }
 
 export async function getId(url) {
