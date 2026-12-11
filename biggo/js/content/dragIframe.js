@@ -507,13 +507,13 @@ class Iframe {
 }
 
 /**
- * 降價通知要用的數字：現價、幣別符號、90 天最低價。
+ * 降價通知要用的數字：現價、幣別符號、90 天最低價，history 是不是來自歷史價格。
  * 已登入時背景查到的 90 天價格歷史（cacheObj，見 loadHistory）；還沒查到、或沒有歷史的商品只有規格清單上的價格（沒有規格清單是 0）。
  */
 function watchData(defPrice, currency, history = cacheObj) {
   const data = history
   if(!data || !(+data.current_price > 0)) {
-    return {price: +defPrice || 0, symbol: currency || "", low: 0}
+    return {price: +defPrice || 0, symbol: currency || "", low: 0, history: false}
   }
 
   const since = Date.now() - 90 * 86400000
@@ -524,6 +524,7 @@ function watchData(defPrice, currency, history = cacheObj) {
     price: +data.current_price,
     symbol: data.symbol || "",
     low: Math.min(+data.current_price, ...inRange),
+    history: true,
   }
 }
 
