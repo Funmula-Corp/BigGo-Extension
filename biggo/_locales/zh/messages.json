@@ -619,6 +619,10 @@
 		"message": "這件商品在其他賣場可能都已下架或賣光了。",
 		"description": "一鍵比價面板"
 	},
+	"compare_exclusive": {
+		"message": "本商品可能是獨家商品",
+		"description": "一鍵比價面板"
+	},
 	"compare_assistant": {
 		"message": "AI 比價助理",
 		"description": "一鍵比價面板（AI 比價助理）：面板標題"

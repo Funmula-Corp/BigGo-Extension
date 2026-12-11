@@ -619,6 +619,10 @@
 		"message": "Produk ini mungkin sudah habis atau tidak dijual lagi di toko lain.",
 		"description": "一鍵比價面板"
 	},
+	"compare_exclusive": {
+		"message": "Produk ini mungkin eksklusif",
+		"description": "一鍵比價面板"
+	},
 	"compare_assistant": {
 		"message": "Asisten harga AI",
 		"description": "一鍵比價面板（AI 比價助理）：面板標題"

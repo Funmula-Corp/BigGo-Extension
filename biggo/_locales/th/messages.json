@@ -619,6 +619,10 @@
 		"message": "สินค้านี้ที่ร้านอื่นอาจขายหมดหรือเลิกวางขายแล้ว",
 		"description": "一鍵比價面板"
 	},
+	"compare_exclusive": {
+		"message": "สินค้านี้อาจเป็นสินค้าเฉพาะร้านนี้",
+		"description": "一鍵比價面板"
+	},
 	"compare_assistant": {
 		"message": "ผู้ช่วยเทียบราคา AI",
 		"description": "一鍵比價面板（AI 比價助理）：面板標題"
