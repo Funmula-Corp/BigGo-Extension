@@ -619,6 +619,10 @@
 		"message": "This product may be sold out or no longer listed at other stores.",
 		"description": "一鍵比價面板"
 	},
+	"compare_exclusive": {
+		"message": "This may be an exclusive product",
+		"description": "一鍵比價面板"
+	},
 	"compare_assistant": {
 		"message": "AI price assistant",
 		"description": "一鍵比價面板（AI 比價助理）：面板標題"

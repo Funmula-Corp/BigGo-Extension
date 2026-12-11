@@ -193,6 +193,9 @@
   // 右邊顯示列表：有比價結果時，或選了 AI 的一組（比價找不到東西，AI 重新搜尋到了也要能看）。
   // 搜尋模式 AI 那一組要等它重搜有結果
   let showList = $derived(!!active && (aiSearching ? active.status === "results" : phase === "results" || !!active.ai))
+  // 認出了這件商品（有 current），可是一組都沒有：服務會把目前這件從結果拿掉（finishItems），只找到它自己時每一組都是空的。
+  // 這時右邊只列出正在看的這一件，左邊說可能是獨家商品，不寫「找不到」。服務自己回的 502（認不出商品）沒有 current，照舊是找不到
+  let onlySelf = $derived(mode === "product" && phase === "empty" && !!current && activeAi < 0)
   let hasPriceFilter = $derived(!!(listFilter.minPrice || listFilter.maxPrice))
 
   const numberFormat = new Intl.NumberFormat("en-US")
@@ -375,6 +378,7 @@
       this_page: ["compare_this_page"], go_store: ["compare_go_store"],
       ask_more: ["compare_ask_more"], ask_soon: ["compare_ask_soon"], send: ["compare_send"],
       empty_title: ["compare_empty_title"], empty_desc: ["compare_empty_desc"],
+      exclusive: ["compare_exclusive"],
       failed: ["compare_failed"], fail_title: ["imgs_fail_title"], retry: ["imgs_retry"],
       login_status: ["compare_login_status"], login_title: ["compare_login_title"], login_btn: ["price_watch_login_btn"],
       report: ["compare_report"],
@@ -1552,6 +1556,29 @@
 
 {#snippet inline(nodes)}{#each nodes as node}{#if node.type === "strong"}<strong>{@render inline(node.children)}</strong>{:else if node.type === "code"}<code>{node.text}</code>{:else if node.type === "url"}<a href={node.href} target="_blank" rel="noopener">{node.text}</a>{:else if node.type === "item"}{@const found = resolveItem(node.nindex, node.id)}{#if found}<button type="button" class="item-link" onclick={() => showInList(found, node.nindex, node.id)}>{node.text}</button>{:else}{node.text}{/if}{:else}{node.text}{/if}{/each}{/snippet}
 
+<!-- 使用者正在看的這一件（current）：列表的第一列，當作基準價格 -->
+{#snippet currentRow()}
+  <li class="row current" class:flash={highlightKey === "current"} data-key="current">
+    {@render badge(store.name, store.image)}
+    <span class="row-main">
+      <span class="row-head">
+        {#if store.name}<span class="store">{store.name}</span>{/if}
+        <span class="tag muted">{text.viewing}</span>
+        {#each tagsOf(current) as tag}<span class="tag {tag.tone}" title={tag.text}>{tag.text}</span>{/each}
+      </span>
+      {#if nowTitle}<span class="row-title" title={nowTitle}>{nowTitle}</span>{/if}
+      {#if plain(current.note)}<span class="note">{@render icon("spark", 12)}<span>{plain(current.note)}</span></span>{/if}
+    </span>
+    {#if baseline}
+      <span class="row-price">
+        <span class="amount">{current.symbol}{price(current.price)}</span>
+        <span class="diff">{text.baseline}</span>
+      </span>
+    {/if}
+    <button type="button" class="go" onclick={close}>{text.this_page}</button>
+  </li>
+{/snippet}
+
 {#snippet badge(name, image)}
   <span class="badge tone-{badgeTone(name)}" aria-hidden="true">
     {badgeText(name)}
@@ -1643,6 +1670,9 @@
                 <p class="presets-note">{text.presets_note}</p>
               {:else if phase === "login"}
                 <div class="status warn">{@render icon("user", 12)}{text.login_status}</div>
+              {:else if onlySelf}
+                <div class="status ok">{@render icon("check", 12)}{text.identified}</div>
+                <p class="intro">{text.exclusive}</p>
               {:else if phase === "empty"}
                 <div class="status">{@render icon("search", 12)}{text.empty_title}</div>
               {:else}
@@ -1844,28 +1874,7 @@
           {:else if showList}
             <div role={active.search ? "region" : "tabpanel"} id="biggo-compare-tabpanel" aria-labelledby={active.ai || active.search ? null : `biggo-compare-tab-${activeIndex}`} aria-label={active.ai || active.search ? active.label : null}>
               <ul class="rows">
-                {#if current}
-                  <!-- 使用者正在看的這一件：基準價格 -->
-                  <li class="row current" class:flash={highlightKey === "current"} data-key="current">
-                    {@render badge(store.name, store.image)}
-                    <span class="row-main">
-                      <span class="row-head">
-                        {#if store.name}<span class="store">{store.name}</span>{/if}
-                        <span class="tag muted">{text.viewing}</span>
-                        {#each tagsOf(current) as tag}<span class="tag {tag.tone}" title={tag.text}>{tag.text}</span>{/each}
-                      </span>
-                      {#if nowTitle}<span class="row-title" title={nowTitle}>{nowTitle}</span>{/if}
-                      {#if plain(current.note)}<span class="note">{@render icon("spark", 12)}<span>{plain(current.note)}</span></span>{/if}
-                    </span>
-                    {#if baseline}
-                      <span class="row-price">
-                        <span class="amount">{current.symbol}{price(current.price)}</span>
-                        <span class="diff">{text.baseline}</span>
-                      </span>
-                    {/if}
-                    <button type="button" class="go" onclick={close}>{text.this_page}</button>
-                  </li>
-                {/if}
+                {#if current}{@render currentRow()}{/if}
                 {#each shown as item}
                   {@const diff = diffText(item)}
                   {@const ranged = toPrice(item.priceRange?.max) > toPrice(item.price)}
@@ -1934,6 +1943,9 @@
               <div class="message-title">{text.login_title}</div>
               <button type="button" class="primary" onclick={login}>{text.login_btn}</button>
             </div>
+          {:else if onlySelf}
+            <!-- 只找到正在看的這一件：只列出它（說明在左邊的對話） -->
+            <ul class="rows">{@render currentRow()}</ul>
           {:else if listPhase === "empty"}
             <!-- 「在 BigGo 上看」：看的是搜尋模式 AI 那一組時是它的關鍵字的（headMoreUrl） -->
             <div class="state-message">

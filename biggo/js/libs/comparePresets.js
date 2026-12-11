@@ -37,6 +37,8 @@
  *   good 是價格好（90 天最低）、promo 是贈品優惠（送 1TB SSD）、info 是出貨（24h 到貨）、muted 是其他（規格不同 · 8G）
  *   inStock?: boolean,                  // false 的預設藏起來（「隱藏缺貨商品」）。後端目前不給（下架的已經濾掉）
  * 目前這件不用放在 items 裡：面板第一列固定是它（你正在看、基準價格），其他列的「貴 $X／便宜 $X」都跟它比。
+ * 有 current、presets 卻是空的（服務會把目前這件從結果拿掉，只找到它自己時每一組都是空的）：面板右邊只列出目前這件，
+ * 左邊說可能是獨家商品。沒有 current 的空結果才寫「找不到」。
  *
  * 調整條件（右邊的條件列）：POST {COMPARE_API}/refine（refineUrl），body 是 refineRequest() 整理過的
  *   {nindex, id, lang, page, requestId, preset: {id, label, desc, query, minPrice, maxPrice, conditions}, remove, instruction}
