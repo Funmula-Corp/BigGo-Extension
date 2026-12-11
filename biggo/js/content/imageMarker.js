@@ -4,6 +4,7 @@ import ContentReceiver from "../prototype/Receiver/content"
 import { send } from "./messenger"
 import { ga } from "./util"
 import { isSpecOf } from "../util.shared"
+import { historyPanelUrl } from "./historyPanel"
 
 const MARKER_ATTR = "data-biggo-img-marker"
 const HOVER_BTN_ID = "_biggo_img_hover_btn"
@@ -174,13 +175,14 @@ function listenPanel() {
     reply(result)
   })
 
-  rev.onMessage("image_search_history", async (param, reply) => {
+  // 結果的歷史價格視窗：回 extension.biggo.com 歷史價格面板的網址（見 historyPanel.js），資料由那一頁自己查
+  rev.onMessage("image_search_history_url", (param, reply) => {
     const { nindex, id } = param || {}
     const known = typeof nindex === "string" && typeof id === "string" && resultItems.has(`${nindex}\n${id}`)
     // 規格只收這件商品底下的（id 的格式是「nindex-id-規格」）；給了別的就當成失敗，不能改查整件商品
     const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
-    const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
-    reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
+    const valid = known && (spec === undefined || (isSpecOf(spec, nindex, id) && spec.length <= 300))
+    reply(valid ? historyPanelUrl({ nindex, id, spec, days: param.days, price: param.price, currency: param.currency }) : null)
   })
 
   rev.listen()

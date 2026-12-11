@@ -277,48 +277,8 @@
 		"message": "Couldn't load the price history",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
-	"imgs_history_empty": {
-		"message": "No price records for this item yet",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_no_change": {
-		"message": "Not enough records to draw a chart",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_range": {
-		"message": "Period",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
 	"imgs_history_spec": {
 		"message": "Variant",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_90d": {
-		"message": "90 hari terakhir",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_180d": {
-		"message": "180 hari terakhir",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_1y": {
-		"message": "1 tahun terakhir",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_2y": {
-		"message": "2 tahun terakhir",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_high": {
-		"message": "Highest",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_low": {
-		"message": "Lowest",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_now": {
-		"message": "Now",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
 	"imgs_history_view": {
@@ -582,6 +542,10 @@
 	"price_watch_limit": {
 		"message": "You can track up to $1 products. Remove some before adding more.",
 		"description": "降價通知"
+	},
+	"price_watch_no_price": {
+		"message": "Harga produk ini belum bisa didapatkan saat ini. Silakan coba lagi nanti.",
+		"description": "降價通知：還查不到現價，不能設定"
 	},
 	"price_watch_notify_title": {
 		"message": "It dropped to your price",

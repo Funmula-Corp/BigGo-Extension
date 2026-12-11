@@ -29,6 +29,8 @@ const ANONYMOUS_MIN_MS = 15000
 const REFRESH_BUDGET_MS = 20000
 /** 換新確定失敗（帳號中心說沒登入、或存不到 cookie）後，這段時間內直接走匿名，不要每個請求都再等一次換新。外掛的登入狀態一變就重來 */
 const REFRESH_FAIL_COOLDOWN_MS = 3 * 60 * 1000
+/** 不開分頁的換新失敗後，自動送的請求隔多久再試。Safari 背景本來就換不到，所以拉長一點 */
+const QUIET_REFRESH_FAIL_COOLDOWN_MS = 30 * 60 * 1000
 /** BG_AT 剩不到這麼久就先換新，不要等閘道擋了才換 */
 const JWT_MIN_LEFT_MS = 60 * 1000
 
@@ -105,15 +107,17 @@ function readSiteJwt() {
 /**
  * 換新主站登入：用帳號中心的 token 打 biggo.com.tw/api/login.php（主站網頁自己換新時導去的同一支），
  * 成功會 307 導回首頁並寫回新的 BG_AT／BG_RT cookie。沒開過主站的人也會在這裡登入主站。
- * @returns {Promise<{ok: boolean, cooldown: boolean}>} ok：換到有效的 BG_AT（讀不到 cookie API 時，login.php 有回應就算）；
+ * @returns {Promise<{ok: boolean, cooldown: boolean, stuck?: boolean}>} ok：換到有效的 BG_AT（讀不到 cookie API 時，login.php 有回應就算）；
  *   cooldown：再試也不會好（帳號中心說沒登入、或 login.php 回了卻存不到 cookie），先別重試。
+ *   stuck：沒開分頁時 login.php 回了卻還是沒拿到能用的 BG_AT（Safari 背景存不了 cookie），不開分頁的再試也一樣。
  *   連不上、逾時這種一時的失敗不冷卻，下一個請求照樣換新，登入者的紀錄才不會因為一次網路不穩就漏掉
  */
 /**
  * @param {string} [rejected] 剛被閘道擋掉的 JWT。被撤銷的 JWT 看 exp 還沒過期，換新後手上如果還是同一張（Safari 背景請求換不掉 cookie）
  *   就不算換到，要繼續用分頁導航換
+ * @param {boolean} [allowTab] 背景請求換不到時，可不可以開分頁導航去換。使用者沒在操作時（例如定時查價）不要開
  */
-async function doRefresh(rejected) {
+async function doRefresh(rejected, allowTab = true) {
   const usable = site => !!site && site.fresh && site.jwt !== rejected
   const deadline = Date.now() + REFRESH_BUDGET_MS
   const text = await fetchWithTimeout(`https://${process.env.ACCOUNT_DOMAIN}/api/get_token.php`,
@@ -146,12 +150,13 @@ async function doRefresh(rejected) {
     return { ok: true, cooldown: false }
   }
   // Safari 不存背景請求寫回來的 cookie：改成開一個不切過去的分頁真的導航過去（跟主站網頁一樣是第一方），拿到就關掉
-  if(await refreshInTab(loginUrl(`${SITE_ORIGIN}/robots.txt`), deadline, usable)) {
+  if(allowTab && await refreshInTab(loginUrl(`${SITE_ORIGIN}/robots.txt`), deadline, usable)) {
     return { ok: true, cooldown: false }
   }
   site = await readSiteJwt()
   const ok = usable(site)
-  return { ok, cooldown: !ok && !!answered }
+  // 沒開分頁就放棄的不冷卻：還沒試過分頁導航，使用者接下來自己操作時要能再換一次
+  return { ok, cooldown: !ok && !!answered && allowTab, stuck: !ok && !!answered && !allowTab }
 }
 
 /**
@@ -209,11 +214,17 @@ function refreshInTab(url, deadline, usable) {
 // 同時好幾個請求都需要換新時（多個分頁、右鍵選單和面板同時用），共用同一次。
 // 換新用自己的時限跑，各呼叫端只等到自己的時限為止，不會被別人剩沒多少時間的時限拖累
 let refreshing = null
+/** 正在跑的那次換新可不可以開分頁 */
+let refreshingAllowTab = true
 let refreshFailedAt = 0
+// 不開分頁的換新（自動查價那種）失敗的時間。Safari 背景換不到，沒有這個的話每進一個商品頁都會白打一次帳號中心；
+// 只擋不開分頁的換新，使用者自己操作時照樣換
+let quietRefreshFailedAt = 0
 try {
   chrome.storage.onChanged.addListener(changes => {
     if(STORAGE_KEY_LOGIN in changes) {
       refreshFailedAt = 0
+      quietRefreshFailedAt = 0
     }
   })
 } catch(e) {}
@@ -221,30 +232,49 @@ try {
 /** 剛確認帳號中心是登入的（使用者從登入視窗回來）：不用等冷卻，下一個請求就換新 */
 export function resetRefreshCooldown() {
   refreshFailedAt = 0
+  quietRefreshFailedAt = 0
 }
 
-async function refresh(deadline, rejected) {
+// 同時有好幾個呼叫端時共用同一次換新。使用者操作的（allowTab）搭上不開分頁的那次、而且它沒換到時，自己再換一次（可以開分頁）
+async function refresh(deadline, rejected, allowTab = true) {
   if(Date.now() - refreshFailedAt < REFRESH_FAIL_COOLDOWN_MS) {
     return false
   }
+  if(!allowTab && Date.now() - quietRefreshFailedAt < QUIET_REFRESH_FAIL_COOLDOWN_MS) {
+    return false
+  }
+  const joinedQuiet = !!refreshing && allowTab && !refreshingAllowTab
   if(!refreshing) {
-    refreshing = doRefresh(rejected).then(({ ok, cooldown }) => {
+    refreshingAllowTab = allowTab
+    refreshing = doRefresh(rejected, allowTab).then(({ ok, cooldown, stuck }) => {
       refreshFailedAt = cooldown ? Date.now() : 0
+      if(ok) {
+        quietRefreshFailedAt = 0
+      } else if(stuck) {
+        // 只有「不開分頁再試也一樣」的才冷卻；連不上、逾時這種一時的失敗，下一個自動的請求照樣換新
+        quietRefreshFailedAt = Date.now()
+      }
       return ok
     }, () => false).finally(() => {
       refreshing = null
     })
   }
-  return Promise.race([refreshing, sleep(Math.max(0, deadline - Date.now())).then(() => false)])
+  const ok = await Promise.race([refreshing, sleep(Math.max(0, deadline - Date.now())).then(() => false)])
+  if(ok || !joinedQuiet || Date.now() >= deadline) {
+    return ok
+  }
+  return refresh(deadline, rejected, true)
 }
 
 /**
  * 確保手上有能用的主站登入。
  * @param {boolean} force 不管 BG_AT 看起來有沒有效，一律換新（帶了還是被擋的時候）
+ * @param {string} [rejected] 見 doRefresh
+ * @param {boolean} [allowTab] 見 doRefresh
  * @returns {Promise<{ok: boolean, jwt?: string, refreshed: boolean}>}
  *   ok：可以用使用者的身分送；jwt：有效的 BG_AT（讀不到 cookie API 時沒有，只能靠瀏覽器自己帶 cookie）；refreshed：這次有沒有換新過
  */
-async function ensureLogin(deadline, force = false, rejected) {
+async function ensureLogin(deadline, force = false, rejected, allowTab = true) {
   if(!await isLogin()) {
     return { ok: false, refreshed: false }
   }
@@ -258,7 +288,7 @@ async function ensureLogin(deadline, force = false, rejected) {
       return { ok: true, jwt: site.jwt, refreshed: false }
     }
   }
-  if(!await refresh(deadline, rejected)) {
+  if(!await refresh(deadline, rejected, allowTab)) {
     return { ok: false, refreshed: true }
   }
   site = await readSiteJwt()
@@ -272,21 +302,26 @@ async function ensureLogin(deadline, force = false, rejected) {
  * 用使用者的身分打 BigGo 的 API（三個原則見檔案開頭）。
  * @param {string} url
  * @param {RequestInit} options 不要自己放 credentials 和 Authorization，這裡會依登入狀態決定
- * @param {{auth?: "cookie"|"bearer", timeoutMs?: number, deadlineMs?: number, read?: (res: Response) => Promise<any>, anonymous?: boolean}} opt
+ * @param {{auth?: "cookie"|"bearer", timeoutMs?: number, deadlineMs?: number, read?: (res: Response) => Promise<any>, anonymous?: boolean, interactive?: boolean}} opt
  *   auth："cookie" 表示讀不到 cookie API 時可以退回讓瀏覽器帶 cookie（只適合 biggo.com.tw 本身）；"bearer" 則改走匿名。
  *   讀得到 BG_AT 時兩種都用 Authorization: Bearer。timeoutMs 是單一請求的上限，
  *   deadlineMs 是用使用者身分嘗試（含換新）的上限；時限用完時，匿名的退路另外至少還有 15 秒。
  *   anonymous：false 表示這支 API 一定要登入（例如 AI 助理），換不到使用者的身分就不送，回 {status: 0, data: null, asUser: false}；
- *   用使用者的身分送了卻被回 403（這個身分不能用，登入也沒用）時照實回那個 403，不要讓呼叫端當成沒登入
+ *   用使用者的身分送了卻被回 403（這個身分不能用，登入也沒用）時照實回那個 403，不要讓呼叫端當成沒登入。
+ *   interactive：false 表示不是使用者操作觸發的（定時查價、進商品頁自動查的），換新登入時不開分頁（Safari 才會用到）
  * @returns {Promise<{status: number, data: any, asUser: boolean}|null>}
  *   data 是 read 的結果（預設：2xx 的 JSON，其他為 null）；asUser 表示這次是不是用使用者的身分送出。連線失敗或逾時回 null
  */
-export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutMs = 30000, deadlineMs = DEFAULT_DEADLINE_MS, read, anonymous = true } = {}) {
+export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutMs = 30000, deadlineMs = DEFAULT_DEADLINE_MS, read, anonymous = true, interactive = true } = {}) {
   const deadline = Date.now() + deadlineMs
   const readBody = read || (res => res.ok ? res.json().catch(() => null) : null)
   // login 是 ensureLogin 的結果；沒給或不能用就匿名
   const send = login => {
     const asUser = !!login?.ok && (!!login.jwt || auth === "cookie")
+    // 一定要登入的 API：讀不到 BG_AT（cookie API 不能用）又不能靠瀏覽器帶 cookie 時，送出去也只是匿名的，就不送
+    if(!asUser && !anonymous) {
+      return Promise.resolve({ status: 0, data: null, asUser: false })
+    }
     const opts = { ...options, credentials: "omit" }
     if(asUser && login.jwt) {
       opts.headers = { ...options.headers, Authorization: `Bearer ${login.jwt}` }
@@ -302,7 +337,7 @@ export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutM
 
   // 最後一次用使用者的身分被擋下的回應
   let blocked = null
-  let login = await ensureLogin(deadline)
+  let login = await ensureLogin(deadline, false, undefined, interactive)
   if(login.ok) {
     const res = await send(login)
     if(!rejected(res)) {
@@ -311,7 +346,7 @@ export async function fetchAsUser(url, options = {}, { auth = "cookie", timeoutM
     blocked = res
     // 看起來沒過期卻是 401（例如被撤銷）：這次還沒換新過就換一次再試
     if(res.status === 401 && !login.refreshed) {
-      login = await ensureLogin(deadline, true, login.jwt)
+      login = await ensureLogin(deadline, true, login.jwt, interactive)
       if(login.ok) {
         const again = await send(login)
         if(!rejected(again)) {

@@ -22,6 +22,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00857f; outline-
 .bar { all: unset; box-sizing: border-box; width: 100%; min-height: 38px; padding: 6px 10px; display: flex; align-items: center; justify-content: center; gap: 6px; background: #fff; color: #00736e; font-weight: 500; cursor: pointer; border-top: 1px solid #edf0f4; border-radius: 0 0 10px 10px; }
 .bar:hover { background: #eaf6f5; }
 .bar.set { color: #44556c; font-weight: 400; }
+.bar[aria-busy="true"] { cursor: progress; opacity: 0.6; }
 .bar.reached { color: #00736e; font-weight: 700; background: #e6f4f4; }
 .bar svg { flex: none; }
 .bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -89,10 +90,12 @@ function stepOf(price) {
  * @param {string} option.pid 價格歷史用的商品編號（有規格時含規格）
  * @param {string} option.oid 不含規格的商品編號（收藏用）
  * @param {() => {price: number, symbol: string, low: number}} option.getData 現價、幣別符號、90 天最低價
+ * @param {((interactive: boolean) => Promise<void>)|null} option.loadData 現價還沒有時（getData 的 price 不是正數），打開前先呼叫它查一次。
+ *   interactive 是使用者真的按的（event.isTrusted）：登入過期時背景可以開分頁換新
  * @param {(subscribed: boolean) => void} option.onSubscribed 設定成功、商品已加入收藏時
  * @param {(() => void)|null} option.onCompare 有的話左邊多一個「一鍵比價」，按了呼叫它（content/comparePanel.js）
  */
-export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onSubscribed = () => {}, onCompare = null }) {
+export default function createPriceWatchBar({ id, nindex, pid, oid, getData, loadData = null, onSubscribed = () => {}, onCompare = null }) {
   const key = watchKey(nindex, pid)
   const host = el("div", { id })
   const root = host.attachShadow({ mode: "open" })
@@ -100,7 +103,8 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
   const mount = el("div", { class: "root" })
   root.append(mount)
 
-  const state = { mode: "idle", watch: null, count: 0, max: 20, permission: false, canNotify: false, asked: false, target: 0, busy: false }
+  // loading：正在查現價（按了之後最多等半分鐘），這段時間不理再按的
+  const state = { mode: "idle", watch: null, count: 0, max: 20, permission: false, canNotify: false, asked: false, target: 0, busy: false, loading: false }
   const money = value => `${getData().symbol || ""}${(+value).toLocaleString(getNindexISO(nindex))}`
 
   function defaultTarget() {
@@ -122,17 +126,56 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
     render()
   }
 
-  async function openSheet() {
+  /**
+   * 現價還沒查到（把手不等歷史價格就建了，見 dragIframe.js）：先查一次
+   * @param {Event} e 按下去的那個點擊
+   * @returns {Promise<boolean>} 有沒有現價；沒有就不能設定
+   */
+  async function ensurePrice(e) {
+    if (!(getData().price > 0) && loadData) {
+      state.loading = true
+      render()
+      try {
+        await loadData(!!e?.isTrusted)
+      } catch (err) {
+        // 查不到跟沒查一樣
+      } finally {
+        state.loading = false
+      }
+    }
+    return getData().price > 0
+  }
+
+  async function openSheet(e) {
+    if (state.loading) {
+      return
+    }
     if (!(await isLogin())) {
       state.mode = "login"
     } else if (state.watch) {
       state.mode = "set"
     } else if (state.count >= state.max) {
       state.mode = "limit"
-    } else {
+    } else if (await ensurePrice(e)) {
       state.target = defaultTarget()
       state.mode = "edit"
       ga("price_watch", "open", nindex)
+    } else {
+      state.mode = "noprice"
+    }
+    render()
+  }
+
+  // 已經設了通知，改目標價：一樣要有現價
+  async function editWatch(e) {
+    if (state.loading || !state.watch) {
+      return
+    }
+    if (await ensurePrice(e)) {
+      state.target = state.watch.target
+      state.mode = "edit"
+    } else {
+      state.mode = "noprice"
     }
     render()
   }
@@ -226,6 +269,15 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
       ])
     }
 
+    if (state.mode === "noprice") {
+      return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
+        el("div", { class: "title" }, i18n("price_watch_no_price")),
+        el("div", { class: "row" }, [
+          el("button", { type: "button", class: "secondary", onclick: close }, i18n("price_watch_cancel")),
+        ]),
+      ])
+    }
+
     if (state.mode === "limit") {
       return el("div", { class: "sheet", role: "dialog", "aria-label": i18n("price_watch_cta") }, [
         el("div", { class: "title" }, i18n("price_watch_limit", [String(state.max)])),
@@ -253,7 +305,7 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
               state.canNotify && el("button", { type: "button", class: "link", onclick: turnNotifyOn }, i18n("price_watch_notify_on")),
             ]),
         el("div", { class: "row" }, [
-          el("button", { type: "button", class: "secondary", onclick: () => { state.target = state.watch.target; state.mode = "edit"; render() } }, i18n("price_watch_edit")),
+          el("button", { type: "button", class: "secondary", onclick: editWatch }, i18n("price_watch_edit")),
           el("button", { type: "button", class: "secondary", onclick: remove }, i18n("price_watch_remove")),
         ]),
         el("div", { class: "row" }, [
@@ -331,8 +383,9 @@ export default function createPriceWatchBar({ id, nindex, pid, oid, getData, onS
       type: "button",
       class: `bar${watch ? " set" : ""}${reached ? " reached" : ""}`,
       "aria-expanded": state.mode === "idle" ? "false" : "true",
+      "aria-busy": state.loading ? "true" : false,
       title: onCompare ? full : false,
-      onclick: () => state.mode === "idle" ? openSheet() : close(),
+      onclick: e => state.loading ? null : state.mode === "idle" ? openSheet(e) : close(),
     }, [el("span", { html: watch ? CHECK : BELL, style: "display:flex" }), el("span", {}, label)])
 
     const compare = onCompare && el("button", {

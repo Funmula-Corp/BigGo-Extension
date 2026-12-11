@@ -67,3 +67,107 @@ test("an API that allows anonymous use falls back to anonymous after a 403", asy
   assert.equal(res.asUser, false)
   assert.deepEqual(calls.map(c => c.auth), [`Bearer ${fakeJwt}`, ""])
 })
+
+test("an automatic request never opens a tab to refresh, and does not block the user's own requests", async () => {
+  const stale = `${b64({ alg: "none" })}.${b64({ exp: Math.floor(Date.now() / 1000) - 60 })}.x`
+  const getAll = chrome.cookies.getAll
+  const tabs = []
+  chrome.cookies.getAll = (query, done) => done([{ value: stale }])
+  chrome.tabs = { create(opts, done) { tabs.push(opts.url); done(undefined) }, remove() {} }
+  // 帳號中心有登入、login.php 也回了，但 cookie 還是舊的（Safari 不存背景請求寫回來的 cookie）
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url, auth: init.headers?.Authorization || "" })
+    return `${url}`.includes("get_token.php") ? new Response('"account-token"') : new Response("{}")
+  }
+  try {
+    const quiet = await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    assert.deepEqual(quiet, { status: 0, data: null, asUser: false })
+    assert.deepEqual(tabs, [], "no tab for an automatic request")
+    assert.ok(!calls.some(c => c.url === "https://api.example/x"), "not sent without a usable login")
+
+    // 自動的失敗了，不能害使用者自己操作的請求也不換新
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, read })
+    assert.equal(tabs.length, 1, "the user's own request still tries the tab")
+
+    // 自動的失敗過，這段時間內不再白打帳號中心
+    calls = []
+    siteAuth.resetRefreshCooldown()
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    calls = []
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    assert.deepEqual(calls, [], "automatic requests wait out the cooldown")
+  } finally {
+    chrome.cookies.getAll = getAll
+    delete chrome.tabs
+    siteAuth.resetRefreshCooldown()
+  }
+})
+
+test("a network blip during an automatic refresh does not hold off the next automatic one", async () => {
+  const stale = `${b64({ alg: "none" })}.${b64({ exp: Math.floor(Date.now() / 1000) - 60 })}.x`
+  const getAll = chrome.cookies.getAll
+  chrome.cookies.getAll = (query, done) => done([{ value: stale }])
+  let down = true
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url, auth: init.headers?.Authorization || "" })
+    if(`${url}`.includes("get_token.php")) {
+      if(down) throw new TypeError("network down")
+      return new Response('"account-token"')
+    }
+    return new Response("{}")
+  }
+  try {
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    down = false
+    calls = []
+    await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    assert.ok(calls.some(c => `${c.url}`.includes("get_token.php")), "the next automatic request tries again")
+  } finally {
+    chrome.cookies.getAll = getAll
+    siteAuth.resetRefreshCooldown()
+  }
+})
+
+test("the user's own request does not give up just because it joined an automatic refresh", async () => {
+  const stale = `${b64({ alg: "none" })}.${b64({ exp: Math.floor(Date.now() / 1000) - 60 })}.x`
+  const getAll = chrome.cookies.getAll
+  const tabs = []
+  chrome.cookies.getAll = (query, done) => done([{ value: stale }])
+  chrome.tabs = { create(opts, done) { tabs.push(opts.url); done(undefined) }, remove() {} }
+  // 帳號中心慢慢回：使用者的請求一定會搭上那次自動的換新
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url, auth: init.headers?.Authorization || "" })
+    if(`${url}`.includes("get_token.php")) {
+      await new Promise(r => setTimeout(r, 200))
+      return new Response('"account-token"')
+    }
+    return new Response("{}")
+  }
+  try {
+    const quiet = siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    await new Promise(r => setTimeout(r, 20))
+    const own = siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, read })
+    await Promise.all([quiet, own])
+    assert.equal(tabs.length, 1, "the user's own request still tries the tab after the automatic one failed")
+  } finally {
+    chrome.cookies.getAll = getAll
+    delete chrome.tabs
+    siteAuth.resetRefreshCooldown()
+  }
+})
+
+test("an API that needs login is not sent anonymously when the cookie API can't be read", async () => {
+  const getAll = chrome.cookies.getAll
+  chrome.cookies.getAll = (query, done) => {
+    chrome.runtime.lastError = { message: "no host permission" }
+    done(undefined)
+    chrome.runtime.lastError = undefined
+  }
+  try {
+    const result = await siteAuth.fetchAsUser("https://api.example/x", {}, { auth: "bearer", anonymous: false, interactive: false, read })
+    assert.deepEqual(result, { status: 0, data: null, asUser: false })
+    assert.ok(!calls.some(c => c.url === "https://api.example/x"), "not sent without the user's login")
+  } finally {
+    chrome.cookies.getAll = getAll
+  }
+})

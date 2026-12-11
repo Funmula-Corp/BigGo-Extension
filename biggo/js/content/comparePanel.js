@@ -12,6 +12,7 @@ import ContentReceiver from "../prototype/Receiver/content"
 import { send } from "./messenger"
 import { ga, emailLogin } from "./util"
 import { getNindexRegion, isSpecOf } from "../util.shared"
+import { historyPanelUrl } from "./historyPanel"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { getSiteList } from "@shared/sites"
 import { refineRequest, searchRequest, searchQuery, searchTarget, SEARCH_REGIONS } from "../libs/comparePresets"
@@ -245,15 +246,23 @@ function listen() {
     }
     reply({ ...(result || { error: true, items: [] }), search: { query: asked.query } })
   })
-  // 搜尋結果的歷史價格（跟以圖搜尋同一個視窗、同一個來源：背景頁的 image_search_history）。
-  // 只查搜尋結果列過的商品；規格只收那件商品底下的（id 的格式是「nindex-id-規格」），給了別的就當成失敗
-  rev.onMessage("compare_history", async (param, reply) => {
+  // 只收搜尋結果列過的商品；規格只收那件商品底下的（id 的格式是「nindex-id-規格」），給了別的就當成失敗
+  const historyParam = param => {
     const nindex = param?.nindex
     const id = param?.id == null ? "" : String(param.id)
     const known = typeof nindex === "string" && !!id && historyItems.has(`${nindex}\n${id}`)
     const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
-    const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
-    reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
+    return known && (spec === undefined || (isSpecOf(spec, nindex, id) && spec.length <= 300)) ? { nindex, id, spec } : null
+  }
+  // 搜尋結果點開規格選單時的規格清單（背景頁的 image_search_history，v2 要登入；一鍵比價本來就要登入）
+  rev.onMessage("compare_history", async (param, reply) => {
+    const valid = historyParam(param)
+    reply(valid ? await send("api", "image_search_history", valid) : null)
+  })
+  // 搜尋結果的歷史價格視窗（跟以圖搜尋同一個）：回 extension.biggo.com 歷史價格面板的網址（見 historyPanel.js）
+  rev.onMessage("compare_history_url", (param, reply) => {
+    const valid = historyParam(param)
+    reply(valid ? historyPanelUrl({ ...valid, days: param.days, price: param.price, currency: param.currency }) : null)
   })
   // 搜尋模式：使用者在面板上改搜別的關鍵字。只在搜尋模式收（popup 開過），地區不變；這裡記下新的關鍵字，
   // 之後的翻頁、AI 助理都只能用它，再叫面板換成這個搜尋（面板那邊會存快取、從第 1 頁開始）。
