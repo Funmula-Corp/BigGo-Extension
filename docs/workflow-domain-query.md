@@ -1,5 +1,11 @@
 # Domain 查詢
 
+### 支援市場
+
+`biggo/js/core/shared/regionDomain.js` 的 `list` 決定支援的市場。目前包含台灣、香港、日本、美國、泰國、新加坡、馬來西亞、印尼、菲律賓和越南。市場與介面語系分開處理。
+
+`npm run clean:sites`、背景同步和讀取舊快取時都會依 nindex 過濾站台。舊設定指定的市場若不再支援，外掛會改用自動偵測。偵測結果若也不支援，地區代碼為空字串，不啟用該地區的搜尋建議。
+
 ### getId — 入口
 
 Content script 透過 message passing 呼叫 background 的 `getId(url)` 來判斷使用者正在瀏覽的網站是否為已知電商。
@@ -42,14 +48,14 @@ domainLocalQuery(domain, url)
   ├─ hostname 在 regionMap 中？
   │    └─ YES：
   │         ├─ 取得 user region（th → thai 轉換）
-  │         ├─ regions[region] 存在 → return 該 nindex
-  │         └─ 不存在 → return 第一個 region 的 nindex
+  │         ├─ regions[region] 屬於支援市場 → return 該 nindex
+  │         └─ 否則取第一個支援市場的 nindex，找不到再查 domainMap
   │
   ├─ 讀 storage[DOMAIN_MAP]
   │    ├─ 有值且非空 → 使用 storage 的值
   │    └─ 無值或空{} → buildFallbackDomainMap().map
   │
-  ├─ hostname 在 domainMap 中？
+  ├─ hostname 在 domainMap 中且 nindex 屬於支援市場？
   │    └─ YES → return nindex
   │
   └─► getNindexFromECList(storage[EC_LIST], url, user region, 使用者地區的帶路徑網域前綴)

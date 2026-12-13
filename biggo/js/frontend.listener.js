@@ -82,6 +82,11 @@ rev.onMessage("compare_chat_event", data => {
   deliver("compare", data)
 })
 
+// 比價分段回傳中途的事件（先給相似商品、再給分組、每組判斷完），轉給面板。presets: true 讓面板跟 AI 助理的事件分開
+rev.onMessage("compare_presets_event", data => {
+  deliver("compare", { ...data, presets: true })
+})
+
 rev.onMessage("open_idle_cb", async ({nindex}) => {
   window[FN_KEY.BIGGO_IDLECB_GLOBAL_VAR_NAME] = {nindex}
   const src = await getFilePath("js/frontend/loader/idleCashback.rollup.js")

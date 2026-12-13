@@ -12,6 +12,7 @@
    */
   import { onMount, tick } from "svelte"
   import { post } from "@/prototype/Sender/content"
+  import { shortcutTitle } from "../../util"
   import { toPrice } from "../mlt/cheapest"
 
   // 沒有回覆（內容腳本失效）時 post 不會結束：逾時當成失敗，畫面才能顯示錯誤讓使用者重試
@@ -136,7 +137,7 @@
       {#if item.store.name}<span class="history-store-name">{item.store.name}</span>{/if}
       <span class="history-title" title={item.title}>{item.title}</span>
       <!-- 跟面板右上角同一個關閉圖示 -->
-      <button type="button" class="history-close" aria-label={text.close} title={text.close} onclick={onclose}>
+      <button type="button" class="history-close" aria-label={text.close} aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={onclose}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"></path></svg>
       </button>
     </div>
@@ -154,7 +155,7 @@
     </div>
     <div class="history-foot">
       {#if viewUrl}<a class="primary" href={viewUrl} target="_blank" rel="noopener">{text.history_view}</a>{/if}
-      <button type="button" class="secondary" onclick={onclose}>{text.close}</button>
+      <button type="button" class="secondary" aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={onclose}>{text.close}</button>
     </div>
   </div>
 </div>

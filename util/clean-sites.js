@@ -1,3 +1,4 @@
+import { isSupportedNindex } from "../biggo/js/core/shared/regionDomain.js"
 import { readFileSync, writeFileSync } from 'fs'
 
 const SITES_PATH = 'biggo/js/sites.json'
@@ -6,7 +7,7 @@ const cleaned = {}
 
 for (const nindex in sites) {
   const site = sites[nindex]
-  if (site.domain) {
+  if (isSupportedNindex(nindex) && site.domain) {
     cleaned[nindex] = { domain: site.domain }
   }
 }

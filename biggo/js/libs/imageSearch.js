@@ -1,4 +1,5 @@
 import { base64ToArrayBuffer, isImageSearchSupportFormat, isSpecOf, IMAGE_SEARCH_UPLOAD_URL, IMAGE_SEARCH_MAX_BYTES } from "../util.shared"
+import { isSupportedNindex, normalizeRegion } from "@shared/regionDomain"
 import { getRegion } from "@shared/region"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { fetchAsUser, fetchWithTimeout } from "./siteAuth"
@@ -185,7 +186,7 @@ export async function similar({ key, xywh, region, exclude } = {}) {
       m: "all",
       // 只要現在買得到的
       offline_filter: true,
-      region: region || await getRegion(),
+      region: normalizeRegion(region) || await getRegion(),
     }),
   })
 
@@ -196,7 +197,7 @@ export async function similar({ key, xywh, region, exclude } = {}) {
   // 同一件商品可能因為有好幾張相似的圖而出現不只一次；面板用 nindex + id 當 key，重複會讓清單壞掉
   const seen = new Set()
   const list = res.list
-    .filter(item => item && item.nindex && item.oid && !item.is_offline && !item.is_notfound)
+    .filter(item => isSupportedNindex(item?.nindex) && item.oid && !item.is_offline && !item.is_notfound)
     .filter(item => !(exclude && item.nindex === exclude.nindex && String(item.oid) === String(exclude.id)))
     .filter(item => {
       const key = `${item.nindex}\n${item.oid}`

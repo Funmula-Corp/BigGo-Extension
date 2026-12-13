@@ -46,6 +46,19 @@
  * 回應：{requestId, preset: <同上面的一組，條件換成新的>}；錯誤同上（error、status、login），preset 是 null。
  *   status：400 格式不對、401 沒登入、422 打的字不是這一組能用的條件（例如「改看 iPhone」）、
  *   502 照條件找不到（或全是不相關的）、503 LLM 或搜尋失敗
+ *
+ * 分段回傳：POST {COMPARE_API}/stream（streamUrl），請求跟上面一樣，回應是 SSE（streamComparePresets）。
+ * 整包算完要四、五秒，其中一半在等 LLM 認型號；分段之後 0.3 秒左右就有東西能先顯示。
+ * 每個事件的 data 是一行 JSON，裡面有 type 和 requestId：
+ *   start    {current, presets}                   相似商品回來了。presets 是 [] 或只有一組 same（相似商品裡標成同款的）；
+ *                                                 current 還沒有 model、spec，查不到目前商品時是 null
+ *   presets  {current, moreUrl?, presets, pending} 型號認出來、第一輪搜尋完成。商品都還沒有 match；
+ *                                                 pending 是之後會收到 preset 的那幾組的 id
+ *   preset   {id, preset}                         一組判斷完了，整組換掉；preset 是 null 代表這組拿掉。
+ *                                                 只會是 pending 裡的 id，每個 pending 的 id 在 done 之前都會有一個
+ *   done     {current, moreUrl?, presets}         結束，內容跟上面整包回傳的一樣（面板以這個為準）
+ *   error    {status, message}                    開始串流之後才失敗（401 是搜尋發現登入失效），之後沒有事件
+ * 快取命中時只有 done。開始串流之前的錯誤（415、400、401、502）是一般的 JSON，跟整包回傳的錯誤一樣。
  */
 /** 調整條件的網址：比價服務底下的 /refine */
 export function refineUrl(api) {
@@ -75,7 +88,7 @@ export function searchUrl(api) {
 
 export const SEARCH_SORTS = ["relevance", "price_asc", "price_desc"]
 /** 搜尋服務收的地區（外掛設定的地區代碼，泰國是 th）。其他的服務回 400，popup 照舊開 BigGo 搜尋頁 */
-export const SEARCH_REGIONS = ["tw", "th", "sg", "my", "ph", "hk", "id", "jp", "vn", "in", "au", "mx", "br", "us"]
+export { list as SEARCH_REGIONS } from "../core/shared/regionDomain.js"
 export const SEARCH_MAX_PAGE = 200
 export const MAX_QUERY = 200
 
@@ -135,6 +148,16 @@ export function searchRequest(msg, search) {
   return { q, region, page, sort, ...searchPrices(msg.minPrice, msg.maxPrice) }
 }
 
+/** 分段回傳的網址：比價服務底下的 /stream */
+export function streamUrl(api) {
+  return `${String(api).replace(/\/+$/, "")}/stream`
+}
+
+/** 內容腳本跟背景頁要分段回傳時開的 port（background.listener.js） */
+export const STREAM_PORT = "compare_presets"
+/** 分段回傳中途的事件（轉給面板的）；done、error 由 streamComparePresets 收成最後的結果，不轉 */
+export const PROGRESS_EVENTS = ["start", "presets", "preset"]
+
 const SLUG = /^[a-z0-9_]{1,40}$/
 const REQUEST_ID = /^[0-9a-f]{8,64}$/
 const MAX_INSTRUCTION = 100
@@ -186,38 +209,168 @@ export function refineRequest(msg) {
 /** 一鍵比價服務最多等多久（面板自己等 15 秒） */
 const FETCH_TIMEOUT_MS = 15000
 
+/** 失敗的結果：面板靠 error 和 status 分辨（見檔頭） */
+function failed(extra) {
+  return { error: true, current: null, presets: [], ...extra }
+}
+
+/**
+ * 讀服務回的 JSON（整包回傳，或分段回傳在開始串流之前的錯誤）。
+ * 401 是沒登入（login: true），服務自己回的 502 是認不出商品、什麼都找不到（empty: true，面板當成沒結果）
+ */
+async function readJson(res) {
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data || typeof data !== "object" || data.error) {
+    const text = key => data && typeof data[key] === "string" ? data[key] : ""
+    // 錯誤也帶 requestId：使用者回報時後端對得到 log
+    const requestId = text("requestId")
+    // 服務的回應一定是 JSON 而且帶 requestId。閘道在部署中、上游掛掉時回的 502 是純文字或 HTML，
+    // 那是服務出錯（面板給重試），不能當成「找不到」：同一件商品再開面板也不會重比
+    const empty = res.status === 502 && !!requestId
+    return failed({ status: res.status, message: text("message"), login: res.status === 401, ...(empty ? { empty } : {}), ...(requestId ? { requestId } : {}) })
+  }
+  return data
+}
+
+function postJson(url, body, signal, accept) {
+  return fetch(url, {
+    method: "POST",
+    mode: "cors",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...(accept ? { Accept: accept } : {}) },
+    body: JSON.stringify(body),
+    signal,
+  })
+}
+
 /**
  * 打一鍵比價服務（POST JSON）。身分靠 extension.biggo.com 的登入 cookie（BGEXT_SSID），瀏覽器自己帶。
  * 失敗都回 error 和 status：401 是沒登入（login: true），服務自己回的 502 是認不出商品、什麼都找不到（empty: true，面板當成沒結果），
  * 其他是服務出錯或連不上。
  * @param {string} url COMPARE_API
  * @param {{nindex: string, id: string, lang: string, page?: {url?: string, title?: string, image?: string}}} body
+ * @param {AbortSignal} [signal] 串流退回一般查詢時共用原本的取消訊號和逾時期限
  */
-export async function fetchComparePresets(url, body) {
-  const failed = extra => ({ error: true, current: null, presets: [], ...extra })
+export async function fetchComparePresets(url, body, signal) {
   try {
     await shareSessionCookie(url)
-    const res = await fetch(url, {
-      method: "POST",
-      mode: "cors",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    })
-    const data = await res.json().catch(() => null)
-    if (!res.ok || !data || typeof data !== "object" || data.error) {
-      const text = key => data && typeof data[key] === "string" ? data[key] : ""
-      // 錯誤也帶 requestId：使用者回報時後端對得到 log
-      const requestId = text("requestId")
-      // 服務的回應一定是 JSON 而且帶 requestId。閘道在部署中、上游掛掉時回的 502 是純文字或 HTML，
-      // 那是服務出錯（面板給重試），不能當成「找不到」：同一件商品再開面板也不會重比
-      const empty = res.status === 502 && !!requestId
-      return failed({ status: res.status, message: text("message"), login: res.status === 401, ...(empty ? { empty } : {}), ...(requestId ? { requestId } : {}) })
-    }
-    return data
+    if (signal?.aborted) return failed()
+    return await readJson(await postJson(url, body, signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS)))
   } catch (e) {
     return failed({ message: String(e && e.message || e) })
+  }
+}
+
+/**
+ * SSE 的 data 行一個一個交給 onEvent（只認 JSON 物件、有字串的 type）。服務每個事件的 data 都是一行
+ * @param {(event: {type: string}) => void} onEvent
+ */
+export function createEventParser(onEvent) {
+  let buffer = ""
+  const line = raw => {
+    const text = raw.replace(/\r$/, "")
+    if (!text.startsWith("data:")) return
+    let event
+    try {
+      event = JSON.parse(text.slice(5).trim())
+    } catch (e) {
+      return
+    }
+    if (event && typeof event === "object" && !Array.isArray(event) && typeof event.type === "string") onEvent(event)
+  }
+  return {
+    push(chunk) {
+      buffer += chunk
+      let i
+      while ((i = buffer.indexOf("\n")) >= 0) {
+        line(buffer.slice(0, i))
+        buffer = buffer.slice(i + 1)
+      }
+    },
+    end() {
+      if (buffer) line(buffer)
+      buffer = ""
+    },
+  }
+}
+
+/**
+ * 打一鍵比價服務的分段回傳（POST {COMPARE_API}/stream，SSE）。中途的事件（PROGRESS_EVENTS）一個一個交給 onProgress，
+ * 最後回的結果跟 fetchComparePresets 一樣（done 的內容，或 error、status、login、empty）。
+ *
+ * 串流端點不存在（404、405）或第一個事件前連線失敗，改請求整包結果，沿用原來的 15 秒期限。
+ * 收到事件之後才斷的不退回（服務那邊還在算，再打一次等於算兩次），當成失敗，面板留著已經顯示的。
+ * @param {string} api COMPARE_API
+ * @param {{nindex: string, id: string, lang: string, page?: {url?: string, title?: string, image?: string}}} body
+ * @param {(event: {type: string}) => void} onProgress
+ * @param {AbortSignal} [abort] 對方不要了（面板所在的分頁關了）
+ */
+export async function streamComparePresets(api, body, onProgress, abort) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  const onAbort = () => controller.abort()
+  if (abort) {
+    if (abort.aborted) controller.abort()
+    else abort.addEventListener("abort", onAbort)
+  }
+
+  let started = false
+  let result = null
+  try {
+    await shareSessionCookie(api)
+    if (controller.signal.aborted) return failed()
+    const res = await postJson(streamUrl(api), body, controller.signal, "text/event-stream")
+    if (res.status === 404 || res.status === 405) {
+      return await fetchComparePresets(api, body, controller.signal)
+    }
+    const sse = (res.headers.get("content-type") || "").toLowerCase().includes("text/event-stream")
+    if (!res.ok || !sse || !res.body) {
+      // 開始串流之前的錯誤，或回的是整包的 JSON：照整包回傳的讀法
+      return await readJson(res)
+    }
+
+    const parser = createEventParser(event => {
+      if (result) return
+      started = true
+      const { type, ...data } = event
+      if (type === "done") {
+        result = data
+      } else if (type === "error") {
+        const status = Number.isInteger(data.status) ? data.status : 0
+        result = failed({
+          status,
+          message: typeof data.message === "string" ? data.message : "",
+          login: status === 401,
+          ...(typeof data.requestId === "string" && data.requestId ? { requestId: data.requestId } : {}),
+        })
+      } else if (PROGRESS_EVENTS.includes(type)) {
+        onProgress(event)
+      }
+    })
+    const decoder = new TextDecoder()
+    const reader = res.body.getReader()
+    while (!result) {
+      const { done, value } = await reader.read()
+      if (done) break
+      parser.push(decoder.decode(value, { stream: true }))
+    }
+    if (!result) {
+      parser.push(decoder.decode())
+      parser.end()
+    } else {
+      reader.cancel().catch(() => {})
+    }
+    // 串流結束了卻沒有 done 也沒有 error
+    return result || failed({ message: "stream ended early" })
+  } catch (e) {
+    if (result) return result
+    if (!started && !controller.signal.aborted) {
+      return await fetchComparePresets(api, body, controller.signal)
+    }
+    return failed({ message: String(e && e.message || e) })
+  } finally {
+    clearTimeout(timer)
+    if (abort) abort.removeEventListener("abort", onAbort)
   }
 }
 

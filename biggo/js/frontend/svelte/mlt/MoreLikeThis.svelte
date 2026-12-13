@@ -1,4 +1,5 @@
 <script>
+  import { isSupportedNindex } from "@shared/regionDomain"
   import { getNindexRegion, chunk, isSafari as checkIsSafari } from "@/util.shared"
   import { send, post } from "@/prototype/Sender/content"
   import { ga } from "../../util"
@@ -198,7 +199,7 @@
     return {
       // 背景頁請求失敗會回 { error: true }；舊的背景頁失敗時不回應，收到的是 undefined
       error: !data || !!data.error,
-      items: data && data.found && data.more || [],
+      items: data?.found && Array.isArray(data.more) ? data.more.filter(item => isSupportedNindex(item?.nindex)) : [],
       // 目前商品（後端 opt=current 才有）；沒有類似商品時也可能有值
       current: data && data.current || null,
     }
