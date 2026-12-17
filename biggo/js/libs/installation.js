@@ -1,3 +1,5 @@
+import { welcomeUrl } from '../core/shared/welcome.js'
+
 const KEY = 'installation_conversion_v1'
 export const INSTALL_CONVERSION_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
@@ -22,11 +24,8 @@ export function createInstallationTracker(storage, allowedOrigin, now = Date.now
     },
     claim(sender) {
       return serialize(async () => {
-        let url
-        try { url = new URL(sender?.url) } catch { return null }
-        if(sender.frameId !== 0 || url.origin !== allowedOrigin
-          || !/^\/welcome(?:\.php)?\/?$/.test(url.pathname)
-          || url.searchParams.get('is_install') !== 'true') return null
+        const url = welcomeUrl(sender?.url, allowedOrigin)
+        if(sender?.frameId !== 0 || url?.searchParams.get('is_install') !== 'true') return null
         const record = await storage.getItem(KEY, null)
         // Old installations upgraded to this version have no record and must not
         // turn into new installs just because a welcome page is visited.

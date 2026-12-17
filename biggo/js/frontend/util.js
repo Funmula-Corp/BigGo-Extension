@@ -48,6 +48,10 @@ export async function i18n(key, param=[]) {
   return await sender.post("i18n", {key, param})
 }
 
+export function shortcutTitle(label, key) {
+  return label && key ? `${label} (${key})` : label
+}
+
 export function biggoR(nindex) {
   sender.send("biggo_r", {nindex})
 }

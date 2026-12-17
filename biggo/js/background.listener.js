@@ -1,3 +1,4 @@
+import { normalizeRegion } from "@shared/regionDomain"
 import * as Sync from "./libs/sync"
 import * as util from "./libs/util"
 import * as Cashback from "./libs/cashback"
@@ -7,7 +8,7 @@ import { syncToServer } from "./libs/config"
 import { markMoment as markReviewMoment } from "@shared/reviewPrompt"
 import { openReport } from "./libs/reportEntry"
 import * as PriceWatch from "./libs/priceWatch"
-import { fetchComparePresets, refineUrl, searchUrl } from "./libs/comparePresets"
+import { fetchComparePresets, refineUrl, searchUrl, streamComparePresets, STREAM_PORT as COMPARE_PRESETS_PORT } from "./libs/comparePresets"
 import { PORT_NAME as COMPARE_CHAT_PORT, streamChat } from "./libs/compareChatStream"
 import * as Config from "@shared/config"
 import * as Popup from "./libs/popup"
@@ -23,6 +24,14 @@ import { getId } from "@background/domain"
 import { installContextMenu } from "@background/contextMenu"
 import { getUnionMapFromList } from "@core/union"
 import installationTracker from './libs/installationTracker'
+import { getToolbarPinStatus, notifyToolbarPinChange } from "./libs/toolbarPin"
+
+// Firefox 的 browser 命名空間提供 Promise 介面。事件須同步註冊才能喚醒 MV3 背景程式。
+const toolbarApi = process.env.MANIFEST_VERSION === "3" ? chrome : globalThis.browser
+const toolbarAction = toolbarApi?.action ?? toolbarApi?.browserAction
+toolbarAction?.onUserSettingsChanged?.addListener(change => {
+  notifyToolbarPinChange(change, toolbarApi.tabs).catch(console.error)
+})
 
 const receiver = {}
 
@@ -55,6 +64,9 @@ receiver.util = (() => {
   return {
     claim_install_conversion(_, sender) {
       return installationTracker.claim(sender)
+    },
+    get_toolbar_pin_status(_, sender) {
+      return getToolbarPinStatus(sender, toolbarAction)
     },
     async resolve_true_nindex({nindex, url}) {
       return util.resolveTrueNindex(nindex, url)
@@ -144,7 +156,7 @@ receiver.util = (() => {
     },
     get_price_history({item, days, interactive}) {
       // interactive：使用者按了才查的（內容腳本確認過），換新登入時可以開分頁
-      return Sync.getPriceHistory(item, days, { interactive: interactive === true })
+      return Sync.getPriceHistory(item, days, { interactive: interactive === true }).catch(() => null)
     },
     get_last_login() {
       return Sync.getLastLoginList()
@@ -295,6 +307,7 @@ receiver.config = (() => {
 receiver.api = (() => {
   return {
     get_hotlist_store(region) {
+      region = normalizeRegion(region)
       const url = `https://${process.env.API_DOMAIN}/api/store.php?method=hot_store&region=${region||"us"}`
       return util.getJson(url)
     },
@@ -304,7 +317,7 @@ receiver.api = (() => {
     },
     get_product_model_list({nindex, id}) {
       const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/product.php?method=get_model_id&nindex=${nindex}&oid=${id}`
-      return util.getJson(url)
+      return util.getJson(url).catch(() => ({}))
     },
     // 降價通知（libs/priceWatch.js）。price_watch_set 會在這裡要求通知權限，
     // 所以它必須由使用者的點擊直接觸發，而且處理函式裡不能先 await 別的東西
@@ -356,13 +369,9 @@ receiver.api = (() => {
         .then(res => res.ok ? res.json() : { error: true })
         .catch(() => ({ error: true }))
     },
-    // 一鍵比價面板（frontend/svelte/compare）：幾組搜尋 preset，格式見 libs/comparePresets.js。
+    // 一鍵比價面板（frontend/svelte/compare）的 preset 是分段回傳，走 port（見下面的 COMPARE_PRESETS_PORT）。
+    // 一鍵比價面板的條件列：使用者拿掉條件或打字之後重搜這一組。內容腳本已經用 refineRequest 整理過欄位。
     // COMPARE_API 沒填時是正式站（util/vite-build.js）
-    async get_compare_presets({nindex, id, page}) {
-      const lang = chrome.i18n.getUILanguage()
-      return fetchComparePresets(process.env.COMPARE_API, {nindex, id, lang, page})
-    },
-    // 一鍵比價面板的條件列：使用者拿掉條件或打字之後重搜這一組。內容腳本已經用 refineRequest 整理過欄位
     async refine_compare_preset({nindex, id, page, refine}) {
       if(!refine) {
         return {error: true, current: null, presets: [], preset: null}
@@ -416,6 +425,46 @@ chrome.runtime.onConnect.addListener(port => {
     }
     started = true
     streamChat(port, body)
+  })
+})
+
+// 一鍵比價的分段回傳：先給相似商品、再給分組、最後補上判斷（格式見 libs/comparePresets.js），一樣用 port。
+// 中途的事件送 {event}，最後送 {result}（整包的結果，或 error、status、login、empty）然後關掉 port。
+// 內容腳本斷線（分頁關了）就不再讀；服務那邊照樣算完、寫進快取
+chrome.runtime.onConnect.addListener(port => {
+  if(port.name !== COMPARE_PRESETS_PORT || !port.sender || !port.sender.tab) {
+    return
+  }
+  let started = false
+  port.onMessage.addListener(async body => {
+    if(started || !body || typeof body.nindex !== "string" || typeof body.id !== "string") {
+      return
+    }
+    started = true
+    const controller = new AbortController()
+    let open = true
+    port.onDisconnect.addListener(() => {
+      open = false
+      controller.abort()
+    })
+    const post = message => {
+      if(!open) return
+      try {
+        port.postMessage(message)
+      } catch(e) {
+        open = false
+      }
+    }
+    const {nindex, id, page} = body
+    const lang = chrome.i18n.getUILanguage()
+    const result = await streamComparePresets(process.env.COMPARE_API, {nindex, id, lang, page}, event => post({event}), controller.signal)
+    post({result})
+    if(open) {
+      open = false
+      try {
+        port.disconnect()
+      } catch(e) {}
+    }
   })
 })
 

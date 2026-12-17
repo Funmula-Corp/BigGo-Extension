@@ -7,7 +7,7 @@ import EventBus from "./EventBus"
 import { getConfig } from "@shared/config"
 import { isLogin } from "@core/shared/user"
 import { getDragPricehistoryDays, setDragPricehistoryDays } from "@shared/status"
-import createPriceWatchBar from "./priceWatchBar"
+import createCompareBar, { BAR_HEIGHT } from "./compareBar"
 import comparePanel from "./comparePanel"
 
 // hover之後要跳出視窗的時間
@@ -38,7 +38,6 @@ let DEFAULT_POSITION_MAX_HEIGHT = 30
 const ROOT_DOM_ID = "_biggo_float_ph_wrap"
 
 let isSubscribe = false
-const SUBSCRIBE_BAR_ID = "_biggo_float_drag_subscribe"
 
 // 用來控制一開始的視窗是否要一直開著的flag
 let stillOpen = false
@@ -340,65 +339,12 @@ class Iframe {
   async init(nindex, pid, oid, defPrice, currency) {
     this.nindex = nindex
     this.oid = oid
-    this.pid = pid
-    this.requestedPid = pid
     this.wrap = this.getIframeWrap()
     this.iframe = await this.getIframe(nindex, pid, oid, defPrice, currency)
     this.wrap.append(this.iframe)
-    // 底部原本是「加入收藏」，改成「降價通知我」（設定通知時會一併加入收藏）。
-    // 把手不等歷史價格就建了，按下去時現價可能還沒查到：先查一次（loadData；interactive 是使用者真的按的）
-    const buildId = buildSeq
-    this.wrap.append(this.createWatchBar(pid, () => watchData(defPrice, currency),
-      interactive => loadHistory(buildId, nindex, pid, defPrice, interactive)))
-  }
-
-  createWatchBar(pid, getData, loadData = null) {
-    return createPriceWatchBar({
-      id: SUBSCRIBE_BAR_ID, nindex: this.nindex, pid, oid: this.oid, getData, loadData,
-      onSubscribed: () => setSubscribe(true),
-      // 一鍵比價只在認得出商品的頁面才有（content.bundle.js 的 comparePanel.setProduct）
-      onCompare: comparePanel.hasProduct() ? () => this.onCompare() : null,
-    })
-  }
-
-  /**
-   * 面板裡換了規格：降價通知是以規格為單位，底部那一列要換成新規格的商品編號與現價。
-   * 價格自己重抓，不直接用面板送來的數字。
-   * @param {string} pid 新規格的商品編號（含規格）
-   */
-  async switchModel(pid) {
-    if(!this.wrap) {
-      return
+    if(comparePanel.hasProduct()) {
+      this.wrap.append(createCompareBar(() => this.onCompare()))
     }
-
-    // 以最後一次要求的規格為準：快速切換 A→B→A 時，比較晚回來的 B 不能蓋掉 A；B、C 的回應順序顛倒時也一樣
-    this.requestedPid = pid
-    if(pid === this.pid) {
-      return
-    }
-
-    let history = await getHistoryInfo(this.nindex, pid, 90)
-    if(this.requestedPid !== pid) {
-      return
-    }
-
-    // 查不到（沒登入、登入過期，v2 要登入）也要換成新規格，降價通知才不會設在舊的規格上。
-    // 現價等按下去時再查（watchData 給 null，不能退回 cacheObj：那是原本那個規格的）
-    this.pid = pid
-    const load = async interactive => {
-      if(history) {
-        return
-      }
-      const data = await getHistoryInfo(this.nindex, pid, 90, interactive)
-      if(data && this.pid === pid) {
-        history = data
-      }
-    }
-    const old = this.wrap.querySelector(`#${SUBSCRIBE_BAR_ID}`)
-    const bar = this.createWatchBar(pid, () => watchData(0, "", history || null), load)
-    old ? old.replaceWith(bar) : this.wrap.append(bar)
-    // 收藏是整件商品（oid）的，換規格不影響；新的那一列要補上已收藏的標記
-    setSubscribe(isSubscribe)
   }
 
   bindEvent() {
@@ -449,6 +395,7 @@ class Iframe {
     iframe.frameBorder = "0"
     iframe.id = this.iframeId
     iframe.style.height = `${IFRAME_MAX_HEIGHT}px`
+    iframe.style.flexGrow = "1"
     iframe.style.width = "290px"
     iframe.style.overflow = "hidden"
     iframe.scrolling = "no"
@@ -506,28 +453,6 @@ class Iframe {
   }
 }
 
-/**
- * 降價通知要用的數字：現價、幣別符號、90 天最低價，history 是不是來自歷史價格。
- * 已登入時背景查到的 90 天價格歷史（cacheObj，見 loadHistory）；還沒查到、或沒有歷史的商品只有規格清單上的價格（沒有規格清單是 0）。
- */
-function watchData(defPrice, currency, history = cacheObj) {
-  const data = history
-  if(!data || !(+data.current_price > 0)) {
-    return {price: +defPrice || 0, symbol: currency || "", low: 0, history: false}
-  }
-
-  const since = Date.now() - 90 * 86400000
-  const points = Array.isArray(data.price_history) ? data.price_history : []
-  // 每個點的價格維持到下一個點，所以 90 天以前的最後一點也算在這 90 天內
-  const inRange = points.filter((p, i) => +p.y > 0 && (p.x >= since || !points[i + 1] || points[i + 1].x > since)).map(p => +p.y)
-  return {
-    price: +data.current_price,
-    symbol: data.symbol || "",
-    low: Math.min(+data.current_price, ...inRange),
-    history: true,
-  }
-}
-
 const VERDICT_TONES = ["good", "warn", "neutral"]
 /** 判讀卡（遠端頁面算的）把結論的短版送出來，顯示在收合的把手上 */
 function showVerdict(verdict) {
@@ -570,20 +495,10 @@ async function setSubscribe(type) {
     return
   }
 
-  const bar = document.getElementById(SUBSCRIBE_BAR_ID)
-  const barText = document.getElementById("__biggo_ph_subscribe_bar_text")
   const drag = document.getElementById("_biggo_drag_sub_wrap")
 
   if(drag) {
     drag.dataset.sub = !type ? 0 : 1
-  }
-
-  if(bar) {
-    bar.dataset.sub = !type ? 0 : 1
-  }
-
-  if(barText) {
-    barText.innerText = !type ? i18n("price_history_add_to_fav") : i18n("price_history_favorited")
   }
 
   isSubscribe = type
@@ -632,28 +547,19 @@ function showPriceDiff(data, nindex, defPrice) {
 
 /**
  * 已登入時在背景查 90 天的歷史價格（v2 要登入，見 libs/sync.js；沒登入或查不到時什麼都不做，把手維持持平）。
- * 拿到後補上把手的漲跌、降價通知那一列的現價和 90 天最低價（cacheObj）。同一個商品同時只查一次，查不到的下次再查
+ * 拿到後補上把手的漲跌（cacheObj）。同一個商品同時只查一次，查不到的下次再查
  * @param {number} buildId 發起時的 buildSeq；換過商品就作廢
- * @param {boolean} [interactive] 使用者按了才查的（降價通知那一列）：登入過期時可以開分頁換新（Safari）。
- *   正在查的那一次是自動的、而且沒查到，就再查一次
  * @returns {Promise<void>}
  */
-function loadHistory(buildId, nindex, pid, defPrice, interactive = false) {
+function loadHistory(buildId, nindex, pid, defPrice) {
   if(buildId !== buildSeq) {
     return Promise.resolve()
   }
   if(historyLoad && historyLoad.buildId === buildId) {
-    if(!interactive || historyLoad.interactive) {
-      return historyLoad.promise
-    }
-    return historyLoad.promise.then(() => {
-      if(!cacheObj && buildId === buildSeq) {
-        return loadHistory(buildId, nindex, pid, defPrice, true)
-      }
-    })
+    return historyLoad.promise
   }
 
-  const promise = getHistoryInfo(nindex, pid, 90, interactive).then(history => {
+  const promise = getHistoryInfo(nindex, pid, 90).then(history => {
     if(buildId !== buildSeq) {
       return
     }
@@ -676,7 +582,7 @@ function loadHistory(buildId, nindex, pid, defPrice, interactive = false) {
       historyLoad = null
     }
   })
-  historyLoad = {buildId, promise, interactive}
+  historyLoad = {buildId, promise}
   return promise
 }
 
@@ -719,8 +625,6 @@ async function getHistoryInfo(nindex, pid, day, interactive = false) {
 // 面板（iframe）的高度：預設 520，螢幕矮時縮小，最矮 400（以前固定的高度）
 const IFRAME_MAX_HEIGHT = 520
 const IFRAME_MIN_HEIGHT = 400
-// 底部「降價通知我」那一列
-const BAR_HEIGHT = 38
 // 面板開在把手下方時，面板頂端離把手頂端的距離；開在上方時面板底端離把手頂端的距離
 const GAP_BELOW = 60
 const GAP_ABOVE = 7
@@ -918,7 +822,6 @@ function bindInternalEvent(iframeObj) {
     }
 
     ga("price_history", "model_switch", iframeObj.nindex || "")
-    iframeObj.switchModel(id).catch(console.error)
   })
 }
 
@@ -936,6 +839,7 @@ async function getModleList(nindex, id) {
  * @returns {Promise}
  */
 async function processDragIframe(data, nindex, pid, oid, defPrice, currency, config) {
+  const buildId = buildSeq
   // 取得包裝iframe的dom
   const dom = document.getElementById(ROOT_DOM_ID)
 
@@ -979,6 +883,7 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
       anime.loadingImg()
     }
     dragObj.hoverEnties = setTimeout(() => {
+      if(buildId !== buildSeq) return
       anime.loadedImg()
       onHover(iframeObj, dragObj)
     }, HOVER_TIME)
@@ -1005,6 +910,7 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
   const mode = config.default
   if(mode === "15sec" || mode === "def-full") {
     setTimeout(() => {
+      if(buildId !== buildSeq) return
       iframeObj.show(calcIframeHeight(dragObj.dom.offsetTop))
       stillOpen = true
     }, 0)
@@ -1016,6 +922,7 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
   document.querySelector(".___biggo_sub_tip").textContent = i18n("price_history_sub_tip")
 
   setTimeout(() => {
+    if(buildId !== buildSeq) return
     anime.width = document.getElementById("_biggo_diff_price").clientWidth
     if(mode === "15sec") {
       anime.time = 17000
@@ -1056,19 +963,22 @@ export function cheapestModelId(modelList) {
  * @returns {Promise<boolean|null>}
  */
 export async function build(nindex, pid) {
+  // 在第一次等待前就記下這次建置，避免舊規格查詢晚回來時覆蓋新商品。
+  const buildId = ++buildSeq
   const config = await getConfig()
-  if(!config.pageFeature.priceHistory) {
+  if(buildId !== buildSeq || !config.pageFeature.priceHistory) {
     return false
   }
 
   /** @type {Record<string, {price: number, currency: string}>} */
   const modelList = await getModleList(nindex, pid)
+  if(buildId !== buildSeq) return false
   // 這兩個選項都是防止資料是空的
   let defPrice = 0
   let currency = ""
   const oid = pid
 
-  if(typeof modelList === "object" && Object.keys(modelList).length > 0) {
+  if(modelList && typeof modelList === "object" && Object.keys(modelList).length > 0) {
     const modelId = cheapestModelId(modelList)
     pid = `${pid}-${modelId}`
     defPrice = +modelList[modelId].price
@@ -1078,17 +988,22 @@ export async function build(nindex, pid) {
   // 不等歷史價格，把手先用持平建起來；面板（iframe）自己查資料。
   // 以前外掛自己查不到歷史價格（而且沒有規格清單）就不建把手。歷史價格改成要登入或在網頁裡解題（v2，見 libs/sync.js）之後，
   // 外掛只有登入時查得到，照舊的做法沒登入的人會整個看不到把手。
-  // 已登入時另外在背景查（loadHistory），拿到後補上把手的漲跌、降價通知那一列的現價和 90 天最低價
-  const buildId = ++buildSeq
+  // 已登入時另外在背景查（loadHistory），拿到後補上把手的漲跌
   cacheObj = null
   historyLoad = null
 
   injectStyle("dragIframe.css")
   const dom = await getTemplateDom("drag_price_history.html")
+  if(buildId !== buildSeq) return false
   document.body.append(dom)
 
-  const initSub = async () => setSubscribe(await msg.post("api", "is_subscribe", {nindex, id: oid}))
-  if(await isLogin()) {
+  const initSub = async () => {
+    const subscribed = await msg.post("api", "is_subscribe", {nindex, id: oid})
+    if(buildId === buildSeq) await setSubscribe(subscribed)
+  }
+  const loggedIn = await isLogin()
+  if(buildId !== buildSeq) return false
+  if(loggedIn) {
     loadHistory(buildId, nindex, pid, defPrice)
     await initSub()
   } else {
@@ -1102,6 +1017,7 @@ export async function build(nindex, pid) {
 
   return new Promise(resolve => {
     setTimeout(() => {
+      if(buildId !== buildSeq) return resolve(false)
       // 歷史價格比這裡早回來的話（很少見）直接用
       resolve(processDragIframe(cacheObj, nindex, pid, oid, defPrice, currency, config.dragPriceHistory))
     }, 0)
@@ -1117,6 +1033,10 @@ export async function remove() {
   cacheObj = null
   // 上一個商品還沒回來的歷史價格作廢
   buildSeq++
+  clearTimeout(timeout15Obj)
+  clearTimeout(timeoutBlur)
+  clearTimeout(timeoutLoaded)
+  stillOpen = false
   historyLoad = null
 
   const dom = document.getElementById(ROOT_DOM_ID)

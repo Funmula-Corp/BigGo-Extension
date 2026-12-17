@@ -78,7 +78,7 @@ getNindex(currentUrl)
             ├─ getProduct() → 驗證是否為商品頁
             ├─ comparePanel.setProduct() → 記下目前商品，價格歷史面板底部的「一鍵比價」用
             ├─ mltIframe.build() → FrontendSender.send("open_mlt")
-            └─ dragIframe.build() → 建立價格歷史 iframe + 拖拽功能（面板底部是「一鍵比價」和「降價通知我」）
+            └─ dragIframe.build() → 建立價格歷史 iframe + 拖拽功能（面板底部只顯示「一鍵比價」）
 ```
 
 ---
@@ -150,15 +150,17 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `get` | `tabId` | 取得目前 tab ID |
 | `sync` | `sites` | 同步 sites 資料 |
 | `sync` | `eclist` | 同步 ECList |
-| `sync` | `region` | 同步地區 |
+| `sync` | `region` | 同步地區，泰國回傳 `th`，未支援的地區回傳空字串 |
 | `util` | `get_product` | 驗證商品頁面 |
-| `util` | `get_price_history` | 取得價格歷史（`{item, days, interactive?}`；歷史價格 API v2，帶使用者的 BigGo 登入，沒登入、查不到都回 `null`）。`interactive: true` 只給使用者真的按了才查的（降價通知那一列，`event.isTrusted`）：登入過期時可以開分頁換新；其他的不開 |
+| `util` | `get_price_history` | 取得價格歷史（`{item, days, interactive?}`；歷史價格 API v2，帶使用者的 BigGo 登入，沒登入、查不到都回 `null`）。`interactive: true` 只給使用者真的按了才查的（`event.isTrusted`）：登入過期時可以開分頁換新；其他的不開 |
+| `api` | `get_product_model_list` | 取得商品規格，請求失敗回空物件 |
+| `util` | `get_toolbar_pin_status` | 只接受頂層歡迎頁，查詢購物幫手圖示是否釘選在工具列 |
 | `util` | `resolve_true_nindex` | 解析真實 nindex |
 | `util` | `ga` | 發送 GA 事件 |
 | `util` | `create_tab` | 開新分頁 |
 | `api` | `get_mlt` | 取得 MLT 推薦 |
-| `api` | `get_compare_presets` | 一鍵比價面板的搜尋 preset（格式見 `libs/comparePresets.js`；打 `COMPARE_API`，沒填就是正式站） |
 | `api` | `refine_compare_preset` | 一鍵比價面板的條件列：照使用者拿掉的條件和打的字重搜一組（`{COMPARE_API}/refine`） |
+| port `compare_presets` | （`chrome.runtime.connect`） | 一鍵比價面板的搜尋 preset，分段回傳：送 `{nindex, id, page}`，背景頁打 `{COMPARE_API}/stream`（SSE），中途的事件送 `{event}`、最後送 `{result}`（`libs/comparePresets.js` 的 `streamComparePresets`；端點不存在或第一個事件前連線失敗時，改用 `COMPARE_API` 取得整包結果，沿用同一個取消訊號與 15 秒期限） |
 | `api` | `search_compare` | 一鍵比價面板的搜尋模式：一般搜尋的某一頁（`{COMPARE_API}/search`，body 是 `searchRequest` 整理過的 `{q, region, page, sort, minPrice?, maxPrice?}`，背景頁補 `lang`） |
 | port `compare_chat` | （`chrome.runtime.connect`） | 一鍵比價面板的 AI 助理：送一則訊息，背景頁用主站的 BG_AT 打 sparrowhawk，SSE 事件從 port 一個一個送回來（`libs/compareChatStream.js`；打哪個網址見 `libs/compareChat.js` 的 `chatUrl`，地區用 `context.current.nindex`，搜尋模式用 `context.search.region`） |
 | `api` | `get_store_desc` | 取得商店描述 |
@@ -168,6 +170,22 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `config` | `set_drag_config` | 儲存價格歷史面板的位置與預設顯示方式（`15sec`／`def-full`／`def-min`） |
 | `config` | `set_config_from_server` | 設定頁（member/account）送來的整份設定，只把有變的開關記到 GA |
 | `pop` | `update_icon` | 更新 icon |
+
+### 歡迎頁的工具列釘選狀態
+
+歡迎頁走 `iframe/biggo.internal.listener.js` 和 `client/handle.js` 的網站訊息通道。先監聽同一視窗、同一來源的 `message`，再送：
+
+```js
+window.postMessage({source: "_biggo_", type: "get_toolbar_pin_status"}, location.origin)
+```
+
+回覆為 `{type: "get_toolbar_pin_status_reply", msg: {isOnToolbar: true}}`。只有 `isOnToolbar === true` 才隱藏釘選提醒。
+`false` 表示未釘選，`null` 表示瀏覽器不支援或查詢失敗。舊外掛不會回覆，逾時也沿用原本的顯示規則。
+
+背景程式以瀏覽器提供的 `sender` 驗證來源，僅允許 `https://extension.biggo.com` 的頂層 `/welcome` 或 `/welcome.php`（可有尾斜線）。
+可重複查詢，不需要 `is_install=true`，也不會消耗安裝轉換。支援 `onUserSettingsChanged` 的瀏覽器在釘選變更時，
+背景程式會送 `{type: "toolbar_pin_changed", isOnToolbar}` 到歡迎頁的頂層 content script，再以同一回覆格式通知網頁。
+網頁可持續監聽，並在重新取得焦點時補查，以涵蓋沒有變更事件的瀏覽器。
 
 ---
 
@@ -184,6 +202,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `open_compare` | 開一鍵比價面板（價格歷史面板底部的「一鍵比價」，`content/comparePanel.js`）。`{product, page, store, chat}`；搜尋模式是 `{search: {query, region}, chat}`，沒有 `product`；面板上換關鍵字多帶 `update: true`，面板關著就不理 |
 | `close_compare` | 關一鍵比價面板（SPA 換商品時；搜尋模式不關） |
 | `compare_login_done` | 登入同步完成（`login_synced`）：比價面板停在「需要登入」時重新比價；條件重搜要登入的，還停在同一組就再送一次 |
+| `compare_presets_event` | 一鍵比價分段回傳中途的事件（`{turn, product, event}`：先給相似商品、再給分組、每組判斷完），內容腳本從 port 收到就轉給面板 |
 | `compare_chat_event` | AI 助理這一輪的事件（`{turn, event}`），內容腳本從 port 收到就轉給面板 |
 
 ### Frontend → Content（content.listener.js）
@@ -199,7 +218,7 @@ chrome.runtime.sendMessage({ name, type, msg }, callback)
 | `set_mlt_close` / `set_mlt_open` | 設定 MLT 摺疊 |
 | `ga` | GA 事件 |
 | `mlt_ready` | MLT 元件就緒 |
-| `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`），搜尋模式時不回。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送 |
+| `compare_presets` | 一鍵比價面板要 preset；只回目前這一頁的商品（`content/comparePanel.js`），搜尋模式時不回。同一件商品兩次之間至少隔 1.5 秒，太快的等到時間到再送。面板用 `turn` 辨識這次比價，完整結果由回覆取得，中途的事件另用 `compare_presets_event` 傳送。若已有可看的分組但串流中斷，保留部分結果並提供重試，不存入快取，重開面板會重新查詢 |
 | `compare_refine` | 一鍵比價面板的條件列重搜一組；欄位先用 `refineRequest` 整理過、限制長度。節流同 `compare_presets`，搜尋模式時不回 |
 | `compare_search` | 搜尋模式的面板要某一頁（`{page, sort, minPrice?, maxPrice?, query?}`）。關鍵字和地區用內容腳本記的（popup 送來的，或 `compare_search_query` 換過的），面板每次要頁都指定不了。面板在看 AI 那一組時帶 `query`：只收 AI 助理在這一頁搜過的關鍵字（內容腳本從 `compare_chat` 的 `products` 事件記下的，最近 200 個；`searchTarget`），別的回錯誤，地區不變。同一個搜尋同時只跑一頁（別的頁還在跑就回 `{error, busy}`，面板等一下再要；面板在等的期間又換了條件，舊的那次就不再要），兩次之間至少隔 0.5 秒。回覆帶 `search: {query}`，面板收到別的關鍵字的（剛換關鍵字時）就丟掉 |
 | `compare_search_query` | 搜尋模式的面板上改搜別的關鍵字（`{query}`）。只在搜尋模式收，關鍵字用 `searchQuery` 整理，地區不變。內容腳本記下新的關鍵字（之後的 `compare_search`、`compare_chat` 只能用它），再送 `open_compare {search, update: true}` 叫面板換成這個搜尋。面板關著就不理：網頁上的腳本也能送這則訊息，不能讓它把使用者關掉的面板打開。翻頁的節流是每個關鍵字分開算的，所以換關鍵字另外限制：兩次之間至少隔 1 秒，太快的等到時間到，只換成最後一次的 |
@@ -249,9 +268,10 @@ Content script 監聽 SPA 路由變化，重新執行頁面功能：
 
 ```
 SPA.listen(callback)
-  └─ 偵測 URL 變化（pushState / popState / hashChange）
-       └─ callback()
-            └─ 重新執行 buildPageFeature()
+  └─ pushState 成功或收到 popstate，保留網頁的 onpopstate
+       └─ onPageChange()
+            ├─ 立即清除舊商品及把手，舊查詢即使較晚回覆也不能更新目前商品
+            └─ 最後一次換頁 300 毫秒後執行 buildPageFeature()，只由最新一次判斷是否關閉面板
 ```
 
 ---

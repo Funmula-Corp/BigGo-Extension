@@ -1,4 +1,5 @@
 import { isUrl, getNindexRegion } from "@/util.shared"
+import { filterSiteMap, isSupportedNindex } from "@shared/regionDomain"
 import { getRegion } from "@shared/region"
 import storage, { STORAGE_KEY_DOMAIN_MAP, STORAGE_KEY_DOMAIN_REGION_MAP, STORAGE_KEY_EC_LIST } from "@shared/storage"
 import { getNindexFromECList, getOwnLocalePrefixes } from "@shared/eclist"
@@ -29,14 +30,12 @@ export async function domainLocalQuery(domain, url) {
     if (region === "th") {
       region = "thai"
     }
-    if (regions[region]) {
+    if (isSupportedNindex(regions[region])) {
       return regions[region]
     }
-    // 沒有匹配的地區，取第一個
-    const keys = Object.keys(regions)
-    if (keys.length > 0) {
-      return regions[keys[0]]
-    }
+    // 舊版快取中可能還有已移除的市場。
+    const fallback = Object.values(regions).find(isSupportedNindex)
+    if (fallback) return fallback
   }
 
   let domainMap = await storage.getItem(STORAGE_KEY_DOMAIN_MAP, () => buildFallbackDomainMap().map)
@@ -44,7 +43,7 @@ export async function domainLocalQuery(domain, url) {
     domainMap = buildFallbackDomainMap().map
   }
   const nindex = domainMap[hostname]
-  if (nindex) {
+  if (isSupportedNindex(nindex)) {
     return nindex
   }
 
@@ -60,7 +59,7 @@ export async function domainLocalQuery(domain, url) {
     ...Object.keys(domainMap).filter(key => getNindexRegion(domainMap[key]) === region),
     ...Object.keys(regionMap).filter(key => regionMap[key] && regionMap[key][region]),
   ]
-  return getNindexFromECList(await storage.getItem(STORAGE_KEY_EC_LIST, {}), url, region, getOwnLocalePrefixes(ownDomains))
+  return getNindexFromECList(filterSiteMap(await storage.getItem(STORAGE_KEY_EC_LIST, {})), url, region, getOwnLocalePrefixes(ownDomains))
 }
 
 export async function getId(url) {

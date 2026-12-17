@@ -9,16 +9,12 @@ export const list = [
   "id_bid_shopeeid",
   "ph_bid_shopeeph",
   "vn_bid_shopeevn",
-  "mx_bid_shopeemx",
-  "in_bid_shopeein",
-  "br_bid_shopeebr",
   "vn_mall_shopeemall",
   "sg_mall_shopeemall",
   "my_mall_shopeemall",
   "ph_mall_shopeemall",
   "id_mall_shopeemall",
   "thai_mall_shopeemall",
-  "br_mall_shopeemall",
   "thai_pec_watsons",
   "id_ec_watsons",
   "sg_ec_watsons",
@@ -32,7 +28,6 @@ export const list = [
   "sg_ec_dokodemo",
   "hk_ec_dokodemo",
   "thai_ec_dokodemo",
-  "mx_ec_liverpool"
 ]
 
 /**
@@ -50,23 +45,9 @@ export function set() {
  * @param {Function} cb
  */
 export function listen(cb) {
-  let lock = false
-
   window.addEventListener("message", e => {
-    if(!e.data) {
-      return
-    }
-
-    if(typeof(e.data) === "string" && e.data === constant.HISTORY_CHANGE_EVENT) {
-      if(lock) {
-        return
-      }
-
-      lock = true
-      setTimeout(() => {
-        cb()
-        lock = false
-      }, 200)
+    if(e.source === window && e.data === constant.HISTORY_CHANGE_EVENT) {
+      cb()
     }
   })
 }
