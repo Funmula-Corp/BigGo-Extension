@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fetchComparePresets, refineRequest, refineUrl, searchUrl, searchQuery, searchRequest, searchPrices, searchTarget} from '../biggo/js/libs/comparePresets.js'
+import {fetchComparePresets, refineRequest, refineUrl, searchUrl, searchQuery, searchRequest, searchPrices, searchTarget, streamComparePresets, streamUrl} from '../biggo/js/libs/comparePresets.js'
 
 // 一鍵比價服務（extension-web 的 /api/llm/compare）。網址不是 localhost，不會碰到 chrome.cookies
 const API = 'https://compare.example.test/api/llm/compare'
@@ -161,5 +161,208 @@ test('search: 401 asks for login, empty is a normal 200', async () => {
     assert.equal(data.error, undefined)
     assert.equal(calls[0].url, `${API}/search`)
     assert.equal(JSON.parse(calls[0].init.body).page, 1)
+  })
+})
+
+// 分段回傳（POST {COMPARE_API}/stream，SSE）
+const sse = events => new Response(events.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+/** 每個網址各回什麼；回傳打過哪些網址 */
+function withRoutes(routes, run) {
+  const original = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    const respond = routes[url]
+    if (!respond) throw new TypeError('fetch failed')
+    return respond(init)
+  }
+  return run(calls).finally(() => { globalThis.fetch = original })
+}
+const BODY = { nindex: 'tw_ec_x', id: '1', lang: 'zh-TW', page: { title: 't' } }
+const DONE = { type: 'done', requestId: 'a1b2c3d4e5f60718', current: { price: 100, symbol: '$', title: 't' }, presets: [{ id: 'llm_a', label: 'A', items: [{ nindex: 'tw_ec_y', id: '2' }] }] }
+
+test('stream url: /stream under the compare service', () => {
+  assert.equal(streamUrl('https://x.test/api/llm/compare'), 'https://x.test/api/llm/compare/stream')
+  assert.equal(streamUrl('https://x.test/api/llm/compare/'), 'https://x.test/api/llm/compare/stream')
+})
+
+test('stream: progress events go to the callback in order, done becomes the result without its type', () =>
+  withRoutes({
+    [`${API}/stream`]: () => sse([
+      { type: 'start', requestId: 'a1b2c3d4e5f60718', current: { price: 100 }, presets: [] },
+      { type: 'presets', requestId: 'a1b2c3d4e5f60718', current: { price: 100, model: 'M' }, presets: DONE.presets, pending: ['llm_a'] },
+      { type: 'preset', requestId: 'a1b2c3d4e5f60718', id: 'llm_a', preset: DONE.presets[0] },
+      DONE,
+    ]),
+  }, async calls => {
+    const seen = []
+    const data = await streamComparePresets(API, BODY, e => seen.push(e.type))
+    assert.deepEqual(seen, ['start', 'presets', 'preset'])
+    assert.deepEqual(data, { requestId: DONE.requestId, current: DONE.current, presets: DONE.presets })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].init.headers.Accept, 'text/event-stream')
+    assert.deepEqual(JSON.parse(calls[0].init.body), BODY)
+  }))
+
+test('stream: events split across chunks and unknown event types are handled', () =>
+  withRoutes({
+    [`${API}/stream`]: () => {
+      const text = `event: start\ndata: ${JSON.stringify({ type: 'start', current: null, presets: [] })}\n\nevent: later\ndata: {"type":"later"}\n\n: keep-alive\n\nevent: done\ndata: ${JSON.stringify(DONE)}\n\n`
+      const bytes = new TextEncoder().encode(text)
+      // 切在多位元組字元、事件中間都不能壞
+      const stream = new ReadableStream({
+        start(controller) {
+          for (let i = 0; i < bytes.length; i += 7) controller.enqueue(bytes.slice(i, i + 7))
+          controller.close()
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } })
+    },
+  }, async () => {
+    const seen = []
+    const data = await streamComparePresets(API, BODY, e => seen.push(e.type))
+    assert.deepEqual(seen, ['start'])
+    assert.equal(data.requestId, DONE.requestId)
+  }))
+
+test('stream: an error event after the stream started is a failure, 401 asks for login', () =>
+  withRoutes({
+    [`${API}/stream`]: () => sse([
+      { type: 'start', requestId: '00ff00ff00ff00ff', current: null, presets: [] },
+      { type: 'error', requestId: '00ff00ff00ff00ff', status: 401, message: 'login required' },
+      DONE,
+    ]),
+  }, async calls => {
+    const data = await streamComparePresets(API, BODY, () => {})
+    assert.equal(data.error, true)
+    assert.equal(data.login, true)
+    assert.equal(data.status, 401)
+    assert.equal(data.requestId, '00ff00ff00ff00ff')
+    assert.deepEqual(data.presets, [])
+    assert.equal(calls.length, 1)
+  }))
+
+test('stream: errors before the stream starts are plain JSON, read like the one-shot endpoint', () =>
+  withRoutes({
+    [`${API}/stream`]: () => jsonResponse(502, { requestId: '1234567890abcdef', error: true, message: 'cannot identify product', current: null, presets: [] }),
+  }, async calls => {
+    const data = await streamComparePresets(API, BODY, () => {})
+    assert.equal(data.error, true)
+    assert.equal(data.empty, true)
+    assert.equal(data.login, false)
+    assert.equal(calls.length, 1)
+  }))
+
+test('stream: a service without the endpoint (404) falls back to the one-shot endpoint', () =>
+  withRoutes({
+    [`${API}/stream`]: () => new Response('not found', { status: 404 }),
+    [API]: () => jsonResponse(200, { requestId: DONE.requestId, current: DONE.current, presets: DONE.presets }),
+  }, async calls => {
+    const seen = []
+    const data = await streamComparePresets(API, BODY, e => seen.push(e.type))
+    assert.deepEqual(seen, [])
+    assert.deepEqual(data.presets, DONE.presets)
+    assert.deepEqual(calls.map(c => c.url), [`${API}/stream`, API])
+  }))
+
+test('stream: a connection failure before any event falls back to the one-shot endpoint', () =>
+  withRoutes({
+    [API]: () => jsonResponse(200, { requestId: DONE.requestId, current: null, presets: [] }),
+  }, async calls => {
+    const data = await streamComparePresets(API, BODY, () => {})
+    assert.equal(data.requestId, DONE.requestId)
+    assert.deepEqual(calls.map(c => c.url), [`${API}/stream`, API])
+  }))
+
+test('stream: a stream that ends without done is a failure and is not retried', () =>
+  withRoutes({
+    [`${API}/stream`]: () => sse([{ type: 'start', current: null, presets: [] }]),
+    [API]: () => jsonResponse(200, { current: null, presets: [] }),
+  }, async calls => {
+    const data = await streamComparePresets(API, BODY, () => {})
+    assert.equal(data.error, true)
+    assert.equal(data.login, undefined)
+    assert.equal(calls.length, 1)
+  }))
+
+test('stream: a stream that breaks after an event is a failure and is not retried', () =>
+  withRoutes({
+    [`${API}/stream`]: () => {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`event: start\ndata: ${JSON.stringify({ type: 'start', current: null, presets: [] })}\n\n`))
+        },
+        pull(controller) {
+          controller.error(new TypeError('network error'))
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    },
+    [API]: () => jsonResponse(200, { current: null, presets: [] }),
+  }, async calls => {
+    const seen = []
+    const data = await streamComparePresets(API, BODY, e => seen.push(e.type))
+    assert.deepEqual(seen, ['start'])
+    assert.equal(data.error, true)
+    assert.equal(calls.length, 1)
+  }))
+
+test('stream: the caller giving up aborts the request and does not fall back', () =>
+  withRoutes({
+    [API]: () => jsonResponse(200, { current: null, presets: [] }),
+  }, async calls => {
+    const original = globalThis.fetch
+    const controller = new AbortController()
+    globalThis.fetch = (url, init) => {
+      calls.push({ url, init })
+      return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    }
+    try {
+      const pending = streamComparePresets(API, BODY, () => {}, controller.signal)
+      await new Promise(resolve => setTimeout(resolve, 10))
+      controller.abort()
+      const data = await pending
+      assert.equal(data.error, true)
+      assert.deepEqual(calls.map(c => c.url), [`${API}/stream`])
+    } finally {
+      globalThis.fetch = original
+    }
+  }))
+
+for (const status of [404, 405, null]) {
+  test(`串流${status || "連線失敗"}後的備援請求沿用剩餘時間，關閉分頁會一併取消`, async () => {
+    const caller = new AbortController()
+    await withRoutes({
+      [`${API}/stream`]: () => {
+        if (!status) throw new TypeError("network error")
+        return new Response(null, {status})
+      },
+      [API]: ({signal}) => {
+        caller.abort()
+        if (signal.aborted) throw new DOMException("aborted", "AbortError")
+        return jsonResponse(200, DONE)
+      },
+    }, async calls => {
+      const data = await streamComparePresets(API, BODY, () => {}, caller.signal)
+      assert.deepEqual(calls.map(c => c.url), [`${API}/stream`, API])
+      assert.equal(calls[0].init.signal, calls[1].init.signal)
+      assert.equal(calls[1].init.signal.aborted, true)
+      assert.equal(data.error, true)
+    })
+  })
+}
+
+test("串流端點回覆時已取消，不再發出備援請求", async () => {
+  const caller = new AbortController()
+  await withRoutes({
+    [`${API}/stream`]: () => {
+      caller.abort()
+      return new Response(null, {status: 404})
+    },
+    [API]: () => jsonResponse(200, DONE),
+  }, async calls => {
+    const data = await streamComparePresets(API, BODY, () => {}, caller.signal)
+    assert.equal(data.error, true)
+    assert.equal(calls.length, 1)
   })
 })

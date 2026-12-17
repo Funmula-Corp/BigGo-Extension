@@ -3,12 +3,20 @@ import { before, after, beforeEach, test } from "node:test"
 import { resolve } from "node:path"
 import { createServer } from "vite"
 
-let server, imageSearch, body
+// 假的 JWT（只有到期時間，沒有簽章）：歷史價格（v2）要帶使用者的登入，siteAuth 看它還沒過期就直接帶
+const b64 = value => Buffer.from(JSON.stringify(value)).toString("base64url")
+const fakeJwt = `${b64({ alg: "none" })}.${b64({ exp: Math.floor(Date.now() / 1000) + 3600 })}.x`
+
+let server, imageSearch, body, loggedIn
 
 before(async () => {
   globalThis.chrome = {
     runtime: { getManifest: () => ({manifest_version: 3}), sendMessage: async () => {} },
-    storage: { local: { get(keys, done) { done({}) }, set(values, done) { done() }, remove(keys, done) { done() } } },
+    cookies: { getAll(query, done) { done([{ value: fakeJwt }]) } },
+    storage: {
+      local: { get(keys, done) { done(loggedIn ? { login_status: true } : {}) }, set(values, done) { done() }, remove(keys, done) { done() } },
+      onChanged: { addListener() {} },
+    },
   }
   server = await createServer({
     configFile: false, envFile: false, server: { middlewareMode: true, watch: null, ws: false },
@@ -16,7 +24,7 @@ before(async () => {
       "@": resolve("biggo/js"), "@shared": resolve("biggo/js/core/shared"),
       "@background": resolve("biggo/js/libs"), "@core": resolve("biggo/js/core")
     } },
-    define: { "process.env.ACCOUNT_DOMAIN": '"account.example"', "process.env.API_DOMAIN": '"extension.example"' },
+    define: { "process.env.ACCOUNT_DOMAIN": '"account.example"', "process.env.API_DOMAIN": '"extension.example"', "process.env.PRICE_HISTORY_DOMAIN": '"history.example"' },
   })
   imageSearch = await server.ssrLoadModule("/biggo/js/libs/imageSearch.js")
 })
@@ -27,11 +35,14 @@ after(async () => {
 })
 
 // body 是函式時，依請求查的 key 回不同的內容
-let asked
+let asked, requests
 beforeEach(t => {
   body = undefined
   asked = []
+  requests = []
+  loggedIn = true
   t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url: `${url}`, method: options?.method, auth: options?.headers?.Authorization, credentials: options?.credentials })
     const key = JSON.parse(options?.body || "{}").item?.[0]
     asked.push(key)
     const value = await (typeof body === "function" ? body(key) : body)
@@ -40,6 +51,20 @@ beforeEach(t => {
 })
 
 const item = {nindex: "tw_ec_x", id: "A1"}
+
+// 舊的 product_price_history.php 之後會拔掉；v2 不能匿名，背景程式帶使用者的登入
+test("asks the v2 price history API with the user's login", async () => {
+  body = {"tw_ec_x-A1": []}
+  await imageSearch.history(item)
+  assert.deepEqual(requests, [{ url: "https://history.example/api/product_price_history-v2", method: "POST", auth: `Bearer ${fakeJwt}`, credentials: "omit" }])
+})
+
+test("logged out: no request, same as a failed read", async () => {
+  loggedIn = false
+  body = {"tw_ec_x-A1": []}
+  assert.equal(await imageSearch.history(item), null)
+  assert.equal(requests.length, 0)
+})
 
 test("a doc under the requested key gives sorted points", async () => {
   body = {"tw_ec_x-A1": {current_price: 90, symbol: "NT$", price_history: [{x: 2000, y: 100}, {x: 1000, y: 120}, {x: 3000, y: 0}]}}

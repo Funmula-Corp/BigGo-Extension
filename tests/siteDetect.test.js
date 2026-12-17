@@ -17,6 +17,7 @@ const list = {
   jp_pmall_amazon: {ptn: "www\\.amazon\\.co\\.jp", ...amazon},
   au_mall_amazon: {ptn: "www\\.amazon\\.com\\.au", ...amazon},
   us_mall_amazon: {ptn: "www\\.amazon\\.com", ...amazon},
+  us_ec_apple: {ptn: "www\\.apple\\.com", match: "\\/product\\/([0-9a-zA-Z]+\\/A)"},
   sg_bid_shopeesg: {ptn: "shopee\\.sg", ...shopee},
   sg_mall_shopeemall: {ptn: "shopee\\.sg", ...shopee},
   biggo_tw: {ptn: "biggo\\.com\\.tw", match: "\\/s\\/(\\w+)"},
@@ -105,6 +106,49 @@ test("eclist: match 寫壞的那筆當成抓不到商品 ID，不丟例外", () 
   assert.equal(eclist.getNindexFromECList({jp_broken: broken.jp_broken}, amazonJp, "tw"), "")
 })
 
+test("eclist: 使用者地區的頁面前綴取「網域＋第一層路徑」", () => {
+  assert.deepEqual(eclist.getOwnLocalePrefixes([
+    "www.nike.com/tw/",
+    "www.apple.com/tw/store", // 登記的是 store，商品頁在 /tw/shop/，所以只取第一層
+    "www.apple.com/", // 第一層是空的：整個網域
+    "www.strawberrynet.com\\/en-th\\/", // 資料裡有把斜線寫成 \/ 的
+    "www.klook.com/zh-TW/", // 一律小寫
+    "shopee.tw", // 只寫網域的 domain map 本來就查得到，不算
+    "",
+    null,
+  ]), ["www.nike.com/tw/", "www.apple.com/tw/", "www.apple.com/", "www.strawberrynet.com/en-th/", "www.klook.com/zh-tw/"])
+  assert.deepEqual(eclist.getOwnLocalePrefixes(undefined), [])
+})
+
+test("eclist: 自己地區的頁面只用自己地區的規則，不被別區只寫網域的規則接走", () => {
+  const nikeTw = "https://www.nike.com/tw/t/air-max-ABC123/DV1234-001"
+  const prefixes = ["www.nike.com/tw/", "www.apple.com/tw/"]
+  const find = (url, ownPrefixes = prefixes) => eclist.getNindexFromECList(list, url, "tw", ownPrefixes)
+  // 以前：台灣使用者逛台灣 Nike，台灣的規則被跳過，被泰國只寫網域的規則接走
+  assert.equal(find(nikeTw, []), "thai_pec_nike")
+  assert.equal(find(nikeTw), "tw_pec_nike")
+  // 前綴不分大小寫：/TW/ 也是台灣的頁面，不交給泰國的規則（台灣的 ptn 分大小寫比不中，所以是認不出）
+  const nikeTwUpper = "https://www.nike.com/TW/t/air-max-ABC123/DV1234-001"
+  assert.equal(find(nikeTwUpper, []), "thai_pec_nike")
+  assert.equal(find(nikeTwUpper), "")
+  // 網址沒有結尾斜線也算台灣的頁面
+  assert.equal(find("https://www.nike.com/tw", ["www.nike.com/tw/"]), "")
+  assert.equal(eclist.getNindexFromECList({th: {ptn: "www\\.nike\\.com", match: "(tw)"}}, "https://www.nike.com/tw", "tw", ["www.nike.com/tw/"]), "")
+  // 自己地區的頁面，自己地區的規則抓不到商品 ID 就是認不出，不退給別區
+  assert.equal(find("https://www.nike.com/tw/w/mens-shoes-nik1zy7ok/", []), "thai_pec_nike")
+  assert.equal(find("https://www.nike.com/tw/w/mens-shoes-nik1zy7ok/"), "")
+  // 自己地區沒有這家的規則（台灣 Apple）：認不出，不被認成美國 Apple
+  assert.equal(find("https://www.apple.com/tw/shop/product/MXNK3TA/A", []), "us_ec_apple")
+  assert.equal(find("https://www.apple.com/tw/shop/product/MXNK3TA/A"), "")
+  // 同一個網站別區的頁面照舊認國外的
+  assert.equal(find("https://www.nike.com/th/t/air-max-ABC123/DV1234-001"), "thai_pec_nike")
+  assert.equal(find("https://www.apple.com/us/shop/product/MXNK3TA/A"), "us_ec_apple")
+  // 前綴只對齊整段路徑：/tw 不比中 /twx
+  assert.equal(find("https://www.nike.com/twx/t/air-max-ABC123/DV1234-001"), "thai_pec_nike")
+  // 其他網域不受影響
+  assert.equal(find(amazonJp), "jp_pmall_amazon")
+})
+
 test("getId: domain map 沒有的國外電商改用 eclist 認", async () => {
   // 台灣使用者：sites_v3 只回台灣的網站，domain map 裡沒有日本 Amazon
   data = {
@@ -133,6 +177,37 @@ test("getId: domain map 沒有的國外電商改用 eclist 認", async () => {
   data.region = "tw"
   delete data.ec_list
   assert.equal(await domain.getId(amazonJp), "")
+})
+
+test("getId: 使用者地區登記成帶路徑網域的網站，自己地區的頁面不被認成別區", async () => {
+  const nikeTw = "https://www.nike.com/tw/t/air-max-ABC123/DV1234-001"
+  const nikeTh = "https://www.nike.com/th/t/air-max-ABC123/DV1234-001"
+  // sites_v3 回的台灣清單把 Nike、Apple 登記成帶路徑網域，hostname 查不到
+  data = {
+    region: "tw",
+    domain_map: {"shopee.tw": "tw_bid_shopee", "www.nike.com/tw/": "tw_pec_nike", "www.apple.com/tw/store": "tw_pec_apple"},
+    domain_region_map: {"www.momoshop.com.tw": {tw: "tw_pec_momoshop"}},
+    ec_list: list,
+  }
+  assert.equal(await domain.getId(nikeTw), "tw_pec_nike")
+  assert.equal(await domain.getId("https://www.apple.com/tw/shop/product/MXNK3TA/A"), "")
+  // 別區的頁面、其他國外電商照舊
+  assert.equal(await domain.getId(nikeTh), "thai_pec_nike")
+  assert.equal(await domain.getId(amazonJp), "jp_pmall_amazon")
+
+  // 只看使用者地區的網域：storage 空的時候用打包的全地區清單，別區的帶路徑網域（www.nike.com/th）不能拿來限制
+  data.domain_map = {"www.nike.com/th/": "thai_pec_nike", "www.nike.com/tw/": "tw_pec_nike"}
+  assert.equal(await domain.getId(nikeTh), "thai_pec_nike")
+  assert.equal(await domain.getId(nikeTw), "tw_pec_nike")
+  // 泰國使用者（地區代碼 th）：泰國的頁面只用泰國的規則，台灣的頁面照舊認台灣的
+  data.region = "th"
+  assert.equal(await domain.getId(nikeTh), "thai_pec_nike")
+  assert.equal(await domain.getId(nikeTw), "tw_pec_nike")
+  // regionMap 裡使用者地區的帶路徑網域也算
+  data.region = "tw"
+  data.domain_map = {"shopee.tw": "tw_bid_shopee"}
+  data.domain_region_map = {"www.nike.com/tw/": {tw: "tw_pec_nike", hk: "hk_ec_nike"}}
+  assert.equal(await domain.getId(nikeTw), "tw_pec_nike")
 })
 
 test("回報問題：popup 送來的（沒有來源分頁）照目前分頁的網址查賣場", async t => {

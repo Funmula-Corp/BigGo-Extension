@@ -1,9 +1,12 @@
-import { get, getJson, getText, postJson } from "./util"
+import { get, getJson, getText } from "./util"
+import { fetchAsUser } from "./siteAuth"
 import User from "./user"
 import { setConfigFromServer } from "@shared/config"
 import wrapQueue from "./queue"
 import storage, { STORAGE_KEY_ACCOUNT_TOKEN, STORAGE_KEY_SITES, STORAGE_KEY_EC_LIST, STORAGE_KEY_LOGIN, STORAGE_KEY_LOGIN_LAST_TIME, STORAGE_KEY_REGION, STORAGE_UNION_LIST, STORAGE_KEY_DOMAIN_MAP, STORAGE_KEY_DOMAIN_REGION_MAP } from "@shared/storage"
 import { getNindexRegion } from "@/util.shared"
+import { filterSiteMap, isSupportedNindex, normalizeRegion } from "@shared/regionDomain"
+import { filterUnionList } from "@core/union"
 import fallbackSites from "@/sites.json"
 import { isLogin as getIsLogin } from "@/core/shared/user"
 import { isExtStateFresh } from "./extState"
@@ -18,21 +21,22 @@ const LOGIN_CHECK_WITHOUT_EXT_STATE = 1000 * 60 * 30
 export function syncRegion() {
   return wrapQueue("sync:region", async (_region) => {
     if(_region) {
-      return _region
+      return normalizeRegion(_region)
     }
 
     const lastUpdate = await storage.getItem("region_update_at", 0)
     const isOverTime = Date.now() - +lastUpdate > (1000 * 60 * 60 * 3)
     if(!isOverTime) {
-      return await storage.getItem(STORAGE_KEY_REGION)
+      return normalizeRegion(await storage.getItem(STORAGE_KEY_REGION))
     }
 
     const url = `https://${process.env.API_DOMAIN}/api/geoip_country.php`
-    const data = await getText(url).catch(e => {
+    const country = await getText(url).catch(e => {
       console.error('getRegion err: ', e)
       return ""
     })
 
+    const data = normalizeRegion(country.trim().toLowerCase())
     storage.setItem("region_update_at", Date.now())
     storage.setItem(STORAGE_KEY_REGION, data)
     const baseConfig = {
@@ -54,6 +58,7 @@ export function syncRegion() {
  * v2 留給還沒更新的舊版外掛
  */
 export function getSiteData(region="") {
+  region = normalizeRegion(region)
   region = region === 'th' ? 'thai' : region
   const param = region && `region=${region}` || ""
   const url = `https://${process.env.API_DOMAIN}/api/sites_v3.php?${param}`
@@ -65,7 +70,7 @@ export function buildDomainMap(sites) {
   const map = {}
   const regionMap = {}
   for (const nindex in sites) {
-    if (nindex.startsWith("biggo")) {
+    if (!isSupportedNindex(nindex)) {
       continue
     }
 
@@ -103,7 +108,7 @@ export function normalizeSites(sites) {
   if (!sites || typeof sites !== "object") {
     return sites
   }
-  for (const nindex in sites) {
+  for (const nindex in filterSiteMap(sites)) {
     const site = sites[nindex]
     if (site && typeof site.domain === "string" && site.domain) {
       site.domain = [site.domain]
@@ -160,7 +165,7 @@ export async function syncSitesProcess(force=false) {
 
     const sites = await storage.getItem(STORAGE_KEY_SITES)
     if(sites) {
-      return sites
+      return filterSiteMap(sites)
     }
   } catch (error) {
     console.error("get sites list error: ", error)
@@ -251,6 +256,7 @@ export function transformECList(object) {
   for (const region in object) {
     const list = object[region]
     for (const nindex in list) {
+      if (!isSupportedNindex(nindex)) continue
       const data = list[nindex]
 
       tmp[nindex] = {
@@ -275,7 +281,7 @@ export async function updateECList() {
       list = transformECList(obj.data)
       await storage.setObject({
         [STORAGE_KEY_EC_LIST]: list,
-        [STORAGE_UNION_LIST]: obj.union,
+        [STORAGE_UNION_LIST]: filterUnionList(obj.union),
         ec_list_update_at: Date.now()
       })
     }
@@ -296,19 +302,38 @@ export async function syncECListProcess(force=false) {
   const isOverTime = Date.now() - +lastUpdate > CACHE_EXPIRE_TIME
   let list = await storage.getItem(STORAGE_KEY_EC_LIST)
   if(force || !list || isOverTime) {
-    list = await updateECList()
+    return updateECList()
   }
-  return list
+  return filterSiteMap(list)
 }
 
 export async function syncECList(force=false) {
   return wrapQueue("sync:eclist", () => syncECListProcess(force))
 }
 
-export async function getPriceHistory(item, days) {
-  const url = `https://${process.env.PRICE_HISTORY_DOMAIN}/api/product_price_history.php`
-  const body = {item, days}
-  return postJson(url, body)
+// 歷史價格 API（v2）。舊的 product_price_history.php 不用驗證、被大量爬取，新版外掛上線後會拔掉。
+// v2 每個請求都要證明不是機器人：網頁（商品頁的面板等）自己做機器人驗證；背景程式做不了，改帶使用者的 BigGo 登入。
+// 所以這裡只有登入的使用者查得到。用到的地方（降價通知、面板換規格、一鍵比價的規格清單）本來就要登入；
+// 商品頁的把手不靠這個決定要不要顯示（見 content/dragIframe.js）
+export const PRICE_HISTORY_PATH = "/api/product_price_history-v2"
+
+/**
+ * 查歷史價格。
+ * @param {string[]} item nindex-商品編號（或 nindex-商品編號-規格）
+ * @param {number} days
+ * @param {{interactive?: boolean}} [opt] interactive：使用者正在操作（點開歷史價格視窗之類）。
+ *   不是的話（定時查價、進商品頁自動查的），換新登入時不開分頁，見 siteAuth 的 fetchAsUser
+ * @returns {Promise<object|null>} 以 doc id 為 key 的物件（跟舊的 API 一樣）；沒登入、被擋、連線失敗都回 null，不會丟錯
+ */
+export async function getPriceHistory(item, days, { interactive = false } = {}) {
+  const url = `https://${process.env.PRICE_HISTORY_DOMAIN}${PRICE_HISTORY_PATH}`
+  const res = await fetchAsUser(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ item, days }),
+  }, { auth: "bearer", anonymous: false, interactive, timeoutMs: 15000, deadlineMs: 30000 })
+  const data = res && res.asUser && res.status >= 200 && res.status < 300 ? res.data : null
+  return data && typeof data === "object" ? data : null
 }
 
 export async function getLastLoginList() {

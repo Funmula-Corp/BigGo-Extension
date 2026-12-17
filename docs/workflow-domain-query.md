@@ -1,5 +1,11 @@
 # Domain 查詢
 
+### 支援市場
+
+`biggo/js/core/shared/regionDomain.js` 的 `list` 決定支援的市場。目前包含台灣、香港、日本、美國、泰國、新加坡、馬來西亞、印尼、菲律賓和越南。市場與介面語系分開處理。
+
+`npm run clean:sites`、背景同步和讀取舊快取時都會依 nindex 過濾站台。舊設定指定的市場若不再支援，外掛會改用自動偵測。偵測結果若也不支援，地區代碼為空字串，不啟用該地區的搜尋建議。
+
 ### getId — 入口
 
 Content script 透過 message passing 呼叫 background 的 `getId(url)` 來判斷使用者正在瀏覽的網站是否為已知電商。
@@ -26,6 +32,7 @@ getId(url)
 - 拿「網域＋路徑」跟 `ptn` 比（不看 query），比中的地方要對齊網域：從網域開頭或「.」後面開始，比到網域結尾（帶路徑的 `ptn` 再比進路徑）。`www\.amazon\.com` 不會比中 `www.amazon.com.au`。
 - 只認商品頁：有些 `ptn` 只寫主網域（`yahoo\.co\.jp` 連新聞都比得中），所以要照那筆的 `match` 抓得到商品 ID 才算。
 - 好幾筆都符合時挑比中最長的，一樣長照 eclist 的順序。
+- 例外：使用者地區把網站登記成帶路徑網域（`www.nike.com/tw/`、`www.klook.com/zh-TW/`）時，hostname 查不到它，會掉到這裡。domain map 裡屬於使用者地區的帶路徑網域取「網域＋第一層路徑」當前綴（`getOwnLocalePrefixes`，例如 `www.apple.com/tw/store` → `www.apple.com/tw/`，不分大小寫），網址落在前綴裡就是自己地區的頁面：只用自己地區的規則，抓不到商品 ID 就是認不出，不退給別區。不然會被別區只寫網域的寬鬆規則接走（台灣的 Nike 被認成 `thai_pec_nike`、台灣的 Apple 被認成 `us_ec_apple`）。只取使用者地區的網域：storage 空的時候用的是打包的全地區清單，別區的帶路徑網域不能拿來限制。
 
 查詢 regionMap 時，會取得使用者的 region（透過 `getRegion()`），並做 `th → thai` 的轉換以匹配 nindex 命名規則。如果使用者的 region 沒有對應的 nindex，則取 regionMap 中第一個可用的 nindex。
 
@@ -41,17 +48,17 @@ domainLocalQuery(domain, url)
   ├─ hostname 在 regionMap 中？
   │    └─ YES：
   │         ├─ 取得 user region（th → thai 轉換）
-  │         ├─ regions[region] 存在 → return 該 nindex
-  │         └─ 不存在 → return 第一個 region 的 nindex
+  │         ├─ regions[region] 屬於支援市場 → return 該 nindex
+  │         └─ 否則取第一個支援市場的 nindex，找不到再查 domainMap
   │
   ├─ 讀 storage[DOMAIN_MAP]
   │    ├─ 有值且非空 → 使用 storage 的值
   │    └─ 無值或空{} → buildFallbackDomainMap().map
   │
-  ├─ hostname 在 domainMap 中？
+  ├─ hostname 在 domainMap 中且 nindex 屬於支援市場？
   │    └─ YES → return nindex
   │
-  └─► getNindexFromECList(storage[EC_LIST], url, user region)
+  └─► getNindexFromECList(storage[EC_LIST], url, user region, 使用者地區的帶路徑網域前綴)
         ├─ 國外電商的商品頁 → return 該 nindex
         └─ 都不是 → return ""（未知站台）
 ```

@@ -207,6 +207,10 @@ export default function(){
     async claim_install_conversion(_, postMessage) {
       postMessage(await msg.post('util', 'claim_install_conversion'))
     },
+    async get_toolbar_pin_status(_, postMessage) {
+      const status = await msg.post("util", "get_toolbar_pin_status").catch(() => null)
+      postMessage(status ?? {isOnToolbar: null})
+    },
     open_store_detail_popup({name, descHTML, image}) {
       msg.send("pop", "open_store_detail_popup", {name, descHTML, image})
     },

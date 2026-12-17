@@ -285,48 +285,8 @@
 		"message": "歷史價格讀取失敗",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
-	"imgs_history_empty": {
-		"message": "這件商品還沒有價格紀錄",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_no_change": {
-		"message": "價格紀錄太少，畫不出走勢",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_range": {
-		"message": "期間",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
 	"imgs_history_spec": {
 		"message": "规格",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_90d": {
-		"message": "最近90天",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_180d": {
-		"message": "最近180天",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_1y": {
-		"message": "最近1年",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_2y": {
-		"message": "最近2年",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_high": {
-		"message": "最高價",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_low": {
-		"message": "最低價",
-		"description": "以圖搜尋的結果面板：歷史價格"
-	},
-	"imgs_history_now": {
-		"message": "現在",
 		"description": "以圖搜尋的結果面板：歷史價格"
 	},
 	"imgs_history_view": {
@@ -483,14 +443,6 @@
 		"message": "您已登入 BigGo 購物幫手",
 		"description": ""
 	},
-	"price_history_add_to_fav": {
-		"message": "加入收藏",
-		"description": ""
-	},
-	"price_history_favorited": {
-		"message": "已收藏",
-		"description": ""
-	},
 	"price_history_fav": {
 		"message": "收藏",
 		"description": ""
@@ -519,80 +471,8 @@
 		"message": "結果不對？回報問題",
 		"description": "以圖搜尋的結果面板"
 	},
-	"price_watch_cta": {
-		"message": "降價通知我",
-		"description": "降價通知"
-	},
-	"price_watch_login_title": {
-		"message": "登入後就能設定降價通知",
-		"description": "降價通知"
-	},
-	"price_watch_login_desc": {
-		"message": "追蹤的商品會加入你的 BigGo 收藏。",
-		"description": "降價通知"
-	},
 	"price_watch_login_btn": {
 		"message": "登入 BigGo",
-		"description": "降價通知"
-	},
-	"price_watch_cancel": {
-		"message": "取消",
-		"description": "降價通知"
-	},
-	"price_watch_ask": {
-		"message": "降到多少通知你？",
-		"description": "降價通知"
-	},
-	"price_watch_hint_diff": {
-		"message": "比現在便宜 $1（省 $2）",
-		"description": "降價通知"
-	},
-	"price_watch_hint_invalid": {
-		"message": "要比現在的價格低才會通知",
-		"description": "降價通知"
-	},
-	"price_watch_preset_low": {
-		"message": "90 天最低 $1",
-		"description": "降價通知"
-	},
-	"price_watch_preset_5": {
-		"message": "再便宜 5% $1",
-		"description": "降價通知"
-	},
-	"price_watch_start": {
-		"message": "開始通知",
-		"description": "降價通知"
-	},
-	"price_watch_set": {
-		"message": "降到 $1 以下會通知你",
-		"description": "降價通知"
-	},
-	"price_watch_set_desc": {
-		"message": "已加入收藏。瀏覽器開著的時候，BigGo 每隔幾小時幫你看一次價格。",
-		"description": "降價通知"
-	},
-	"price_watch_no_permission": {
-		"message": "瀏覽器通知沒有開啟，到價時會標示在這裡。",
-		"description": "降價通知"
-	},
-	"price_watch_no_notify_support": {
-		"message": "这个浏览器不会弹出通知，到价时会标示在这里。",
-		"description": "降價通知"
-	},
-	"price_watch_edit": {
-		"message": "修改價格",
-		"description": "降價通知"
-	},
-	"price_watch_remove": {
-		"message": "取消通知",
-		"description": "降價通知"
-	},
-	"price_watch_reached": {
-		"message": "已經降到 $1 了",
-		"description": "降價通知"
-	},
-	"price_watch_limit": {
-		"message": "最多追蹤 $1 件商品，請先取消幾件再新增。",
 		"description": "降價通知"
 	},
 	"price_watch_notify_title": {
@@ -601,26 +481,6 @@
 	},
 	"price_watch_notify_body": {
 		"message": "$1 現在 $2，你設定的是 $3 以下",
-		"description": "降價通知"
-	},
-	"price_watch_minus": {
-		"message": "減少 $1",
-		"description": "降價通知"
-	},
-	"price_watch_plus": {
-		"message": "增加 $1",
-		"description": "降價通知"
-	},
-	"price_watch_notify_on": {
-		"message": "開啟瀏覽器通知",
-		"description": "降價通知"
-	},
-	"price_watch_notify_off": {
-		"message": "關閉瀏覽器通知",
-		"description": "降價通知"
-	},
-	"price_watch_notify_is_on": {
-		"message": "到價時會跳出瀏覽器通知。",
 		"description": "降價通知"
 	},
 	"close_price_history_desc": {
@@ -637,7 +497,7 @@
 	},
 	"compare_title": {
 		"message": "一鍵比價",
-		"description": "一鍵比價面板的標題，也是價格歷史面板底部、「降價通知我」左邊的按鈕（要短）"
+		"description": "一鍵比價面板的標題，也是價格歷史面板底部的按鈕"
 	},
 	"compare_presets": {
 		"message": "比價方式",
@@ -653,6 +513,10 @@
 	},
 	"compare_empty_desc": {
 		"message": "這件商品在其他賣場可能都已下架或賣光了。",
+		"description": "一鍵比價面板"
+	},
+	"compare_exclusive": {
+		"message": "本商品可能是獨家商品",
 		"description": "一鍵比價面板"
 	},
 	"compare_assistant": {
@@ -867,18 +731,6 @@
 		"message": "AI 的回答可能有誤，下單前請再確認。",
 		"description": "一鍵比價面板（AI 比價助理）的對話：輸入框下面的提醒"
 	},
-	"price_watch_cta_short": {
-		"message": "降價通知我",
-		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"
-	},
-	"price_watch_set_short": {
-		"message": "降到 $1 通知",
-		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"
-	},
-	"price_watch_reached_short": {
-		"message": "已降到 $1",
-		"description": "降價通知：價格歷史面板底部跟「一鍵比價」並排時只有一半寬，用這個短的說法（完整的是去掉 _short 的那個）"
-	},
 	"compare_search_source": {
 		"message": "搜尋「{1}」",
 		"description": "一鍵比價面板的搜尋模式（popup 的搜尋框打開的）：左邊第一則上面，使用者搜尋的關鍵字。{1} 由程式代入（Safari 的 $1 不能緊貼引號）"
@@ -978,5 +830,25 @@
 	"compare_search_price_stable": {
 		"message": "價格持平",
 		"description": "一鍵比價面板的搜尋結果：歷史價格按鈕上，價格沒有變動"
+	},
+	"key_esc": {
+		"message": "Esc",
+		"description": ""
+	},
+	"key_enter": {
+		"message": "Enter",
+		"description": ""
+	},
+	"compare_preview_note": {
+		"message": "先列出相似的商品，AI 還在比對同款…",
+		"description": "一鍵比價面板（AI 比價助理）：右邊標題下面，先顯示相似商品的初步結果時"
+	},
+	"compare_judging": {
+		"message": "比對中",
+		"description": "一鍵比價面板（AI 比價助理）：左邊還在逐筆比對的組，筆數的位置"
+	},
+	"compare_partial": {
+		"message": "比价结果未完全加载。",
+		"description": "一鍵比價串流中斷時，在已載入的結果上方提示可重試"
 	}
 }

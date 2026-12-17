@@ -320,6 +320,18 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   border-color: var(--teal);
 }
 
+/* AI 分好、還在逐筆比對的組：只是先讓使用者知道有哪幾組，不能點 */
+.pending-list {
+  margin-top: 8px;
+}
+
+.preset.pending,
+.preset.pending:hover {
+  border-color: var(--line-strong);
+  cursor: default;
+  opacity: 0.65;
+}
+
 .preset-main {
   flex: 1;
   min-width: 0;
@@ -1458,7 +1470,7 @@ a.row:hover .go, button.go:hover {
     overflow: visible;
   }
 
-  .source, .avatar, .intro, .presets-note, .composer, .msg.mine, .msg.reply, .chat-error {
+  .source, .avatar, .intro, .presets-note, .composer, .msg.mine, .msg.reply, .chat-error, .pending-list {
     display: none;
   }
 

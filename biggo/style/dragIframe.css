@@ -108,13 +108,6 @@
   display: block;
 }
 
-/* 面板底部的「降價通知我」：內容與樣式都在 shadow DOM 裡（content/priceWatchBar.js），這裡只管外框 */
-#_biggo_float_drag_subscribe {
-  display: block;
-  width: 100%;
-  position: relative;
-}
-
 .__biggo_ph_subscribe_bar_svg {
   background-image: url("../images/drag_subscribe.svg");
   height: 22px;

@@ -3,6 +3,7 @@ import { syncSites, syncECList } from "@background/sync"
 import { send } from "@/content/messenger"
 import storage, { STORAGE_KEY_EC_LIST, STORAGE_KEY_SITES } from "./storage"
 import { getNindexRegion } from "@/util.shared"
+import { filterSiteMap } from "./regionDomain"
 import { getRegion } from "./region"
 import { getId } from "@background/domain"
 
@@ -11,10 +12,10 @@ import { getId } from "@background/domain"
  */
 export async function getSiteList() {
   const list = await storage.getItem(STORAGE_KEY_SITES)
-  return list || await envCall({
+  return filterSiteMap(list || await envCall({
     content: () => send("sync", "sites"),
     background: syncSites
-  }) || {}
+  }) || {})
 }
 
 /**
@@ -22,10 +23,10 @@ export async function getSiteList() {
  */
 export async function getECList() {
   const list = await storage.getItem(STORAGE_KEY_EC_LIST)
-  return list || await envCall({
+  return filterSiteMap(list || await envCall({
     content: () => send("sync", "eclist"),
     background: syncECList
-  }) || {}
+  }) || {})
 }
 
 /**

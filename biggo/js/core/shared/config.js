@@ -1,3 +1,4 @@
+import { normalizeRegion } from "./regionDomain"
 import storage, { STORAGE_KEY_CONFIG } from "./storage"
 
 export function getDefConfig() {
@@ -27,6 +28,8 @@ export async function getConfig() {
     ...config.pageFeature,
   }
 
+  config.pageFeature.region = normalizeRegion(config.pageFeature.region) || "auto"
+
   config.dragPriceHistory = {
     ...defConfig.dragPriceHistory,
     ...config.dragPriceHistory,
@@ -43,6 +46,8 @@ export async function setConfig(config) {
     ...(currentConfig.pageFeature || {}),
     ...(config.pageFeature || {})
   }
+
+  _config.pageFeature.region = normalizeRegion(_config.pageFeature.region) || "auto"
 
   _config.dragPriceHistory = {
     ...getDefConfig().dragPriceHistory,

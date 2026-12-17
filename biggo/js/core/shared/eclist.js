@@ -94,6 +94,28 @@ export const getParser = (url, nindex, config) => {
 }
 
 /**
+ * 使用者地區登記成帶路徑網域的網站（sites_v3 的 domain，例如 www.nike.com/tw/、www.klook.com/zh-TW/），
+ * 取「網域＋第一層路徑」當這個地區的頁面前綴：www.nike.com/tw/、www.apple.com/tw/（登記的是 www.apple.com/tw/store，
+ * 但商品頁在 /tw/shop/）。第一層是空的（www.apple.com/）就是整個網域。只寫網域的不算，domain map 本來就查得到。
+ * 資料裡有把斜線寫成 \/ 的（www.strawberrynet.com\/en-th\/），一併處理。前綴一律小寫，比對時網址也轉小寫。
+ * @param {string[]} domains 使用者地區的網站網域
+ * @returns {string[]}
+ */
+export const getOwnLocalePrefixes = (domains) => {
+  const prefixes = []
+  for(const domain of domains || []) {
+    if(typeof domain !== "string" || !/[\\/]/.test(domain)) {
+      continue
+    }
+    const [host, first = ""] = domain.replace(/\\/g, "").toLowerCase().split("/")
+    if(host) {
+      prefixes.push(first ? `${host}/${first}/` : `${host}/`)
+    }
+  }
+  return prefixes
+}
+
+/**
  * 用 eclist 的 ptn 認出網址是哪個電商的商品頁，回 nindex（認不得回空字串）。
  * domain map 是用 sites_v3 建的，伺服器照使用者的地區只回那個地區的網站；eclist 不分地區，
  * 所以使用者地區以外的電商（例如台灣的使用者逛日本 Amazon）靠這裡認。
@@ -104,13 +126,17 @@ export const getParser = (url, nindex, config) => {
  * - 有些 ptn 只寫主網域（yahoo\.co\.jp 連新聞都比得中），所以還要照那筆的 match 抓得到商品 ID 才算，只認商品頁。
  * - 好幾筆都符合時挑比中最長的（帶路徑的比只寫網域的精確），一樣長就照 eclist 的順序。
  *   同一個網站分 bid／mall 兩筆的（蝦皮），後面還有 resolveTrueNindex 會再判斷。
+ * - 例外：使用者地區把網站登記成帶路徑網域（www.nike.com/tw/）時，domain map 用 hostname 查不到它，會掉到這裡。
+ *   網址落在這些前綴裡（ownPrefixes，見 getOwnLocalePrefixes）就是自己地區的頁面：只用自己地區的規則，
+ *   抓不到商品 ID 就是認不出，不退給別區。不然會被別區只寫網域的寬鬆規則接走（台灣的 Nike 被認成 thai_pec_nike）。
  * @param {Object<string, {ptn?: string}>} list transformECList 轉過的 eclist
  * @param {string} url
  * @param {string} [skipRegion] 使用者的地區，用 nindex 的寫法（泰國是 thai）
+ * @param {string[]} [ownPrefixes] 使用者地區的頁面前綴（getOwnLocalePrefixes 的結果）
  * @returns {string}
  */
-export const getNindexFromECList = (list, url, skipRegion="") => {
-  let target, hostLength
+export const getNindexFromECList = (list, url, skipRegion="", ownPrefixes=[]) => {
+  let target, hostLength, onlyOwn = false
   try {
     const {protocol, hostname, pathname} = new URL(url)
     if(protocol !== "https:" && protocol !== "http:") {
@@ -118,6 +144,11 @@ export const getNindexFromECList = (list, url, skipRegion="") => {
     }
     target = hostname + pathname
     hostLength = hostname.length
+    if(skipRegion && Array.isArray(ownPrefixes) && ownPrefixes.length) {
+      // 補一個斜線：前綴 www.nike.com/tw/ 也要比得中 https://www.nike.com/tw
+      const page = `${target.toLowerCase()}/`
+      onlyOwn = ownPrefixes.some(prefix => page.startsWith(prefix))
+    }
   } catch(e) {
     return ""
   }
@@ -125,7 +156,12 @@ export const getNindexFromECList = (list, url, skipRegion="") => {
   const found = []
   for(const nindex in list || {}) {
     const ptn = list[nindex] && list[nindex].ptn
-    if(!ptn || typeof ptn !== "string" || nindex.startsWith("biggo") || (skipRegion && getNindexRegion(nindex) === skipRegion)) {
+    if(!ptn || typeof ptn !== "string" || nindex.startsWith("biggo")) {
+      continue
+    }
+    // 自己地區的頁面只用自己地區的規則；其他頁面跳過自己地區（自己地區的網站以 domain map 為準），只補國外
+    const isOwn = !!skipRegion && getNindexRegion(nindex) === skipRegion
+    if(onlyOwn ? !isOwn : isOwn) {
       continue
     }
 

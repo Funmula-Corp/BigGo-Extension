@@ -11,6 +11,7 @@ import * as FrontendSender from "./prototype/Sender/frontend"
 import ContentReceiver from "./prototype/Receiver/content"
 import Receiver from "./prototype/Receiver/index"
 import EventBus from "./content/EventBus"
+import { isSupportedNindex } from "@shared/regionDomain"
 import { isSupportSearchRegion, isSupportImageSearch, getRegion } from "@shared/region"
 import { getConfig } from "@shared/config"
 import { getSiteList } from "@shared/sites"
@@ -59,7 +60,7 @@ async function checkNindex(nindex) {
  * @param {string} nindex
  * @returns {Promise<any>}
  */
-async function handleNormalEC(nindex) {
+async function handleNormalEC(nindex, isCurrent) {
   // 取得功能設定config
   const config = await getConfig()
   const featureConfig = config.pageFeature
@@ -73,9 +74,12 @@ async function handleNormalEC(nindex) {
   // 這電商有返現?
   const isCashbackNindex = await _isCashbackNindex(nindex)
 
+  if(!isCurrent()) return
+
   // 結帳完成後將返現給清掉
   if(isCheckoutDonePage && isCashbackNindex) {
     await util.cancelCashback(nindex)
+    if(!isCurrent()) return
     util.updateIcon(nindex, "biggo")
     util.ga("popup_checkoutpage", "popup", nindex)   // 名稱原本有「-」，GA4 一直把它丟掉
   }
@@ -85,6 +89,7 @@ async function handleNormalEC(nindex) {
     const cashback = site.detail
     const isCashbackActive = await isCashbackActivity(nindex)
     const isUserLogin = await isLogin()
+    if(!isCurrent()) return
     // 調整price history drag iframe高度
     EventBus.dispatch("drag_ph_set_max_height", 165)
     // 叫出返現popup
@@ -98,12 +103,28 @@ async function handleNormalEC(nindex) {
   }
 }
 
+// 換頁時立即作廢舊查詢，只延後新頁的建置。即使 A → B → A，第一次 A 的回覆也不能套用。
+let pageRevision = 0
+let rebuildTimer
+function onPageChange() {
+  const revision = ++pageRevision
+  clearTimeout(rebuildTimer)
+  rollbackPageFeature()
+  rebuildTimer = setTimeout(() => {
+    buildPageFeature(false).finally(() => {
+      if(revision === pageRevision) comparePanel.settle()
+    })
+  }, 300)
+}
+
 /**
  * 依照頁面開始建構頁面上的功能
  * @param {boolean} isUpdateIcon 是否要更新extension icon 通常用在返現的網站上
  * @returns {Promise<any>}
  */
 async function buildPageFeature(isUpdateIconAnimation=true) {
+  const revision = pageRevision
+  const isCurrent = () => revision === pageRevision
   // 右鍵以圖搜尋的換圖要等認出電商才開（下面 setNindex）
   imageMarker.setNindex(null)
   const currentUrl = window.location.href
@@ -126,23 +147,30 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
 
   // ec page
   let nindex = await util.getNindex(currentUrl)
+  if(!isCurrent()) return
   if(nindex) {
     const isSyntheticNindex = nindex.length > 30
     const productId = await util.getProductId(currentUrl, nindex)
+    if(!isCurrent()) return
     nindex = await checkNindex(nindex)
-    imageMarker.setNindex(nindex)
+    if(!isCurrent()) return
 
     // set router watcher if store need to be watch
     if(SPA.list.includes(nindex)) {
       // 設定spa的路由觀察者
       SPA.set()
+      // 第一次查站台期間，路由監聽器可能還沒裝好。
+      if(currentUrl !== location.href) return onPageChange()
     }
+    imageMarker.setNindex(nindex)
 
     // 電商共同的處理
-    await handleNormalEC(nindex)
+    await handleNormalEC(nindex, isCurrent)
+    if(!isCurrent()) return
 
     if(featureConfig.imageSearchPage && !isSyntheticNindex) {
       const region = await getRegion()
+      if(!isCurrent()) return
       if (isSupportImageSearch(region)) {
         imageMarker.init(nindex)
       }
@@ -150,10 +178,12 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
 
     if(productId) {
       const union = await util.getUnionMap()
+      if(!isCurrent()) return
       const product = await util.getProduct(union?.[nindex] || nindex, productId)
-      const isRealProduct = product.result
+      if(!isCurrent()) return
       // product page
-      if(isRealProduct) {
+      if(product?.result) {
+        if (product.nindex && !isSupportedNindex(product.nindex)) return
         nindex = product.nindex || nindex
         // 以圖搜尋面板用：結果裡不重複列出這一件，並拿它的價格標示「更便宜」
         imageMarker.setProduct(nindex, productId)
@@ -164,7 +194,9 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
         markReviewActive()
 
         // 總開關開著，而且使用者沒有選「在這個網站不要顯示」
-        if(featureConfig.moreLikeThis && !(await isMLTHiddenSite(nindex))) {
+        const showSimilar = featureConfig.moreLikeThis && !(await isMLTHiddenSite(nindex))
+        if(!isCurrent()) return
+        if(showSimilar) {
           mltIframe.build(nindex, productId)
           util.ga("more_like_this_query", nindex, "")
         }
@@ -181,6 +213,8 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
     // 已經開啟返現?
     const isActCashback = await isCashbackActivity(nindex)
 
+    if(!isCurrent()) return
+
     // 已經開啟返現 要偵測返現session過期
     if(isActCashback && isCashbackNindex) {
       // set idle listener
@@ -190,6 +224,7 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
       })
       // tick() 要等 init() 載入站點與地區後再跑，否則 isExcept() 為 true，計時不會開始
       idleCashback.init(nindex).then(() => {
+        if(!isCurrent()) return
         idleCashback.listen()
         idleCashback.tick()
       })
@@ -197,6 +232,7 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
 
     // 固定更新icon
     setTimeout(() => {
+      if(!isCurrent()) return
       util.updateIcon(nindex, productId, {
         animation: isUpdateIconAnimation
       })
@@ -212,7 +248,7 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
 /**
  * 清除頁面上的功能
  */
-async function rollbackPageFeature() {
+function rollbackPageFeature() {
   [dragIframe, mltIframe].forEach(obj => obj.remove())
   imageMarker.remove()
   // 比價面板先不關：SPA 選規格、換圖片也會換網址，還是同一件商品就留著（AI 助理還在回的也不中斷）。
@@ -355,12 +391,7 @@ function setInstalledCookie() {
     buildPageFeature()
   })
 
-  SPA.listen(() => {
-    rollbackPageFeature()
-    setTimeout(() => {
-      buildPageFeature(false).finally(() => comparePanel.settle())
-    }, 100)
-  })
+  SPA.listen(onPageChange)
 
   setInstalledCookie()
 })()

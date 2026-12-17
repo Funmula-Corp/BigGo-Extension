@@ -4,7 +4,7 @@ import { isLogin } from "./user"
 import * as storage from "./storage"
 import { envCall } from "./env"
 import { send } from "@/content/messenger"
-import { list, getRegionDomain } from "./regionDomain"
+import { list, getRegionDomain, normalizeRegion } from "./regionDomain"
 
 // 地區和網域的對照在 regionDomain.js（不依賴其他模組，注入頁面的前端也能用），這裡轉出去，其他地方照舊從這裡引入
 export { list, getRegionDomain }
@@ -15,8 +15,9 @@ export async function getRegion() {
     return config.pageFeature.region
   }
 
-  return await storage.getItem(storage.STORAGE_KEY_REGION)
+  const region = await storage.getItem(storage.STORAGE_KEY_REGION)
     || await envCall({content: () => send("sync", "region"), background: syncRegion})
+  return normalizeRegion(region)
 }
 
 export async function getCurrentRegionDomain() {
@@ -25,7 +26,7 @@ export async function getCurrentRegionDomain() {
 }
 
 export function isSupportSearchRegion(region) {
-  return list.includes(region+"")
+  return !!normalizeRegion(region)
 }
 
 export function isSupportImageSearch(region) {

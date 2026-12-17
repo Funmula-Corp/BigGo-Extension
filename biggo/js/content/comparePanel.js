@@ -1,5 +1,5 @@
 /**
- * 一鍵比價：價格歷史面板底部的「一鍵比價」（content/priceWatchBar.js，由 content/dragIframe.js 接上）打開的面板。
+ * 一鍵比價：價格歷史面板底部的「一鍵比價」（content/compareBar.js，由 content/dragIframe.js 接上）打開的面板。
  * 同一個面板也是 popup 搜尋框的搜尋結果（搜尋模式，openSearch）：在目前這個分頁打開，直接用關鍵字搜尋。
  *
  * 面板跟以圖搜尋一樣是注入頁面的前端程式（frontend/svelte/compare），透過 window.postMessage 跟這裡要資料。
@@ -12,9 +12,11 @@ import ContentReceiver from "../prototype/Receiver/content"
 import { send } from "./messenger"
 import { ga, emailLogin } from "./util"
 import { getNindexRegion, isSpecOf } from "../util.shared"
+import { historyPanelUrl } from "./historyPanel"
 import { getRegion, getRegionDomain } from "@shared/region"
 import { getSiteList } from "@shared/sites"
-import { refineRequest, searchRequest, searchQuery, searchTarget, SEARCH_REGIONS } from "../libs/comparePresets"
+import { refineRequest, searchRequest, searchQuery, searchTarget, SEARCH_REGIONS, STREAM_PORT, PROGRESS_EVENTS } from "../libs/comparePresets"
+import { isSupportedNindex } from "@shared/regionDomain"
 import { chatRequest, chatUrl, chatRegion, END_EVENTS } from "../libs/compareChat"
 
 /** @type {{nindex: string, id: string}|null} 目前這一頁的商品（不是商品頁就沒有） */
@@ -177,6 +179,46 @@ function productScope(asked) {
   return `${asked.nindex}\n${asked.id}`
 }
 
+/** @type {string} 面板最近一次要比價時給的代號：分段回傳中途的事件帶著它，面板靠它丟掉上一次的 */
+let presetsTurn = ""
+
+/**
+ * 跟背景頁要分段回傳的比價結果（port，libs/comparePresets.js 的 streamComparePresets）。
+ * 中途的事件（先給相似商品、再給分組、每組判斷完）轉給面板，最後 resolve 整包的結果。
+ * 一定會 resolve：背景頁沒回、擴充功能剛更新（connect 直接丟錯）、中途斷線都回 null
+ * @param {{nindex: string, id: string}} asked
+ * @param {{title: string, image: string, url: string}} page
+ */
+function streamPresets(asked, page) {
+  return new Promise(resolve => {
+    let port
+    try {
+      port = chrome.runtime.connect({ name: STREAM_PORT })
+    } catch (e) {
+      return resolve(null)
+    }
+    let settled = false
+    const finish = result => {
+      if (settled) return
+      settled = true
+      resolve(result)
+    }
+    port.onMessage.addListener(message => {
+      if (!message || settled) return
+      if (message.result !== undefined) return finish(message.result || null)
+      const event = message.event
+      if (event && PROGRESS_EVENTS.includes(event.type) && presetsTurn) {
+        FrontendSender.send("compare_presets_event", { turn: presetsTurn, product: asked, event })
+      }
+    })
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError
+      finish(null)
+    })
+    port.postMessage({ ...asked, page })
+  })
+}
+
 /** AI 助理的事件轉給面板。turn 是面板給的這一輪代號，面板靠它丟掉過時的事件 */
 function sendChatEvent(turn, event) {
   FrontendSender.send("compare_chat_event", { turn, event })
@@ -202,15 +244,16 @@ function listen() {
 
   const rev = Receiver.getReceiver(ContentReceiver)
   // 比價和條件重搜只在商品模式：搜尋模式的面板跟這一頁是什麼商品無關
-  rev.onMessage("compare_presets", async (_, reply) => {
+  rev.onMessage("compare_presets", async (msg, reply) => {
     const asked = mode === "product" ? product : null
     if (!asked) {
       return reply({ error: true, current: null, presets: [] })
     }
+    // 面板有給代號才轉中途的事件；一模一樣的請求還在跑（共用結果）時，之後的事件改帶新的代號
+    presetsTurn = typeof msg?.turn === "string" && CHAT_TURN.test(msg.turn) ? msg.turn : ""
     // 頁面標題只是備援：BigGo 查不到這件商品時，服務拿它來找
     const page = { ...pageInfo(), url: location.href.split("#")[0] }
-    const result = await throttled(presetsLane, productScope(asked), "",
-      () => send("api", "get_compare_presets", { ...asked, page }))
+    const result = await throttled(presetsLane, productScope(asked), "", () => streamPresets(asked, page))
     // 背景頁沒有回應（擴充功能剛更新、背景頁出錯）或被節流擋下時當成失敗，面板會給重試
     compareLoginAsked = !!(result && result.login)
     reply({ ...(result || { error: true, current: null, presets: [] }), product: asked })
@@ -240,20 +283,29 @@ function listen() {
     const result = await throttled(searchLane, `${region}\n${q}`, JSON.stringify(detail),
       () => send("api", "search_compare", body))
     compareLoginAsked = !!(result && result.login)
-    for (const item of Array.isArray(result?.items) ? result.items : []) {
-      if (item && typeof item.nindex === "string" && item.id != null) rememberHistoryItem(item.nindex, String(item.id))
+    const items = Array.isArray(result?.items) ? result.items.filter(item => isSupportedNindex(item?.nindex)) : []
+    for (const item of items) {
+      if (item.id != null) rememberHistoryItem(item.nindex, String(item.id))
     }
-    reply({ ...(result || { error: true, items: [] }), search: { query: asked.query } })
+    reply({ ...(result || { error: true }), items, search: { query: asked.query } })
   })
-  // 搜尋結果的歷史價格（跟以圖搜尋同一個視窗、同一個來源：背景頁的 image_search_history）。
-  // 只查搜尋結果列過的商品；規格只收那件商品底下的（id 的格式是「nindex-id-規格」），給了別的就當成失敗
-  rev.onMessage("compare_history", async (param, reply) => {
+  // 只收搜尋結果列過的商品；規格只收那件商品底下的（id 的格式是「nindex-id-規格」），給了別的就當成失敗
+  const historyParam = param => {
     const nindex = param?.nindex
     const id = param?.id == null ? "" : String(param.id)
     const known = typeof nindex === "string" && !!id && historyItems.has(`${nindex}\n${id}`)
     const spec = param?.spec == null || param.spec === "" ? undefined : param.spec
-    const valid = known && (spec === undefined || isSpecOf(spec, nindex, id))
-    reply(valid ? await send("api", "image_search_history", { nindex, id, spec }) : null)
+    return known && (spec === undefined || (isSpecOf(spec, nindex, id) && spec.length <= 300)) ? { nindex, id, spec } : null
+  }
+  // 搜尋結果點開規格選單時的規格清單（背景頁的 image_search_history，v2 要登入；一鍵比價本來就要登入）
+  rev.onMessage("compare_history", async (param, reply) => {
+    const valid = historyParam(param)
+    reply(valid ? await send("api", "image_search_history", valid) : null)
+  })
+  // 搜尋結果的歷史價格視窗（跟以圖搜尋同一個）：回 extension.biggo.com 歷史價格面板的網址（見 historyPanel.js）
+  rev.onMessage("compare_history_url", (param, reply) => {
+    const valid = historyParam(param)
+    reply(valid ? historyPanelUrl({ ...valid, days: param.days, price: param.price, currency: param.currency }) : null)
   })
   // 搜尋模式：使用者在面板上改搜別的關鍵字。只在搜尋模式收（popup 開過），地區不變；這裡記下新的關鍵字，
   // 之後的翻頁、AI 助理都只能用它，再叫面板換成這個搜尋（面板那邊會存快取、從第 1 頁開始）。

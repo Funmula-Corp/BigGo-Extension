@@ -5,7 +5,7 @@
    */
   import { tick } from "svelte"
   import { post, send } from "@/prototype/Sender/content"
-  import { ga } from "../../util"
+  import { ga, shortcutTitle } from "../../util"
   import useI18n from "../../hook/useI18n"
   import useImagePath from "../../hook/useImagePath"
   import { isCheaperThanCurrent, toPrice } from "../mlt/cheapest"
@@ -72,7 +72,7 @@
   async function loadText() {
     textLoaded = true
     const keys = {
-      title: ["imgs_title"], open_on_biggo: ["imgs_open_on_biggo"], close: ["close"],
+      title: ["imgs_title"], open_on_biggo: ["imgs_open_on_biggo"], close: ["close"], key_esc: ["key_esc"],
       which: ["imgs_which"], drag_hint: ["imgs_drag_hint"], whole: ["imgs_whole"], object: ["imgs_object", ["%s"]],
       current: ["imgs_current"], searching: ["imgs_searching"], found: ["imgs_found", ["%s"]],
       sort_similar: ["imgs_sort_similar"], sort_price: ["imgs_sort_price"], cheaper: ["mlt_cheaper"],
@@ -80,10 +80,7 @@
       error_title: ["imgs_error_title"], error_desc: ["imgs_error_desc"], fail_title: ["imgs_fail_title"],
       retry: ["imgs_retry"], see_all: ["imgs_see_all", ["%s"]], report: ["imgs_report"],
       history: ["imgs_history"], history_loading: ["imgs_history_loading"], history_error: ["imgs_history_error"],
-      history_empty: ["imgs_history_empty"], history_no_change: ["imgs_history_no_change"], history_range: ["imgs_history_range"],
-      history_spec: ["imgs_history_spec"], history_90d: ["imgs_history_90d"], history_180d: ["imgs_history_180d"],
-      history_1y: ["imgs_history_1y"], history_2y: ["imgs_history_2y"], history_high: ["imgs_history_high"],
-      history_low: ["imgs_history_low"], history_now: ["imgs_history_now"], history_view: ["imgs_history_view"],
+      history_view: ["imgs_history_view"],
     }
     const entries = await Promise.all(Object.entries(keys).map(async ([name, args]) => [name, await useI18n(...args)]))
     text = Object.fromEntries(entries)
@@ -341,7 +338,7 @@
       {#if uploaded}
         <a class="open-link" href={uploaded.moreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
       {/if}
-      <button type="button" class="close" aria-label={text.close} title={text.close} onclick={close}>
+      <button type="button" class="close" aria-label={text.close} aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={close}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"></path></svg>
       </button>
     </div>

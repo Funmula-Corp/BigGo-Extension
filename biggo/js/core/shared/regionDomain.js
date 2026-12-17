@@ -3,7 +3,26 @@
  * 其他地方請從 @shared/region 引入（那邊轉出這裡的 list、getRegionDomain）。
  */
 
-export const list = ["tw", "th", "sg", "hk", "my", "id", "jp", "ph", "vn", "in", "br", "mx", "au", "us"]
+export const list = ["tw", "th", "sg", "hk", "my", "id", "jp", "ph", "vn", "us"]
+
+export function normalizeRegion(region) {
+  const code = region === "thai" ? "th" : region
+  return list.includes(code) ? code : ""
+}
+
+// 不用 getNindexRegion，避免格式錯誤時被當成美國站。
+export function isSupportedNindex(nindex) {
+  const match = typeof nindex === "string" && /^([a-z]+)_[a-zA-Z0-9]+_.+/.exec(nindex)
+  return !!match && !!normalizeRegion(match[1])
+}
+
+// 只清理從 API 或 storage 讀出的副本，舊版的快取也套用相同規則。
+export function filterSiteMap(sites) {
+  for (const nindex in sites) {
+    if (!isSupportedNindex(nindex)) delete sites[nindex]
+  }
+  return sites
+}
 
 export function getRegionDomain(region) {
   switch (region) {
@@ -17,10 +36,6 @@ export function getRegionDomain(region) {
     case "jp": return "biggo.jp"
     case "ph": return "ph.biggo.com"
     case "vn": return "vn.biggo.com"
-    case "in": return "biggo.co.in"
-    case "au": return "biggo.com.au"
-    case "mx": return "biggo.mx"
-    case "br": return "biggo.com.br"
     case "us": return "biggo.com"
     default: return "biggo.com.tw"
   }
