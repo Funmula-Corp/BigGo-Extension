@@ -23,21 +23,37 @@ export function getItemKey(nindex, tabid) {
   return `cashback:${tabid}:${nindex}`
 }
 
+async function getActivityTime(nindex, tabid) {
+  if(nindex === "tw_bid_shopee") {
+    nindex = "tw_mall_shopeemall"
+  }
+  return storage.getItem(getItemKey(nindex, tabid || await envCall({
+    content: () => send("get", "tabId"),
+    background: async () => (await getCurrentTab()).id || ""
+  })))
+}
+
 export async function isActivity(nindex, tabid) {
   try {
-    if(nindex === "tw_bid_shopee") {
-      nindex = "tw_mall_shopeemall"
-    }
-    const time = await storage.getItem(getItemKey(nindex, tabid || await envCall({
-      content: () => send("get", "tabId"),
-      background: async () => (await getCurrentTab()).id || ""
-    })))
+    const time = await getActivityTime(nindex, tabid)
 
     if(!time) {
       return false
     }
 
     return (Date.now() - time) / 1000 <= 1800
+  }catch(e){
+    return false
+  }
+}
+
+/**
+ * 返現有沒有被取消過（結帳完成、離站、登出）。只看紀錄還在不在、不看 30 分鐘：
+ * 閒置計時器就是滿 30 分鐘才響，那時 isActivity 已經是 false
+ */
+export async function isNotCancelled(nindex, tabid) {
+  try {
+    return !!await getActivityTime(nindex, tabid)
   }catch(e){
     return false
   }

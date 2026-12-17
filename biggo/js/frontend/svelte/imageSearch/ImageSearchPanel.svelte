@@ -247,7 +247,7 @@
 
     if (!result) {
       phase = "error-search"
-      ga("image_search", "panel_error", "search")
+      ga("image_search", resultsSent ? "range_error" : "panel_error", "search")
       return
     }
 

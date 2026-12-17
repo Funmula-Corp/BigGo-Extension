@@ -52,9 +52,12 @@ beforeEach(() => {
   sessionData = {}
   data = {
     region: "tw",
+    login_status: true,
     sites: {
       tw_pec_shop: {item: {name: "有返現"}, detail: {rate_desc: "5%", desc: "說明"}},
       tw_pec_plain: {item: {name: "沒有返現"}},
+      tw_mall_shopeemall: {item: {name: "蝦皮商城"}, detail: {rate_desc: "10%", desc: "說明"}},
+      tw_bid_shopee: {item: {name: "蝦皮購物"}},
     },
     domain_map: {"shop.example": ["tw_pec_shop"], "plain.example": ["tw_pec_plain"]},
   }
@@ -131,4 +134,68 @@ test("返現：沒有返現的賣場也會經過 /r/，不記", async () => {
   await cashbackSession.listenOtherSite({url: "https://other.example/", tabId: 3, frameId: 0, parentFrameId: -1})
   await settle()
   assert.deepEqual(events(), [])
+})
+
+test("返現：同網域的 iframe 不算降落，聯盟中繼頁也不會因此取消返現", async () => {
+  startSession(4, "shop.example", "tw_pec_shop")
+  await cashbackSession.landingSite({url: "https://shop.example/frame", tabId: 4, frameId: 7})
+  await cashbackSession.listenOtherSite({url: "https://affiliate.example/go", tabId: 4, frameId: 0, parentFrameId: -1})
+  await settle()
+  assert.deepEqual(events(), [])
+  assert.ok(data["cashback:4:tw_pec_shop"])
+
+  await Promise.all([
+    cashbackSession.landingSite({url: "https://shop.example/frame", tabId: 4, frameId: 8}),
+    cashbackSession.landingSite({url: "https://shop.example/a", tabId: 4, frameId: 0}),
+  ])
+  await settle()
+  assert.deepEqual(events(), ["cashback/activated/tw_pec_shop"])
+})
+
+test("返現：蝦皮降落在商城才記，個人賣家不記", async () => {
+  startSession(5, "shopee.tw", "tw_mall_shopeemall")
+  await cashbackSession.landingSite({url: "https://shopee.tw/someone", tabId: 5, frameId: 0})
+  await settle()
+  await cashbackSession.listenOtherSite({url: "https://other.example/", tabId: 5, frameId: 0, parentFrameId: -1})
+  await settle()
+  assert.deepEqual(events(), [])
+
+  startSession(6, "shopee.tw", "tw_mall_shopeemall")
+  await cashbackSession.landingSite({url: "https://shopee.tw/mall", tabId: 6, frameId: 0})
+  await settle()
+  await cashbackSession.listenOtherSite({url: "https://other.example/", tabId: 6, frameId: 0, parentFrameId: -1})
+  await settle()
+  assert.deepEqual(events(), ["cashback/activated/tw_mall_shopeemall", "cashback/end_leave/tw_mall_shopeemall"])
+})
+
+test("返現：沒登入不記；登入並啟用的，等登入狀態同步完再記", async t => {
+  const realTimeout = globalThis.setTimeout
+  const pause = () => new Promise(done => realTimeout(done, 50))
+  t.mock.timers.enable({apis: ["setTimeout"]})
+
+  data.login_status = false
+  startSession(7, "shop.example", "tw_pec_shop")
+  await cashbackSession.landingSite({url: "https://shop.example/a", tabId: 7, frameId: 0})
+  await pause(); t.mock.timers.tick(5000); await pause()
+  assert.deepEqual(events(), [])
+  await cashbackSession.listenOtherSite({url: "https://other.example/", tabId: 7, frameId: 0, parentFrameId: -1})
+  await pause()
+  assert.deepEqual(events(), [])
+
+  startSession(8, "shop.example", "tw_pec_shop")
+  await cashbackSession.landingSite({url: "https://shop.example/a", tabId: 8, frameId: 0})
+  await pause()
+  assert.deepEqual(events(), [])
+  data.login_status = true
+  t.mock.timers.tick(5000); await pause()
+  assert.deepEqual(events(), ["cashback/activated/tw_pec_shop"])
+})
+
+test("返現：閒置計時器滿 30 分鐘才響，過期但沒取消的要分得出來", async () => {
+  const cashback = await server.ssrLoadModule("/biggo/js/core/shared/cashback.js")
+  data["cashback:9:tw_pec_shop"] = Date.now() - 1801 * 1000
+  assert.equal(await cashback.isActivity("tw_pec_shop", 9), false)
+  assert.equal(await cashback.isNotCancelled("tw_pec_shop", 9), true)
+  delete data["cashback:9:tw_pec_shop"]
+  assert.equal(await cashback.isNotCancelled("tw_pec_shop", 9), false)
 })
