@@ -3,7 +3,7 @@ import { before, beforeEach, after, test } from "node:test"
 import { resolve } from "node:path"
 import { createServer } from "vite"
 
-let server, cashbackSession, data, sessionData, sent
+let server, ga, cashbackSession, data, sessionData, sent
 const realFetch = globalThis.fetch
 
 // chrome.storage 的 get／set，存在 target() 指的物件裡
@@ -43,6 +43,7 @@ before(async () => {
       "process.env.BROWSER": '"chrome"', "process.env.MANIFEST_VERSION": '"3"',
     },
   })
+  ga = await server.ssrLoadModule("/biggo/js/libs/ga.js")
   cashbackSession = await server.ssrLoadModule("/biggo/js/libs/cashbackSession.js")
 })
 
@@ -67,6 +68,30 @@ after(async () => {
 
 const settle = () => new Promise(done => setTimeout(done, 50))
 const events = () => sent.flatMap(body => body.events).map(e => [e.name, e.params.action, e.params.label].join("/"))
+
+test("client_id 是這個安裝的隨機 id：同時送的、背景頁重開之後的都一樣，不是外掛 ID", async () => {
+  await Promise.all([ga.default("extension", "install", "1"), ga.default("popup", "open", "other"), ga.default("popup", "tab", "home")])
+  const ids = new Set(sent.map(body => body.client_id))
+  assert.equal(sent.length, 3)
+  assert.equal(ids.size, 1)
+  const [id] = ids
+  assert.match(id, /^[0-9a-f-]{36}$/)
+  assert.equal(data.uuid, id)
+
+  // 背景頁重開：模組重新載入，從 storage 讀回同一個
+  server.moduleGraph.invalidateAll()
+  const reloaded = await server.ssrLoadModule("/biggo/js/libs/ga.js")
+  assert.notEqual(reloaded.default, ga.default)
+  await reloaded.default("popup", "open", "other")
+  assert.equal(sent.at(-1).client_id, id)
+
+  // 換一個安裝（storage 是空的）就是另一個 id
+  data = {}
+  server.moduleGraph.invalidateAll()
+  const another = await server.ssrLoadModule("/biggo/js/libs/ga.js")
+  await another.default("popup", "open", "other")
+  assert.notEqual(sent.at(-1).client_id, id)
+})
 
 /** 剛從 /r/ 導購出去、還沒回到賣場的分頁 */
 function startSession(tabId, host, nindex) {
