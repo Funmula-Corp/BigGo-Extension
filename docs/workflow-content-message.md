@@ -350,7 +350,7 @@ home.php／store.php（iframe）
   └─ open_compare_product（BigGo.send，不用回覆）
        └─ popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的，同時只跑一個）→ openCompareProduct()
             ├─ chrome.tabs.sendMessage(使用中的分頁, {type: "open_compare_product"}, {frameId: 0})
-            │    └─ content.bundle.js → comparePanel.open()
+            │    └─ content.bundle.js → comparePanel.open("popup")
             │         ├─ 開好面板回 {ok: true}
             │         └─ 前端程式被 CSP 擋掉：內容腳本自己開 BigGo 搜尋這件商品（新分頁），回 {ok: false}
             ├─ 有回就關 popup
@@ -358,6 +358,15 @@ home.php／store.php（iframe）
 ```
 
 比價本身（打 LLM）的節流跟價格歷史面板開的一樣：同一件商品已經在比或比好了，面板不會重來。
+
+GA（兩個按鈕開的是同一個面板，靠 `open_from` 分）：
+
+| 事件 / action | label | 什麼時候 |
+|------|-------|---------|
+| `popup` / `compare_product` | `panel`、`fallback`（CSP 擋掉，改開 BigGo 搜尋）、`no_reply` | popup 按了這顆按鈕，記內容腳本回的結果 |
+| `price_compare` / `open` | nindex | 面板開始打開（兩個按鈕都記） |
+| `price_compare` / `open_from` | `bar`（價格歷史面板底部的「一鍵比價」）、`popup`（這顆按鈕） | 跟 `open` 同時記，分是哪個按鈕開的 |
+| `price_compare` / `open_fallback` | nindex | 前端程式被 CSP 擋掉，改開 BigGo 搜尋 |
 
 ---
 
