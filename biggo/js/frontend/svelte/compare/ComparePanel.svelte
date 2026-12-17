@@ -437,7 +437,7 @@
         // 搜尋結果的規格選單開著：只關選單
         e.preventDefault()
       } else {
-        close()
+        closeByUser()
       }
     }
   }
@@ -519,6 +519,13 @@
     await tick()
     // 焦點移進面板：接下來按 Tab 會從面板裡開始，Esc 也收得到
     panelEl?.focus()
+  }
+
+  // 使用者自己關的（關閉鈕、「就是這一頁」、Esc）。換商品、別的面板打開時自動關的不記。
+  // label 是關的時候看到什麼，loading 就是沒等到結果
+  function closeByUser() {
+    ga("price_compare", "close", phase)
+    close()
   }
 
   // 關掉不取消還在跑的比價或調整：結果回來就留著，再打開同一件商品直接顯示
@@ -662,6 +669,13 @@
    */
   function retry() {
     return mode === "search" ? loadSearch({ keepChat: searchKeptChat }) : loadPresets()
+  }
+
+  // 使用者按的「再試一次」（登入完成自動重來的不記）。label 是重試哪一份：product、search、assistant，往下載的是 more
+  function retryByUser() {
+    ga("price_compare", "retry", aiSearching ? "assistant" : mode)
+    if (aiSearching) loadAiSearch(active)
+    else retry()
   }
 
   async function loadPresets() {
@@ -961,6 +975,7 @@
 
   /** 按了「再試一次」「載入更多」 */
   function retryMore() {
+    ga("price_compare", "retry", "more")
     if (aiSearching) {
       active.moreError = ""
       active.emptyStreak = 0
@@ -1696,7 +1711,7 @@
         <span class="diff">{text.baseline}</span>
       </span>
     {/if}
-    <button type="button" class="go" onclick={close}>{text.this_page}</button>
+    <button type="button" class="go" onclick={closeByUser}>{text.this_page}</button>
   </li>
 {/snippet}
 
@@ -1761,7 +1776,7 @@
         {#if headMoreUrl}
           <a class="open-link" href={headMoreUrl} target="_blank" rel="noopener" onclick={() => ga("price_compare", "open_biggo", active?.id || "")}>{text.open_on_biggo}</a>
         {/if}
-        <button type="button" class="close" aria-label={text.close} aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={close}>{@render icon("close", 18)}</button>
+        <button type="button" class="close" aria-label={text.close} aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={closeByUser}>{@render icon("close", 18)}</button>
       </div>
     </div>
 
@@ -1952,7 +1967,7 @@
           {#if partial}
             <div class="refine-msg refine-login" role="alert">
               <span>{text.partial}</span>
-              <button type="button" class="chat-login" onclick={retry}>{text.retry}</button>
+              <button type="button" class="chat-login" onclick={retryByUser}>{text.retry}</button>
             </div>
           {/if}
           {#if mode === "search" && active?.ai}
@@ -2116,7 +2131,7 @@
               <div class="message-title">{mode === "search" ? text.search_empty_title : text.empty_title}</div>
               <div class="muted">{mode === "search" ? text.search_empty_desc : text.empty_desc}</div>
               {#if headMoreUrl}
-                <a class="secondary" href={headMoreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
+                <a class="secondary" href={headMoreUrl} target="_blank" rel="noopener" onclick={() => ga("price_compare", "open_biggo", "empty")}>{text.open_on_biggo}</a>
               {/if}
               {#if mode !== "search"}<button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>{/if}
             </div>
@@ -2124,14 +2139,14 @@
             <div class="state-message" role="alert">
               <span class="warn-icon">{@render icon("warn", 40)}</span>
               <div class="message-title">{text.fail_title}</div>
-              <button type="button" class="primary" onclick={() => aiSearching ? loadAiSearch(active) : retry()}>{text.retry}</button>
+              <button type="button" class="primary" onclick={retryByUser}>{text.retry}</button>
             </div>
           {/if}
         </div>
       </div>
     </div>
     {#if historyItem}
-      <PriceHistory bind:this={historyView} item={historyItem} {text} request="compare_history_url" onclose={closeHistory} />
+      <PriceHistory bind:this={historyView} item={historyItem} {text} request="compare_history_url" event="price_compare" onclose={closeHistory} />
     {/if}
   </div>
 {/if}

@@ -2,6 +2,8 @@ import { getQueryVariable } from "../util.shared"
 import { getNindexFromURL } from "@shared/sites"
 import Cashback from "./cashback"
 import { isNotMainFrame } from "./util"
+import { isCashbackNindex, isActivity } from "@shared/cashback"
+import ga from "./ga"
 
 export class Session {
   constructor(host, nindex) {
@@ -92,6 +94,13 @@ function getHost(url) {
   return ""
 }
 
+// 每個經過 /r/ 的導購都有 session，沒有返現的賣場不記
+async function recordCashback(action, nindex) {
+  if(await isCashbackNindex(nindex)) {
+    ga("cashback", action, nindex)
+  }
+}
+
 export async function listenBigGoR(info) {
   const {url, tabId} = info
 
@@ -159,6 +168,10 @@ export async function listenOtherSite(info) {
   }
 
   await SessionMap.delete(tabId)
+  // 閒置過期時返現已經取消（記過 end_idle），之後離站不再記一次
+  if(await isActivity(session.nindex, tabId)) {
+    recordCashback("end_leave", session.nindex).catch(console.error)
+  }
   Cashback.cancelCashback(session.nindex, tabId)
 }
 
@@ -170,7 +183,15 @@ export async function landingSite({url, tabId}) {
   const host = getHost(url)
   const session = await SessionMap.get(tabId)
   if(session.isSameHost(host)) {
-    await SessionMap.update(tabId, s => { s.isLanded = true })
+    // 導購後第一次回到賣場才算啟用成功；之後在站內換頁不重複記
+    let isFirst = false
+    await SessionMap.update(tabId, s => {
+      isFirst = !s.isLanded
+      s.isLanded = true
+    })
+    if(isFirst) {
+      recordCashback("activated", session.nindex).catch(console.error)
+    }
   }
 }
 

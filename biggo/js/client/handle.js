@@ -265,7 +265,7 @@ export default function(){
     },
     // popup 的商店頁（/popmenu/store.php）沒登入時的「啟用回饋」
     r_with_login(nindex) {
-      msg.send("util", "update_nindex_url_with_login_and_tab", nindex)
+      msg.send("util", "update_nindex_url_with_login_and_tab", {nindex, lb: "extension_logobutton"})
     },
     // 價格歷史面板（遠端網頁）裡的評價提示用這兩支。名稱不變，改成照 reviewPrompt.js 的規則：
     // has_reviewed 回 false 的時候網頁就會把提示顯示出來，所以回 false 等於一次曝光。

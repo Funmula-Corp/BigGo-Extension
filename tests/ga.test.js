@@ -1,0 +1,109 @@
+import assert from "node:assert/strict"
+import { before, beforeEach, after, test } from "node:test"
+import { resolve } from "node:path"
+import { createServer } from "vite"
+
+let server, cashbackSession, data, sessionData, sent
+const realFetch = globalThis.fetch
+
+// chrome.storage 的 get／set，存在 target() 指的物件裡
+const area = target => ({
+  get(keys, done) {
+    const list = [].concat(keys)
+    const result = structuredClone(Object.fromEntries(list.filter(k => k in target()).map(k => [k, target()[k]])))
+    return done ? done(result) : Promise.resolve(result)
+  },
+  set(values, done) { Object.assign(target(), structuredClone(values)); return done ? done() : Promise.resolve() },
+  remove(keys, done) { for(const key of [].concat(keys)) delete target()[key]; done?.() },
+})
+
+before(async () => {
+  globalThis.chrome = {
+    runtime: { id: "extension-id", getManifest: () => ({manifest_version: 3, version: "9.9.9"}), sendMessage: async () => {} },
+    i18n: { getMessage: () => "zh_TW", getUILanguage: () => "zh-TW" },
+    cookies: { get: (_, done) => done(null) },
+    tabs: { query: (_, done) => done([]) },
+    storage: { local: area(() => data), session: area(() => sessionData) },
+  }
+  globalThis.fetch = async (url, options) => {
+    if(String(url).startsWith("https://www.google-analytics.com/")) {
+      sent.push(JSON.parse(options.body))
+    }
+    return new Response("{}", {headers: {"Content-Type": "application/json"}})
+  }
+  server = await createServer({
+    configFile: false, envFile: false, server: { middlewareMode: true, watch: null, ws: false },
+    resolve: { alias: {
+      "@": resolve("biggo/js"), "@shared": resolve("biggo/js/core/shared"),
+      "@background": resolve("biggo/js/libs"), "@core": resolve("biggo/js/core")
+    } },
+    define: {
+      "process.env.ACCOUNT_DOMAIN": '"account.example"', "process.env.API_DOMAIN": '"extension.example"',
+      "process.env.GA_API_SECRET": '"secret"', "process.env.GA_MEASUREMENT_ID": '"G-TEST"',
+      "process.env.BROWSER": '"chrome"', "process.env.MANIFEST_VERSION": '"3"',
+    },
+  })
+  cashbackSession = await server.ssrLoadModule("/biggo/js/libs/cashbackSession.js")
+})
+
+beforeEach(() => {
+  sent = []
+  sessionData = {}
+  data = {
+    region: "tw",
+    sites: {
+      tw_pec_shop: {item: {name: "有返現"}, detail: {rate_desc: "5%", desc: "說明"}},
+      tw_pec_plain: {item: {name: "沒有返現"}},
+    },
+    domain_map: {"shop.example": ["tw_pec_shop"], "plain.example": ["tw_pec_plain"]},
+  }
+})
+
+after(async () => {
+  for(const timer of Object.values(globalThis.globalQueueTimers || {})) clearTimeout(timer)
+  globalThis.fetch = realFetch
+  await server?.close()
+})
+
+const settle = () => new Promise(done => setTimeout(done, 50))
+const events = () => sent.flatMap(body => body.events).map(e => [e.name, e.params.action, e.params.label].join("/"))
+
+/** 剛從 /r/ 導購出去、還沒回到賣場的分頁 */
+function startSession(tabId, host, nindex) {
+  sessionData.cashback_sessions = {[tabId]: {host, nindex, isLanded: false}}
+  data[`cashback:${tabId}:${nindex}`] = Date.now()
+}
+
+test("返現：導購後第一次回到賣場記 activated，站內換頁不重複記，離站記 end_leave", async () => {
+  startSession(1, "shop.example", "tw_pec_shop")
+  await cashbackSession.landingSite({url: "https://affiliate.example/go", tabId: 1})
+  await settle()
+  assert.deepEqual(events(), [])
+
+  await cashbackSession.landingSite({url: "https://shop.example/a", tabId: 1})
+  await cashbackSession.landingSite({url: "https://shop.example/b", tabId: 1})
+  await settle()
+  assert.deepEqual(events(), ["cashback/activated/tw_pec_shop"])
+
+  await cashbackSession.listenOtherSite({url: "https://other.example/", tabId: 1, frameId: 0, parentFrameId: -1})
+  await settle()
+  assert.deepEqual(events(), ["cashback/activated/tw_pec_shop", "cashback/end_leave/tw_pec_shop"])
+  assert.equal(data["cashback:1:tw_pec_shop"], undefined)
+})
+
+test("返現：閒置已經取消過的，離站不再記一次", async () => {
+  startSession(2, "shop.example", "tw_pec_shop")
+  await cashbackSession.landingSite({url: "https://shop.example/a", tabId: 2})
+  delete data["cashback:2:tw_pec_shop"]
+  await cashbackSession.listenOtherSite({url: "https://other.example/", tabId: 2, frameId: 0, parentFrameId: -1})
+  await settle()
+  assert.deepEqual(events(), ["cashback/activated/tw_pec_shop"])
+})
+
+test("返現：沒有返現的賣場也會經過 /r/，不記", async () => {
+  startSession(3, "plain.example", "tw_pec_plain")
+  await cashbackSession.landingSite({url: "https://plain.example/a", tabId: 3})
+  await cashbackSession.listenOtherSite({url: "https://other.example/", tabId: 3, frameId: 0, parentFrameId: -1})
+  await settle()
+  assert.deepEqual(events(), [])
+})

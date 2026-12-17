@@ -9,6 +9,7 @@
    */
   import { untrack } from "svelte"
   import { post } from "@/prototype/Sender/content"
+  import { ga } from "../../util"
   import { isSpecOf } from "@/util.shared"
   import { itemKey } from "@/libs/compareChat"
   import HistoryIcon from "../imageSearch/HistoryIcon.svelte"
@@ -82,6 +83,7 @@
 
   function chooseSpec(id) {
     const spec = specs.find(s => s.id === id)
+    if (spec && spec.id !== selected?.id) ga("price_compare", "spec", item.nindex)
     if (spec) selected = { id: spec.id, name: spec.name, price: spec.price }
   }
 

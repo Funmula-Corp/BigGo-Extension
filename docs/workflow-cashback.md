@@ -99,6 +99,7 @@ chrome.webNavigation.onCompleted
         │
         ├─ hostname 與 session 的 host 相符？
         │    ├─ YES → SessionMap.update(tabId, s => s.isLanded = true)
+        │    │         第一次降落而且賣場有返現 → ga("cashback", "activated", nindex)
         │    └─ NO  → return（忽略，可能是中間頁）
 ```
 
@@ -118,6 +119,7 @@ chrome.webNavigation.onCommitted
         ├─ 同一個網域但認不出賣場（國外電商用 eclist 認，只認得商品頁）→ return
         │
         └─ 以上都不符合 → 取消返現
+             ├─ 返現還有效而且賣場有返現 → ga("cashback", "end_leave", nindex)
              └─ Cashback.cancelCashback(session.nindex, tabId)
                   └─ storage.removeItem(cashback:${tabId}:${nindex})
 ```
@@ -180,8 +182,8 @@ content.bundle.js 初始化
   └─ tick() 觸發
        ├─ setIdleHint()                      ← 顯示「返現即將到期」提示
        └─ callback()
-            ├─ cancelCashback(nindex)
-            └─ ga("cashback:expire", "popup", ...)
+            ├─ ga("cashback", "end_idle", nindex)
+            └─ cancelCashback(nindex)
 ```
 
 ---

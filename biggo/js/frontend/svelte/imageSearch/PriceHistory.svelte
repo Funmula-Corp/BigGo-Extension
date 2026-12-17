@@ -12,7 +12,7 @@
    */
   import { onMount, tick } from "svelte"
   import { post } from "@/prototype/Sender/content"
-  import { shortcutTitle } from "../../util"
+  import { ga, shortcutTitle } from "../../util"
   import { toPrice } from "../mlt/cheapest"
 
   // 沒有回覆（內容腳本失效）時 post 不會結束：逾時當成失敗，畫面才能顯示錯誤讓使用者重試
@@ -23,9 +23,10 @@
   /**
    * request 是跟內容腳本要網址的訊息：以圖搜尋是 image_search_history_url，一鍵比價是 compare_history_url。
    * 兩邊的內容腳本都只給自己列出來的商品
-   * @type {{item: object, text: object, onclose: () => void, request?: string}}
+   * event 是 GA 的事件名稱，分是從哪個面板開的
+   * @type {{item: object, text: object, onclose: () => void, request?: string, event?: string}}
    */
-  let { item, text, onclose, request = "image_search_history_url" } = $props()
+  let { item, text, onclose, request = "image_search_history_url", event = "image_search" } = $props()
 
   // 「查看商品」的網址：比價面板的搜尋結果是服務回的，跟列表一樣只放行 http(s)；不是就不顯示那顆按鈕
   let viewUrl = $derived.by(() => {
@@ -58,6 +59,7 @@
     if (destroyed) return
     if (typeof url !== "string" || !url) {
       phase = "error"
+      ga(event, "history_error", item.nindex)
       dialogEl?.focus()
       return
     }
@@ -76,6 +78,7 @@
     if (data.type === "close") {
       onclose()
     } else if (data.type === "set-days" && DAYS.includes(+data.msg)) {
+      if (rememberedDays !== +data.msg) ga(event, "history_days", String(+data.msg))
       rememberedDays = +data.msg
     }
   }
@@ -154,7 +157,7 @@
       {/if}
     </div>
     <div class="history-foot">
-      {#if viewUrl}<a class="primary" href={viewUrl} target="_blank" rel="noopener">{text.history_view}</a>{/if}
+      {#if viewUrl}<a class="primary" href={viewUrl} target="_blank" rel="noopener" onclick={() => ga(event, "history_view", item.nindex)}>{text.history_view}</a>{/if}
       <button type="button" class="secondary" aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={onclose}>{text.close}</button>
     </div>
   </div>

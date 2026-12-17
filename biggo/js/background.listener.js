@@ -78,10 +78,12 @@ receiver.util = (() => {
       const {url} = sender.tab
       BigGo.r(url, nindex, true, lb)
     },
-    update_nindex_url_with_login_and_tab(nindex) {
+    // popup 商店頁沒登入時的「啟用回饋」：先登入再導購
+    update_nindex_url_with_login_and_tab({nindex, lb}) {
+      ga("cashback", "enable", lb || "popup")
       chrome.tabs.query({active: true, windowId: chrome.windows.WINDOW_ID_CURRENT}, tab => {
         if(tab && tab.length) {
-          BigGo.r(tab[0].url, nindex, true)
+          BigGo.r(tab[0].url, nindex, true, lb)
         }
       })
     },
@@ -270,9 +272,11 @@ receiver.cashback = (() => {
     async cancel_cashback(nindex, sender) {
       return Cashback.cancelCashback(nindex, await getCurrentTabId(sender.tab && sender.tab.id || 0))
     },
-    enable({nindex}) {
+    // popup 商店頁的「啟用回饋」。lb 是從哪裡按的，導購連結和 GA 都帶
+    enable({nindex, lb}) {
       markReviewMoment("cashback_enable")
-      BigGo.redirectActiveTab(nindex)
+      ga("cashback", "enable", lb || "popup")
+      BigGo.redirectActiveTab(nindex, lb)
     }
   }
 })()

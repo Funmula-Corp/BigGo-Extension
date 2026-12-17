@@ -219,6 +219,7 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
     if(isActCashback && isCashbackNindex) {
       // set idle listener
       idleCashback.onPop(async () => {
+        util.ga("cashback", "end_idle", nindex)
         await util.cancelCashback(nindex)
         util.updateIcon(nindex, productId)
       })

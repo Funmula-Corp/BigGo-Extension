@@ -1,4 +1,4 @@
-import {getFormatTemplateDom, i18n} from "./util"
+import {getFormatTemplateDom, i18n, ga} from "./util"
 import {injectPop} from "./shadowDom"
 import {send} from "../prototype/Sender/content"
 import Dialog from "./storeDescDialog"
@@ -55,14 +55,20 @@ export async function build({nindex, isCashbackActive, cashback, isCheckoutDoneP
   await setCashbackStatus(dom, isLogin, isCashbackActive, cashback.rate_desc)
   domTitle.textContent = site.item.name
 
-  domClose.addEventListener("click", remove)
+  // 時間到自己收掉的不記，只記使用者按的
+  domClose.addEventListener("click", () => {
+    ga("popup_cashback_tip", "close", nindex)
+    remove()
+  })
   domSetting.addEventListener("click", () => {
+    ga("popup_cashback_tip", "setting", nindex)
     send("to_setting_page", "cb_popup")
   })
   domCashbackBtn.addEventListener("click", () => {
     send("biggo_r", {nindex, login: true, lb: "extension_firstopen"})
   })
   domGetMore.addEventListener("click", e => {
+    ga("popup_cashback_tip", "detail", nindex)
     Dialog.build({
       name: site.item.name,
       image: site.detail.image,

@@ -46,6 +46,8 @@
   // 換一張圖時加一，讓上一張圖還沒回來的請求作廢；searchId 則是同一張圖裡換範圍
   let runId = 0
   let searchId = 0
+  // 這張圖記過結果了沒：panel_results 每張圖只記一次（才能跟開啟次數比），之後換範圍的記 range_results
+  let resultsSent = false
 
   let scale = $derived(size.width && size.height ? Math.min(STAGE / size.width, STAGE / size.height) : 0)
   let sorted = $derived(
@@ -96,7 +98,7 @@
         e.preventDefault()
         if (!historyView?.closeMenu()) closeHistory()
       } else {
-        close()
+        closeByUser()
       }
     }
   }
@@ -142,6 +144,12 @@
     historyOpener = null
   }
 
+  // 使用者自己關的（關閉鈕、Esc）。別的面板打開時自動讓位的不記。label 是關的時候看到什麼，loading 就是沒等到結果
+  function closeByUser() {
+    ga("image_search", "close", phase)
+    close()
+  }
+
   function close() {
     isOpen = false
     historyItem = null
@@ -179,6 +187,7 @@
     sort = "similar"
     current = null
     historyItem = null
+    resultsSent = false
 
     const result = await post("image_search_start", src)
     if (run !== runId) return
@@ -245,23 +254,33 @@
     items = result.list
     total = result.total
     phase = items.length > 0 ? "results" : "empty"
-    ga("image_search", "panel_results", items.length > 0 ? "found" : "empty")
+    ga("image_search", resultsSent ? "range_results" : "panel_results", items.length > 0 ? "found" : "empty")
+    resultsSent = true
   }
 
   function pickWhole() {
     if (!size.width) return
     selected = "all"
     crop = { x: 0, y: 0, w: size.width, h: size.height }
+    ga("image_search", "range", "whole")
     search()
   }
 
   function pickBox(index) {
     selected = index
     crop = { ...boxes[index] }
+    ga("image_search", "range", "object")
     search()
   }
 
+  function setSort(value) {
+    if (sort === value) return
+    sort = value
+    ga("image_search", "sort", value)
+  }
+
   function retry() {
+    ga("image_search", "retry", phase)
     if (phase === "error-search" && uploaded) {
       search()
     } else {
@@ -325,6 +344,7 @@
     stopDrag()
     if (moved) {
       selected = "custom"
+      ga("image_search", "range", "custom")
       search()
     }
   }
@@ -336,9 +356,9 @@
       {#if logo}<img class="logo" src={logo} alt="">{/if}
       <div class="title">{text.title}</div>
       {#if uploaded}
-        <a class="open-link" href={uploaded.moreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
+        <a class="open-link" href={uploaded.moreUrl} target="_blank" rel="noopener" onclick={() => ga("image_search", "open_biggo", "head")}>{text.open_on_biggo}</a>
       {/if}
-      <button type="button" class="close" aria-label={text.close} aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={close}>
+      <button type="button" class="close" aria-label={text.close} aria-keyshortcuts="Escape" title={shortcutTitle(text.close, text.key_esc)} onclick={closeByUser}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"></path></svg>
       </button>
     </div>
@@ -399,8 +419,8 @@
           <div class="toolbar">
             <div class="muted">{text.found?.replace("%s", total)}</div>
             <div class="seg" role="group">
-              <button type="button" class:on={sort === "similar"} aria-pressed={sort === "similar"} onclick={() => sort = "similar"}>{text.sort_similar}</button>
-              <button type="button" class:on={sort === "price"} aria-pressed={sort === "price"} onclick={() => sort = "price"}>{text.sort_price}</button>
+              <button type="button" class:on={sort === "similar"} aria-pressed={sort === "similar"} onclick={() => setSort("similar")}>{text.sort_similar}</button>
+              <button type="button" class:on={sort === "price"} aria-pressed={sort === "price"} onclick={() => setSort("price")}>{text.sort_price}</button>
             </div>
           </div>
           <div class="scroll">
@@ -435,7 +455,7 @@
               {/each}
             </div>
             {#if uploaded && total > items.length}
-              <a class="see-all" href={uploaded.moreUrl} target="_blank" rel="noopener">{text.see_all?.replace("%s", total)}</a>
+              <a class="see-all" href={uploaded.moreUrl} target="_blank" rel="noopener" onclick={() => ga("image_search", "open_biggo", "see_all")}>{text.see_all?.replace("%s", total)}</a>
             {/if}
             <button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>
           </div>
@@ -448,7 +468,7 @@
               <button type="button" class="primary" onclick={pickWhole}>{text.try_whole}</button>
             {/if}
             {#if uploaded}
-              <a class="secondary" href={uploaded.moreUrl} target="_blank" rel="noopener">{text.open_on_biggo}</a>
+              <a class="secondary" href={uploaded.moreUrl} target="_blank" rel="noopener" onclick={() => ga("image_search", "open_biggo", "empty")}>{text.open_on_biggo}</a>
             {/if}
             <button type="button" class="report-link" onclick={reportIssue}>{text.report}</button>
           </div>
