@@ -34,6 +34,7 @@ content.bundle.js IIFE
   │         ├─ open_compare_search → comparePanel.openSearch()（popup 的搜尋框，見「八、Popup 搜尋框」；回 {ok}）
   │         ├─ has_current_product → 回 {ok: comparePanel.hasProduct()}（popup 的「一鍵搜尋當頁商品」，見「九」）
   │         ├─ open_compare_product → comparePanel.open()（同上；回 {ok}）
+  │         ├─ open_favorites_panel → favoritesPanel.open()（popup 設定頁的 Favorites，見「十一」；回 {ok}）
   │         ├─ store_detail → FrontendSender.send("open_store_detail")
   │         ├─ login_success → onLoginSuccess()（剛登入，只送使用中的分頁）
   │         └─ login_synced → comparePanel.loginDone()（登入同步完成，每個分頁都送；原本就登入、token 沒變的也有）
@@ -402,3 +403,54 @@ home_v2（iframe）的 upload_image（選檔、貼上的檔案是 ArrayBuffer，
 ```
 
 注意：圖片是放進目前這一頁的面板裡顯示的，那個網站的腳本也讀得到（右鍵選單搜的是網頁上本來就有的圖，popup 貼上的則是使用者自己的圖）。
+
+---
+
+## 十一、Popup 設定頁 Favorites → 我的收藏清單
+
+popup 設定頁（`/popup/account`）的「Favorites」那一列，新版外掛改在目前分頁的右上角打開「我的收藏」清單，
+舊版外掛照舊開帳號頁。框跟 popup 之間的轉送跟「八」一樣（Chrome、Firefox 由框裡的 `client/handle.js` 轉給外層，Safari 框裡的頁面直接送）。
+
+```
+account（iframe）的 Favorites
+  ├─ has_feature("favorites_panel")（client/handle.js；不在 popup 的框裡回 false。Safari 由 popmenu.js 回）
+  │    └─ false 或 500ms 沒回 → 頁面自己開帳號頁（舊的行為）
+  └─ open_favorites_panel {}（BigGo.send，不用回覆）
+       └─ popmenu.js 的 ListenInternal（只收 popup 自己的 iframe 送的，同時只跑一個）→ openFavoritesPanel()
+            ├─ chrome.tabs.sendMessage(使用中的分頁, {type: "open_favorites_panel"}, {frameId: 0})，最多等 3 秒
+            │    └─ content.bundle.js → favoritesPanel.open()：開好（或本來就開著）回 {ok: true}
+            ├─ {ok: true} → 關 popup
+            └─ 沒回、回 {ok: false}（新分頁、chrome:// 頁、內容腳本還沒載入）
+                 → 新分頁開 https://{ACCOUNT_DOMAIN}/api/extension_redirect.php?r=userinfo，100ms 後自己關 popup（Safari 不會自己關）
+  GA：popup / favorites_panel，desc 是 panel 或 tab
+```
+
+清單（`content/favoritesPanel.js`）：
+
+- 外框是內容腳本建的（closed shadow DOM），固定在右上角，距邊 16px，寬 `min(400px, 視窗寬 - 32px)`，高 `min(640px, 視窗高 - 32px)`。
+  點外框以外的地方，或焦點在面板外面時按 Esc，由外掛關掉。
+- 裡面嵌外掛的中轉頁 `pages/price_history/relay.html?page=favorites&lang=…`，由它嵌 `https://{PRICE_HISTORY_DOMAIN}/favorites/panel?lang=…`。
+  標題、關閉、搜尋、排序、清單、取消收藏、點商品開賣場都是那一頁自己畫、自己打 API。
+- 那一頁用 `window.parent.postMessage` 送 `{source: "_biggo_", type, msg}`，中轉頁原樣轉給內容腳本。外掛只收自己那個 iframe 送的，不回訊息：
+
+| type | msg | 外掛做的事 |
+|------|-----|-----------|
+| `ready` | — | 第一次畫好。拿掉外框的轉圈（沒送的話等 iframe 載完也會拿掉） |
+| `close` | — | 按了關閉，或焦點在面板裡時按 Esc：關掉 |
+| `email_login` | `{method: "login"}` | API 說沒登入：開登入頁（method 一律用 login，不照頁面給的） |
+| `favorite-changed` | `{nindex, oid, subscribed}` | 在清單裡取消收藏：這一頁的把手剛好是同一件商品（nindex、oid 都一樣）就同步收藏標記（`dragIframe.syncFavorite`） |
+| `open-price-history` | `{nindex, oid, title, price, symbol, currency, url, store: {name, image}}` | 按了商品的「歷史價格」：開歷史價格視窗（見下面） |
+
+不用 `addInternalListener` 收：它一個名稱只能掛一個處理函式，`close`、`favorite-changed` 跟商品頁的價格歷史面板同名，會互相蓋掉。
+
+歷史價格視窗跟以圖搜尋、一鍵比價的同一個樣子（`style/priceHistory.css` 的外框，中間嵌 `historyPanelUrl` 組的 `relay.html?page=panel`），
+但由 `favoritesPanel.js` 畫在收藏清單的 closed shadow DOM 裡，不交給注入頁面的前端（`PriceHistory.svelte`）：收藏的商品是使用者的資料，不放進網頁環境。
+
+- 商品先檢查一次（`historyItem`）：nindex、oid 是字串、長度有限；`url`、`store.image` 只放行 http(s)；price 不是數字就當成沒有。
+  幣別給 `symbol`，沒有才給 `currency`（跟以圖搜尋、一鍵比價一樣給面板符號）。
+- 視窗蓋住整個畫面（含清單），點背景、按關閉、按 Esc（焦點在視窗上時外掛收；在嵌的面板裡時由面板送 `close`）只關視窗，焦點回到清單。
+- 嵌的面板送的 `set-days` 記下來，同一頁再開別件商品時沿用。
+
+GA：`favorites_panel` / `open`；`favorites_panel` / `close`，desc 是 `button`（面板的關閉鈕或面板裡按 Esc）、`esc`、`outside`；
+`favorites_panel` / `history_open`，desc 是 nindex。
+

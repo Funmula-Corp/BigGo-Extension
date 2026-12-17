@@ -7,9 +7,13 @@
  * - 以圖搜尋、一鍵比價的歷史價格視窗（/price_history/panel）：每個瀏覽器都走這裡。視窗是注入頁面的前端畫的，
  *   iframe 由網頁環境建立，Chrome 也會套用頁面的 CSP。
  *
+ * - popup 設定頁打開的「我的收藏」清單（/favorites/panel）：外框是內容腳本建的（content/favoritesPanel.js），
+ *   跟歷史價格視窗一樣走這裡。
+ *
  * 網址參數原樣帶給遠端頁面（內容腳本組的：商品頁的面板是 dragIframe.js 的 getIframe，
- * 以圖搜尋、一鍵比價的歷史價格視窗是 historyPanel.js）。page=panel 表示要嵌後者用的 /price_history/panel，
- * 沒帶是商品頁的 drag.php；這個參數不帶給遠端頁面。
+ * 以圖搜尋、一鍵比價的歷史價格視窗是 historyPanel.js，收藏清單是 favoritesPanel.js）。
+ * page 決定嵌哪一頁：panel 是 /price_history/panel，favorites 是 /favorites/panel，沒帶是商品頁的 drag.php；
+ * 這個參數不帶給遠端頁面。
  */
 (() => {
   const REMOTE_ORIGIN = `https://${process.env.PRICE_HISTORY_DOMAIN}`
@@ -29,12 +33,15 @@
   })
 
   const params = new URLSearchParams(location.search)
-  const page = params.get("page") === "panel" ? "panel" : "drag.php"
+  const page = params.get("page")
+  const path = page === "panel" ? "/price_history/panel"
+    : page === "favorites" ? "/favorites/panel"
+      : "/price_history/drag.php"
   params.delete("page")
-  // drag.php 是固定大小、不捲動的；歷史價格面板窄的時候整頁一起捲
-  if(page === "panel") {
+  // drag.php 是固定大小、不捲動的；歷史價格面板窄的時候整頁一起捲，收藏清單自己捲
+  if(page === "panel" || page === "favorites") {
     remote.removeAttribute("scrolling")
   }
   const query = params.toString()
-  remote.src = `${REMOTE_ORIGIN}/price_history/${page}${query ? `?${query}` : ""}`
+  remote.src = `${REMOTE_ORIGIN}${path}${query ? `?${query}` : ""}`
 })()

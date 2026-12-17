@@ -352,6 +352,27 @@ async function openCompareProduct() {
   }
 }
 
+/** 收藏清單開不了時改開的帳號頁（設定頁 Favorites 原本的行為） */
+const FAVORITES_FALLBACK_URL = `https://${process.env.ACCOUNT_DOMAIN}/api/extension_redirect.php?r=userinfo`
+
+/**
+ * 設定頁的 Favorites（has_feature 的 favorites_panel）：在目前分頁的右上角打開「我的收藏」清單（content/favoritesPanel.js）。
+ * 開不了就照舊開帳號頁：新分頁、chrome:// 頁、線上應用程式商店這些內容腳本跑不進去的頁面，
+ * 或內容腳本還沒載入（擴充功能剛更新、分頁還沒重新整理）
+ */
+async function openFavoritesPanel() {
+  const res = await askTab({type: "open_favorites_panel"}, OPEN_SEARCH_TIMEOUT_MS)
+  const ok = !!(res && res.ok)
+  ga("popup", "favorites_panel", ok ? "panel" : "tab")
+  if(ok) {
+    closePopup()
+    return
+  }
+  msg.send("util", "new_tab", {url: FAVORITES_FALLBACK_URL})
+  // 新分頁打開後 Chrome 會自己關掉 popup；Safari 不會，這裡自己關
+  setTimeout(closePopup, 100)
+}
+
 /**
  * 首頁以圖搜尋送來的圖片（選檔、貼上的檔案是 ArrayBuffer，貼上的網址是字串）換成以圖搜尋面板收的 src：
  * 網址照用，檔案內容轉成 data URL（面板要拿它顯示圖片）。格式不對或太大回空字串
@@ -445,8 +466,8 @@ window.addEventListener("load", async (e) => {
     setTimeout(closePopup, 100)
   })
   // feature flag：Safari 上框裡的頁面直接問這裡（Chrome、Firefox 是框裡的 content script 自己回，見 client/handle.js）。
-  // clientHandle 的版本只在 popup 的框裡才說支援一鍵比價的兩個，跑在 popup 頁本身會回 false，所以這裡蓋掉：
-  // 這兩個框問的，下面的 open_compare_search、open_compare_product 一定接得到，回 true；其他照 clientHandle 的
+  // clientHandle 的版本只在 popup 的框裡才說支援 POPUP_FEATURES，跑在 popup 頁本身會回 false，所以這裡蓋掉：
+  // 這兩個框問的，下面的 open_compare_search、open_compare_product、open_favorites_panel 一定接得到，回 true；其他照 clientHandle 的
   ListenInternal("has_feature", (f, reply, source) => {
     if(POPUP_FEATURES.includes(f) && iframeWindows.includes(source)) {
       reply(true)
@@ -487,6 +508,19 @@ window.addEventListener("load", async (e) => {
       await openCompareProduct()
     } finally {
       openingProduct = false
+    }
+  })
+  // 設定頁的 Favorites：一樣只收這兩個框送的。開的過程中再送來的不理
+  let openingFavorites = false
+  ListenInternal("open_favorites_panel", async (_data, _reply, source) => {
+    if(!iframeWindows.includes(source) || openingFavorites) {
+      return
+    }
+    openingFavorites = true
+    try {
+      await openFavoritesPanel()
+    } finally {
+      openingFavorites = false
     }
   })
   // 首頁的以圖搜尋：一樣只收這兩個框送的（Chrome、Firefox 由框裡的 content script 轉來，見 client/handle.js）。

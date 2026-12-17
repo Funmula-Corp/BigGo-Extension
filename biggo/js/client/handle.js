@@ -58,10 +58,10 @@ function inPopupFrame() {
 }
 
 /**
- * 只有 popup 才做得到的功能（要轉給目前分頁的一鍵比價）：has_feature 只在 popup 裡說支援。
+ * 只有 popup 才做得到的功能（要轉給目前分頁的一鍵比價、收藏清單）：has_feature 只在 popup 裡說支援。
  * Chrome、Firefox 是框裡的這支程式自己回（inPopupFrame）；Safari 框裡的頁面直接問外層的 popup，由 popmenu.js 回
  */
-export const POPUP_FEATURES = ["compare_search", "compare_product"]
+export const POPUP_FEATURES = ["compare_search", "compare_product", "favorites_panel"]
 
 /**
  * @param {{send: (key: string, method: any, data?: any)=>void, post: (key: string, method: any, data?: any)=>Promise<any>}} msg 跟bg溝通的物件
@@ -228,7 +228,7 @@ export default function(){
       msg.send("util", "force_update_member")
     },
     has_feature(f, postMessage) {
-      // 一鍵比價的兩個要靠 popup 轉給目前分頁（relayToPopup）：不在 popup 的框裡（例如直接開那一頁）就說不支援，
+      // POPUP_FEATURES 要靠 popup 轉給目前分頁（relayToPopup）：不在 popup 的框裡（例如直接開那一頁）就說不支援，
       // 網頁才會照舊開 BigGo 搜尋頁、不顯示按鈕，不會送出沒人接的訊息。Safari 的 popup 由 popmenu.js 蓋掉這個 handler 回答
       if(POPUP_FEATURES.includes(f) && !inPopupFrame()) {
         return postMessage(false)
@@ -250,6 +250,8 @@ export default function(){
         // popup 的「一鍵搜尋當頁商品」：目前分頁是商品頁時，在那個分頁開這件商品的一鍵比價面板
         //（has_current_product、open_compare_product，見下面和 popmenu.js）
         "compare_product",
+        // popup 設定頁的 Favorites：在目前分頁開「我的收藏」清單（open_favorites_panel，見下面和 popmenu.js）
+        "favorites_panel",
       ].includes(f))
     },
     // popup 的搜尋框：在目前分頁開一鍵比價面板搜尋
@@ -262,6 +264,10 @@ export default function(){
     },
     open_compare_product(data) {
       relayToPopup("open_compare_product", data)
+    },
+    // popup 設定頁的 Favorites：在目前分頁開「我的收藏」清單，開不了的話 popup 改開帳號頁
+    open_favorites_panel(data) {
+      relayToPopup("open_favorites_panel", data)
     },
     // popup 的商店頁（/popmenu/store.php）沒登入時的「啟用回饋」
     r_with_login(nindex) {

@@ -6,6 +6,7 @@ import dragIframe, { DRAG_MAX_HEIGHT } from "./content/dragIframe"
 import idleCashback from "./content/idleCashback"
 import imageMarker from "./content/imageMarker"
 import comparePanel from "./content/comparePanel"
+import favoritesPanel from "./content/favoritesPanel"
 import * as SPA from "./content/historySPA"
 import * as FrontendSender from "./prototype/Sender/frontend"
 import ContentReceiver from "./prototype/Receiver/content"
@@ -292,6 +293,18 @@ async function bindRuntimeListener() {
       comparePanel.open()
         .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }))
       return true
+    }
+
+    // popup 設定頁的 Favorites（popmenu.js）：在這個分頁的右上角開「我的收藏」清單。回 {ok: false} 的話 popup 改開帳號頁
+    if(request.type === "open_favorites_panel") {
+      let ok = false
+      try {
+        ok = favoritesPanel.open()
+      } catch(e) {
+        console.error(e)
+      }
+      sendResponse({ ok })
+      return false
     }
 
     if(request.type === "store_detail") {

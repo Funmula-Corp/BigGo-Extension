@@ -38,6 +38,8 @@ let DEFAULT_POSITION_MAX_HEIGHT = 30
 const ROOT_DOM_ID = "_biggo_float_ph_wrap"
 
 let isSubscribe = false
+// 把手目前是哪件商品（oid 不含規格）。收藏清單（favoritesPanel.js）取消收藏時拿來比對，見 syncFavorite
+let shownProduct = null
 
 // 用來控制一開始的視窗是否要一直開著的flag
 let stillOpen = false
@@ -488,6 +490,20 @@ async function subscribe(nindex, id) {
     document.querySelector(".___biggo_sub_tip").style.transform = "translateX(100%)"
     clearTimeout(subTipInstance)
   }
+}
+
+/**
+ * 收藏清單（favoritesPanel.js）裡收藏或取消了一件商品：這一頁的把手剛好是那件商品的話，收藏標記跟著變。
+ * 收藏是整件商品的，所以比 nindex 和 oid（不含規格）
+ * @param {string} nindex
+ * @param {string} oid
+ * @param {boolean} subscribed
+ */
+export function syncFavorite(nindex, oid, subscribed) {
+  if(!shownProduct || shownProduct.nindex !== nindex || shownProduct.oid !== oid) {
+    return
+  }
+  setSubscribe(subscribed)
 }
 
 async function setSubscribe(type) {
@@ -996,6 +1012,7 @@ export async function build(nindex, pid) {
   const dom = await getTemplateDom("drag_price_history.html")
   if(buildId !== buildSeq) return false
   document.body.append(dom)
+  shownProduct = {nindex, oid}
 
   const initSub = async () => {
     const subscribed = await msg.post("api", "is_subscribe", {nindex, id: oid})
@@ -1038,6 +1055,7 @@ export async function remove() {
   clearTimeout(timeoutLoaded)
   stillOpen = false
   historyLoad = null
+  shownProduct = null
 
   const dom = document.getElementById(ROOT_DOM_ID)
   if(dom) {
