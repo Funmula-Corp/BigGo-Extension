@@ -253,7 +253,8 @@ test("回報問題：popup 送來的（沒有來源分頁）照目前分頁的�
 })
 
 test("返現：從導購連結進國外電商，同一個網域上認不出賣場的頁面不算離站", async () => {
-  data = {region: "tw", domain_map: {"24h.pchome.com.tw": "tw_ec_pchome24h"}, domain_region_map: {}, ec_list: list}
+  // sites 給空的：沒有的話記 GA 前查返現會去連網同步賣場清單
+  data = {region: "tw", domain_map: {"24h.pchome.com.tw": "tw_ec_pchome24h"}, domain_region_map: {}, ec_list: list, sites: {}}
   const nav = (tabId, url) => ({url, tabId, frameId: 0, parentFrameId: -1})
   const viaBigGo = url => `https://extension.example/r/?purl=${encodeURIComponent(url)}`
 

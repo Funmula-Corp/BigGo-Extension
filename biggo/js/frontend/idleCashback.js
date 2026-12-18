@@ -1,5 +1,5 @@
 import { inject } from "./shadowDom"
-import { getFormatTemplateDom, i18n, biggoR, getSiteList } from "./util"
+import { getFormatTemplateDom, i18n, biggoR, ga, getSiteList } from "./util"
 
 const COMPONENT_NAME = "biggo-idle"
 
@@ -23,14 +23,19 @@ async function buildFeat(dom, site, nindex) {
   const domWrap = dom.querySelector(".main-wrap")
   const domMain = dom.querySelector(".main")
 
+  const close = () => {
+    ga("cashback", "idle_close", nindex)
+    destroy()
+  }
+
   // 點擊後面黑色部份要關閉
-  domCloseBtn.addEventListener("click", destroy)
-  domWrap.addEventListener("click", destroy)
+  domCloseBtn.addEventListener("click", close)
+  domWrap.addEventListener("click", close)
   domMain.addEventListener("click", e => e.stopPropagation())
 
   // Redirect
   domRedirectBtn.addEventListener("click", () => {
-    biggoR(nindex)
+    biggoR(nindex, "idle")
     destroy()
   })
 
@@ -84,4 +89,5 @@ export async function build(nindex) {
     position: "fixed",
     zIndex: "999999999",
   }, ["style/mlt.css", "style/idleCashback.css"])
+  ga("cashback", "idle_show", nindex)
 }

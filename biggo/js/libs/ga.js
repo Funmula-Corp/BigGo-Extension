@@ -34,16 +34,23 @@ export async function getClientId() {
   }).catch(() => getUUID())
 }
 
-export async function getUUID() {
-  const storageUUID = await storage.getItem("uuid")
-  if(storageUUID && storageUUID.length) {
-    return storageUUID
+// 剛安裝時會同時送好幾筆事件，共用同一次讀取，不然各自產生不同的 id
+let uuidPromise = null
+/** 這個安裝的隨機 id（無個資），第一次用到時產生、之後不變 */
+export function getUUID() {
+  if(!uuidPromise) {
+    uuidPromise = (async () => {
+      const storageUUID = await storage.getItem("uuid")
+      if(storageUUID && storageUUID.length) {
+        return storageUUID
+      }
+
+      const _uuid = uuid()
+      storage.setItem("uuid", _uuid)
+      return _uuid
+    })()
   }
-
-  const _uuid = uuid()
-  storage.setItem("uuid", _uuid)
-
-  return _uuid
+  return uuidPromise
 }
 
 let gaUserId = ""
@@ -102,9 +109,9 @@ export default async function(eventCategory, eventAction, eventLabel) {
 
     // Create hit data
     const payloadData = {
-      // Version Number
-      client_id: chrome.runtime.id,
-      // Client ID
+      // GA4 用 client_id 分辨裝置，每個安裝一個。以前是外掛 ID，所有使用者共用同一個，使用者數和工作階段會不準
+      client_id: await getUUID(),
+      // 有登入是會員 id（下面的 gaUserId），沒登入是 biggo 網域的 _ga 或上面的隨機 id
       user_id: await getClientId(),
       events: [{
         name: eventName(eventCategory),

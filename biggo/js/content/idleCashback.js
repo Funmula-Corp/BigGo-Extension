@@ -16,11 +16,11 @@ let timer = Date.now()
 let region = null
 let isCashback = false
 
-let callback = () => {}
+let callback = () => true
 
 /**
  * on pop handle
- * @param {Function} cb
+ * @param {Function} cb 回傳 false 表示返現早就結束了，不跳提醒
  */
 export function onPop(cb) {
   if(typeof(cb) === "function") {
@@ -57,7 +57,7 @@ function markActivity(_nindex) {
   util.markCashbackActivity(_nindex)
 }
 
-export function tick(){
+export async function tick(){
   if(isExcept()) {
     return
   }
@@ -74,8 +74,9 @@ export function tick(){
     return
   }
 
-  callback()
-  setIdleHint()
+  if(await callback() !== false) {
+    setIdleHint()
+  }
 }
 
 /**

@@ -19,7 +19,7 @@ import { isPopped, setPopped, isMLTHiddenSite } from "@shared/status"
 import { isLogin } from "@shared/user"
 import { markActive as markReviewActive } from "@shared/reviewPrompt"
 import { getQuery as getSearchEngineQuery } from "@shared/searchEngine"
-import { isCashbackNindex as _isCashbackNindex, isActivity as isCashbackActivity } from "@shared/cashback"
+import { isCashbackNindex as _isCashbackNindex, isActivity as isCashbackActivity, isNotCancelled as isCashbackNotCancelled } from "@shared/cashback"
 
 function isGooglePage() {
   try {
@@ -219,8 +219,12 @@ async function buildPageFeature(isUpdateIconAnimation=true) {
     if(isActCashback && isCashbackNindex) {
       // set idle listener
       idleCashback.onPop(async () => {
+        // 計時途中已經結束的（登出、SPA 換到結帳完成頁），不記也不跳提醒
+        if(!await isCashbackNotCancelled(nindex)) return false
+        if(await isLogin()) util.ga("cashback", "end_idle", nindex)
         await util.cancelCashback(nindex)
         util.updateIcon(nindex, productId)
+        return true
       })
       // tick() 要等 init() 載入站點與地區後再跑，否則 isExcept() 為 true，計時不會開始
       idleCashback.init(nindex).then(() => {

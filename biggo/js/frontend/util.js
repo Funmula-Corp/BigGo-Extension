@@ -52,8 +52,9 @@ export function shortcutTitle(label, key) {
   return label && key ? `${label} (${key})` : label
 }
 
-export function biggoR(nindex) {
-  sender.send("biggo_r", {nindex})
+/** 導到返現連結。from 是從哪裡按的，只記在 GA */
+export function biggoR(nindex, from) {
+  sender.send("biggo_r", {nindex, from})
 }
 
 export function ga(label, action, desc) {

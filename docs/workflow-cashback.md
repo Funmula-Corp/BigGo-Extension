@@ -93,12 +93,16 @@ chrome.webNavigation.onBeforeNavigate
 ```
 chrome.webNavigation.onCompleted
   │
-  └─► landingSite({url, tabId})              [cashbackSession.js]
+  └─► landingSite({url, tabId, frameId})     [cashbackSession.js]
         │
+        ├─ 不是主頁面（iframe）→ return
         ├─ 不在 session 中 → return
         │
         ├─ hostname 與 session 的 host 相符？
         │    ├─ YES → SessionMap.update(tabId, s => s.isLanded = true)
+        │    │         第一次降落：resolveTrueNindex 分出真正的賣場（蝦皮商城／個人賣家），
+        │    │         有返現而且已登入 → ga("cashback", "activated", nindex)
+        │    │         （還沒登入的等 5 秒再確認一次，「登入並啟用」的登入狀態可能還在同步）
         │    └─ NO  → return（忽略，可能是中間頁）
 ```
 
@@ -118,6 +122,7 @@ chrome.webNavigation.onCommitted
         ├─ 同一個網域但認不出賣場（國外電商用 eclist 認，只認得商品頁）→ return
         │
         └─ 以上都不符合 → 取消返現
+             ├─ 返現還有效、降落的賣場有返現、已登入 → ga("cashback", "end_leave", nindex)
              └─ Cashback.cancelCashback(session.nindex, tabId)
                   └─ storage.removeItem(cashback:${tabId}:${nindex})
 ```
@@ -178,10 +183,11 @@ content.bundle.js 初始化
   30 分鐘無活動：
   │
   └─ tick() 觸發
-       ├─ setIdleHint()                      ← 顯示「返現即將到期」提示
-       └─ callback()
-            ├─ cancelCashback(nindex)
-            └─ ga("cashback:expire", "popup", ...)
+       ├─ callback()
+       │    ├─ 返現已經取消過（登出、SPA 換到結帳完成頁）→ 回傳 false，不記也不跳提示
+       │    ├─ 已登入 → ga("cashback", "end_idle", nindex)
+       │    └─ cancelCashback(nindex)
+       └─ setIdleHint()                      ← 顯示「返現即將到期」提示
 ```
 
 ---

@@ -1,13 +1,18 @@
-import { getQueryVariable } from "../util.shared"
+import { getQueryVariable, sleep } from "../util.shared"
 import { getNindexFromURL } from "@shared/sites"
 import Cashback from "./cashback"
-import { isNotMainFrame } from "./util"
+import { isNotMainFrame, resolveTrueNindex } from "./util"
+import { isCashbackNindex, isActivity } from "@shared/cashback"
+import { isLogin } from "@shared/user"
+import ga from "./ga"
 
 export class Session {
   constructor(host, nindex) {
     this.host = host
     this.nindex = nindex
     this.isLanded = false
+    // 降落那一頁真正的賣場（蝦皮分商城和個人賣家），GA 用；查到之前是 undefined
+    this.landedNindex = undefined
   }
 
   isSameHost(host) {
@@ -39,11 +44,12 @@ const SessionMap = process.env.MANIFEST_VERSION === "3" ? {
     if (!data) return null
     const session = new Session(data.host, data.nindex)
     session.isLanded = data.isLanded
+    session.landedNindex = data.landedNindex
     return session
   },
   async set(id, session) {
     const map = await this._load()
-    map[id] = { host: session.host, nindex: session.nindex, isLanded: session.isLanded }
+    map[id] = { host: session.host, nindex: session.nindex, isLanded: session.isLanded, landedNindex: session.landedNindex }
     await this._save(map)
   },
   async delete(id) {
@@ -90,6 +96,40 @@ function getHost(url) {
   } catch(e) {}
 
   return ""
+}
+
+// 「登入並啟用」的人回到賣場時，登入狀態可能還在同步（biggo.js watchLoginRedirect），等一下再確認一次
+const LOGIN_SYNC_WAIT_MS = 5000
+
+// 每個經過 /r/ 的導購都有 session。沒有返現的賣場、沒登入的人（返現不算啟用）不記
+async function recordCashback(action, nindex, loginWait=0) {
+  if(!await isCashbackNindex(nindex)) {
+    return
+  }
+
+  if(!await isLogin()) {
+    if(!loginWait) {
+      return
+    }
+    await sleep(loginWait)
+    if(!await isLogin()) {
+      return
+    }
+  }
+
+  ga("cashback", action, nindex)
+}
+
+async function recordLanding(tabId, session, url) {
+  // domain map 把 shopee.tw 整個當成商城，個人賣家沒有返現，要跟內容腳本一樣再分一次
+  const { nindex } = await resolveTrueNindex(session.nindex, url)
+  await SessionMap.update(tabId, s => {
+    // 查詢途中分頁可能已經換成別的導購
+    if(s.isLanded && s.nindex === session.nindex) {
+      s.landedNindex = nindex
+    }
+  })
+  await recordCashback("activated", nindex, LOGIN_SYNC_WAIT_MS)
 }
 
 export async function listenBigGoR(info) {
@@ -159,10 +199,20 @@ export async function listenOtherSite(info) {
   }
 
   await SessionMap.delete(tabId)
+  // 閒置過期時返現已經取消（記過 end_idle），之後離站不再記一次
+  if(session.landedNindex && await isActivity(session.nindex, tabId)) {
+    recordCashback("end_leave", session.landedNindex).catch(console.error)
+  }
   Cashback.cancelCashback(session.nindex, tabId)
 }
 
-export async function landingSite({url, tabId}) {
+export async function landingSite({url, tabId, frameId}) {
+  // 只認主頁面：舊頁面裡同網域的 iframe 在導購途中載完，會被當成已經降落，
+  // 接著經過聯盟中繼頁就被當成離站、取消返現
+  if(frameId) {
+    return
+  }
+
   if(!await isInSession(tabId)) {
     return
   }
@@ -170,7 +220,15 @@ export async function landingSite({url, tabId}) {
   const host = getHost(url)
   const session = await SessionMap.get(tabId)
   if(session.isSameHost(host)) {
-    await SessionMap.update(tabId, s => { s.isLanded = true })
+    // 導購後第一次回到賣場才算啟用成功；之後在站內換頁不重複記
+    let isFirst = false
+    await SessionMap.update(tabId, s => {
+      isFirst = !s.isLanded
+      s.isLanded = true
+    })
+    if(isFirst) {
+      recordLanding(tabId, session, url).catch(console.error)
+    }
   }
 }
 

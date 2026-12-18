@@ -22,9 +22,9 @@ import { shouldShow as shouldShowReview, record as recordReview, markMoment as m
     reply(i18n(key, param))
   })
 
-  rev.onMessage("biggo_r", ({nindex, login=false, lb}) => {
-    // 頁面上的「啟用回饋」按鈕（商店說明彈窗 extension_firstopen、閒置提醒等）。label 是從哪裡按的
-    ga("cashback", "enable", lb || "page")
+  rev.onMessage("biggo_r", ({nindex, login=false, lb, from}) => {
+    // 頁面上的「啟用回饋」按鈕。label 是從哪裡按的：商店說明彈窗是 lb（extension_firstopen），閒置提醒是 from（idle，只記在 GA）
+    ga("cashback", "enable", lb || from || "page")
     if(!login) {
       send("util", "update_same_nindex_url", {nindex, lb})
       return

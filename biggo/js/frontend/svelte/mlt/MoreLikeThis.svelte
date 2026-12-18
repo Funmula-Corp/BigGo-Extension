@@ -161,6 +161,8 @@
 
   function openSettings(e) {
     e.stopPropagation()
+    // 從「⋯」選單，或選了「在這個網站不要顯示」之後那一行提示的「管理」
+    ga("more_like_this", "settings", hiddenNotice ? "hidden_notice" : "menu")
     closeMenu()
     send("to_setting_page", "feature-setting")
   }
@@ -296,6 +298,7 @@
     page = 1
     loadError = data.error && mlt.length === 0
     lock = mlt.length === 0
+    ga("more_like_this", "results", loadError ? "error" : lock ? "empty" : "found")
     if (lock) {
       isClose = true
     }
@@ -304,6 +307,7 @@
   // 失敗後使用者點了提示或按鈕：再要一次，有結果就直接展開（使用者就是想看，跟點按鈕展開走同一條路）
   async function retry(e) {
     if (loading) return
+    ga("more_like_this", "retry")
     // await 之後事件的 currentTarget 會變成 null，焦點要搬到哪裡要先記下來（只有鍵盤操作才搬，同 focusAfter）
     const root = e && e.detail === 0 ? e.currentTarget?.getRootNode?.() : null
     loading = true
