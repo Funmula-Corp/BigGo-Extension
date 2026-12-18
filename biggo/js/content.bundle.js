@@ -289,7 +289,7 @@ async function bindRuntimeListener() {
       return false
     }
     if(request.type === "open_compare_product") {
-      comparePanel.open()
+      comparePanel.open("popup")
         .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }))
       return true
     }

@@ -400,15 +400,21 @@ function chatAvailableIn(region) {
   return !!chatUrl(region, { domainOf: getRegionDomain, fixed: process.env.HAWK_API })
 }
 
+// 打開面板的按鈕（GA 的 price_compare / open_from）：bar 是價格歷史面板底部的「一鍵比價」，popup 是 popup 的「一鍵搜尋當頁商品」
+const OPEN_SOURCES = ["bar", "popup"]
+
 /**
  * 開比價面板。有些網站的 CSP 會擋掉注入的前端程式，這時改到 BigGo 搜尋這件商品。
+ * @param {"bar"|"popup"} source 從哪個按鈕開的，只記在 GA
  * @returns {Promise<boolean>} 面板有沒有接手
  */
-export async function open() {
+export async function open(source) {
   // 開頭就記下這件商品：下面等前端、查商店資料的時候，SPA 換網址（leave）會把 product 清掉或換成別的
   const asked = product
   if (!asked) return false
   ga("price_compare", "open", asked.nindex)
+  // 兩個按鈕開的面板一樣，open 分不出來（label 是 nindex），另外記一筆是哪個按鈕。有按就記，不管後面開不開得了
+  ga("price_compare", "open_from", OPEN_SOURCES.includes(source) ? source : "other")
 
   const ready = await Promise.race([
     FrontendSender.post("is_ready").then(Boolean).catch(() => false),

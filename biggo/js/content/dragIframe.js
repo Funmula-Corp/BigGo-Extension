@@ -901,7 +901,7 @@ async function processDragIframe(data, nindex, pid, oid, defPrice, currency, con
     // 比價面板從右邊整個滑出來，歷史價格面板先收掉，免得關掉比價後還掛在那邊
     iframeObj.hide()
     anime.clear()
-    comparePanel.open()
+    comparePanel.open("bar")
   }
   // handle close event
   bindInternalEvent(iframeObj)
