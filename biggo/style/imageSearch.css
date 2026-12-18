@@ -7,7 +7,7 @@
   box-sizing: border-box;
 }
 
-/* 顏色都用變數，深色主題只換這一組（在檔案最後）。深色的色票跟 BigGo 網站的深色主題同一組 */
+/* 顏色都用變數，都定在這一組。深色主題先關掉，不管系統設定一律用淺色（color-scheme: light） */
 .panel {
   color-scheme: light;
   --surface: #ffffff;
@@ -553,52 +553,5 @@ button:focus-visible, a:focus-visible {
 
   .current {
     display: none;
-  }
-}
-
-/* ---------- 深色主題：跟著系統（瀏覽器）的深色設定 ---------- */
-@media (prefers-color-scheme: dark) {
-  .panel {
-    color-scheme: dark;
-    /* 捲軸也要是深色的（有的系統不會跟著 color-scheme 換） */
-    scrollbar-color: #5a5b6b transparent;
-    --surface: #15171d;
-    --surface-raised: #262633;
-    --surface-side: #1e1e28;
-    --surface-sunken: #262633;
-    --surface-hover: #262633;
-    --skeleton: #2e2e3e;
-    --text: #f6f8fd;
-    --text-weak: #cdd3e3;
-    --text-medium: #cdd3e3;
-    --text-control: #cdd3e3;
-    --text-strong: #ffffff;
-    --accent: #6dcdd1;
-    --accent-fill: #09828b;
-    --accent-soft: #104349;
-    --accent-strong: #6dcdd1;
-    --accent-border: #0e595f;
-    --border: #3d3d4d;
-    --border-weak: #2e2e3e;
-    --border-strong: #5a5b6b;
-    --line: rgba(61, 61, 77, 0.7);
-    --line-strong: #3d3d4d;
-    --control: rgba(61, 61, 77, 0.5);
-    --control-hover: rgba(61, 61, 77, 0.9);
-    --price: #f96c8f;
-    --up: #f96c8f;
-    --down: #66b55c;
-    --icon: #b0b5c5;
-    --icon-hover: #dce2f2;
-    --float: rgba(38, 38, 51, 0.94);
-    --float-hover: #2e2e3e;
-    --backdrop: rgba(0, 0, 0, 0.6);
-    --mask: rgba(21, 23, 29, 0.6);
-    --shadow-menu: rgba(13, 15, 18, 0.7);
-    --shadow-control: rgba(13, 15, 18, 0.5);
-    --dialog-border: #3d3d4d;
-    --chart-axis: #b0b5c5;
-    --chart-hover: #b37d00;
-    --tip: #0d0f12;
   }
 }
