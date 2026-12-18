@@ -7,10 +7,10 @@
   box-sizing: border-box;
 }
 
-/* 顏色都用變數，深色主題只換這一組（在檔案最後）。深色的色票跟 BigGo 網站的深色主題同一組（同 imageSearch.css） */
+/* 顏色都用變數，都定在這一組。深色主題先關掉，不管系統設定一律用淺色（color-scheme: light） */
 .panel {
   color-scheme: light;
-  /* --teal 是字、框線、圖示用的；--teal-fill 是按鈕底色（深色主題時兩個不一樣：字要亮、底要暗） */
+  /* --teal 是字、框線、圖示用的；--teal-fill 是按鈕底色（淺色時同一個顏色，深色主題時才不一樣：字要亮、底要暗） */
   --teal: #00857f;
   --teal-fill: #00857f;
   --on-teal: #ffffff;
@@ -35,7 +35,7 @@
   --send-off: #b7cbca;
   --skeleton: #eef1f6;
   --skeleton-hi: #f7f9fc;
-  /* 商店圖示多半是白底的，深色主題也維持白底 */
+  /* 商店圖示多半是白底的 */
   --logo-bg: #ffffff;
   --warn: #a4470f;
   --warn-soft: #fff4ec;
@@ -1514,52 +1514,5 @@ a.row:hover .go, button.go:hover {
   .sitem-img {
     width: 72px;
     height: 72px;
-  }
-}
-
-/* ---------- 深色主題：跟著系統（瀏覽器）的深色設定，色票同 imageSearch.css ---------- */
-@media (prefers-color-scheme: dark) {
-  .panel {
-    color-scheme: dark;
-    /* 捲軸也要是深色的（有的系統不會跟著 color-scheme 換） */
-    scrollbar-color: #5a5b6b transparent;
-    --teal: #6dcdd1;
-    --teal-fill: #09828b;
-    --teal-strong: #6dcdd1;
-    --teal-soft: #104349;
-    --teal-line: #0e595f;
-    --ink: #f6f8fd;
-    --ink-2: #cdd3e3;
-    --ink-3: #9a9fb0;
-    --line: #3d3d4d;
-    --line-strong: #4a4b5c;
-    --wash: #1e1e28;
-    --surface: #15171d;
-    --card: #262633;
-    --hover: #2e2e3e;
-    --icon-strong: #dce2f2;
-    --chip: #2e2e3e;
-    --code: #2e2e3e;
-    --variant: #20222c;
-    --send-off: #2f4a4c;
-    --skeleton: #262633;
-    --skeleton-hi: #2e2e3e;
-    --warn: #f3a46b;
-    --warn-soft: #3a291c;
-    --warn-icon: #f3a46b;
-    --shadow: rgba(0, 0, 0, 0.5);
-    --shadow-weak: rgba(0, 0, 0, 0.3);
-    --flash: rgba(109, 205, 209, 0.35);
-    --cond-hover: rgba(109, 205, 209, 0.16);
-    --tone-0-bg: #4a1a2a; --tone-0: #ff9bb5;
-    --tone-1-bg: #4a2e14; --tone-1: #ffbf80;
-    --tone-2-bg: #2e3440; --tone-2: #c5cfdc;
-    --tone-3-bg: #4a2418; --tone-3: #ffab8a;
-    --tone-4-bg: #1c2c4a; --tone-4: #9cc0ff;
-    --tone-5-bg: #173a2a; --tone-5: #8fd9b2;
-    --tag-good-bg: #173a22; --tag-good: #8fd9a0;
-    --tag-promo-bg: #3d3214; --tag-promo: #f5cf6b;
-    --tag-info-bg: #1c2c4a; --tag-info: #9cc0ff;
-    --cashback: #f5cf6b;
   }
 }

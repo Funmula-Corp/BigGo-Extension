@@ -319,28 +319,3 @@
   color: var(--text-control);
   box-shadow: 0 3px 7px 0 var(--shadow-control);
 }
-
-/* 深色主題：色票跟以圖搜尋面板（imageSearch.css）的同一組 */
-@media (prefers-color-scheme: dark) {
-  .history-backdrop, .spec-select {
-    color-scheme: dark;
-    --accent: #6dcdd1;
-    --accent-fill: #09828b;
-    --backdrop: rgba(0, 0, 0, 0.6);
-    --border: #3d3d4d;
-    --border-strong: #5a5b6b;
-    --control: rgba(61, 61, 77, 0.5);
-    --control-hover: rgba(61, 61, 77, 0.9);
-    --dialog-border: #3d3d4d;
-    --line: rgba(61, 61, 77, 0.7);
-    --shadow-control: rgba(13, 15, 18, 0.5);
-    --shadow-menu: rgba(13, 15, 18, 0.7);
-    --surface: #15171d;
-    --surface-hover: #262633;
-    --surface-raised: #262633;
-    --text: #f6f8fd;
-    --text-control: #cdd3e3;
-    --text-medium: #cdd3e3;
-    --text-weak: #cdd3e3;
-  }
-}

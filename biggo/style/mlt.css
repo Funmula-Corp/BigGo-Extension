@@ -6,8 +6,8 @@
   all: initial;
 }
 
-/* MLT 的顏色都用變數，深色主題只換這一組（在檔案最後），色票同 imageSearch.css。
-   掛在 MLT 自己最外層的三種元素上，不放在 :host：閒置回饋提示（idleCashback）也載入這個檔案，它還沒有深色主題 */
+/* MLT 的顏色都用變數，都定在這一組。深色主題先關掉，不管系統設定一律用淺色（color-scheme: light）。
+   掛在 MLT 自己最外層的三種元素上，不放在 :host：閒置回饋提示（idleCashback）也載入這個檔案 */
 .trigger, .mlt-wrap, .hidden-notice {
   color-scheme: light;
   --raised: #ffffff;
@@ -26,7 +26,7 @@
   --cashback: #db8700;
   --accent: #00857f;
   --accent-soft: #e6f6f5;
-  /* 商品圖多半是白底的，深色主題也維持白底 */
+  /* 商品圖多半是白底的 */
   --thumb: #ffffff;
   --tip-shadow: rgba(197, 202, 206, 0.36);
   --pop-shadow: rgba(0, 0, 0, 0.16);
@@ -555,33 +555,4 @@
 /* 卡片之間沒有間距，框畫在裡面才不會被隔壁蓋住 */
 .items .item:focus-visible {
   outline-offset: -2px;
-}
-
-/* ---------- 深色主題：跟著系統（瀏覽器）的深色設定 ---------- */
-@media (prefers-color-scheme: dark) {
-  .trigger, .mlt-wrap, .hidden-notice {
-    color-scheme: dark;
-    --raised: #262633;
-    --text: #f6f8fd;
-    --text-dim: #b0b5c5;
-    --border: #3d3d4d;
-    --hover: #3d3d4d;
-    --strip: #1e1e28;
-    --divider: #3d3d4d;
-    --brand: #09828b;
-    --price: #f96c8f;
-    --cashback: #f5b13d;
-    --accent: #6dcdd1;
-    --accent-soft: #104349;
-    --tip-shadow: rgba(13, 15, 18, 0.5);
-    --pop-shadow: rgba(0, 0, 0, 0.5);
-    --btn-shadow: rgba(0, 0, 0, 0.3);
-    --btn-shadow-hover: rgba(0, 0, 0, 0.5);
-    --menu-shadow: rgba(13, 15, 18, 0.7);
-    --toast: #3d3d4d;
-    --toast-shadow: rgba(0, 0, 0, 0.6);
-    --toast-btn: #f6f8fd;
-    --toast-btn-text: #15171d;
-    --toast-link: #9fe0e2;
-  }
 }
